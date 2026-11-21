@@ -1607,7 +1607,7 @@ git diff --check
 
 ## 73. 分段控件等距与宽度修正（2026-11-21）
 
-- **范围**：`feat/ui-tasks-palette-motion`；基于 `02efacd`；未提交。
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `02efacd`；已提交。
 - **问题**：工作流详情“简单/高级”分段控件选中胶囊贴边、两侧宽度不等；上一版加宽到 200dp 后整体偏大。
 - **改动**
   - 外层 `Surface` 内边距 2dp → 4dp；`SegmentedTabItem` 圆角 9dp → 8dp。
@@ -1618,5 +1618,5 @@ git diff --check
   - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
   - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
   - API37：分段控件约 156dp 宽，两段等宽；“简单 (9)”/“高级 (13)”居中，选中胶囊四周约 4dp 内缩。
-- **复审**：待审核会话复审。
-- **提交**：尚未提交。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 等宽收窄简单/高级分段控件`。非阻塞：2.0x 大字体会省略标签。
+- **提交**：本批提交为 `7dc7bbb fix: 等宽收窄简单/高级分段控件`。
