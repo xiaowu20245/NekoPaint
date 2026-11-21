@@ -255,7 +255,7 @@ internal fun ModeControlRow(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Row(modifier = Modifier.padding(2.dp)) {
+            Row(modifier = Modifier.padding(4.dp)) {
                 SegmentedTabItem(
                     label = stringResource(R.string.workflow_mode_simple_count, selectedCount),
                     selected = !advanced,
@@ -341,7 +341,7 @@ private fun SegmentedTabItem(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(9.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -354,7 +354,7 @@ private fun SegmentedTabItem(
         },
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
     ) {
         Text(
