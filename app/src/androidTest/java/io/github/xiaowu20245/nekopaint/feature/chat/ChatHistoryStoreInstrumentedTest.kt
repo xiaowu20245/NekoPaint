@@ -3,6 +3,7 @@ package io.github.xiaowu20245.nekopaint.feature.chat
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionDataStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -20,7 +21,7 @@ class ChatHistoryStoreInstrumentedTest {
         explicitNulls = false
         encodeDefaults = true
     }
-    private val store = ChatHistoryStore(context, json)
+    private val store = ChatHistoryStore(ChatSessionDataStore(context), json)
 
     @Test
     fun revisionAndTombstoneRoundTripThroughDataStore() = runBlocking {

@@ -1,4 +1,4 @@
-package io.github.xiaowu20245.nekopaint.feature.chat
+package io.github.xiaowu20245.nekopaint.data.repository.chat
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

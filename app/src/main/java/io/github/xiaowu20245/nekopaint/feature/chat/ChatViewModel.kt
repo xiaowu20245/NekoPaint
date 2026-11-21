@@ -15,6 +15,9 @@ import io.github.xiaowu20245.nekopaint.data.repository.ChatImageEncoderApi
 import io.github.xiaowu20245.nekopaint.data.repository.ChatImageStorage
 import io.github.xiaowu20245.nekopaint.data.repository.TaskManager
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatActionExecutionRegistry
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSendExecutionRegistry
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionOperationGate
 import io.github.xiaowu20245.nekopaint.di.AppContainer
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -2080,7 +2083,7 @@ class ChatViewModel(
                         visionAnalyzer = visionAnalyzer,
                         privacySanitizer = privacySanitizer,
                     ),
-                    historyStore = container.chatHistoryStore,
+                    historyStore = ChatHistoryStore(container.chatSessionDataStore, container.json),
                     actionHandler = actionHandler,
                     appScope = container.appScope,
                     operationScope = container.operationScope,

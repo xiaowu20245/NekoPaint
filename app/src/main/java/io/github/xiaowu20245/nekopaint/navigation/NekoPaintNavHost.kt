@@ -1,4 +1,4 @@
-package io.github.xiaowu20245.nekopaint.core.ui.navigation
+package io.github.xiaowu20245.nekopaint.navigation
 
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarAction
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
+import io.github.xiaowu20245.nekopaint.core.ui.navigation.NekoPaintDestination
 import io.github.xiaowu20245.nekopaint.feature.chat.ChatScreen
 import io.github.xiaowu20245.nekopaint.feature.generate.GenerateScreen
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryDetailScreen

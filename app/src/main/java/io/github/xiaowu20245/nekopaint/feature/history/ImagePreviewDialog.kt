@@ -1,5 +1,7 @@
 package io.github.xiaowu20245.nekopaint.feature.history
 
+import androidx.core.net.toUri
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -53,7 +55,6 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlin.math.roundToInt
 
 @Composable
@@ -191,9 +192,9 @@ private fun ZoomableRemoteImage(
             if (retryKey == 0) {
                 it
             } else {
-                it.toHttpUrl()
-                    .newBuilder()
-                    .addQueryParameter("retry", retryKey.toString())
+                it.toUri()
+                    .buildUpon()
+                    .appendQueryParameter("retry", retryKey.toString())
                     .build()
                     .toString()
             }

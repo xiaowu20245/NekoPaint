@@ -11,12 +11,12 @@ import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.model.ServerEditPlan
 import io.github.xiaowu20245.nekopaint.core.model.ServerEditPlanner
 import io.github.xiaowu20245.nekopaint.core.model.ServerProfile
-import io.github.xiaowu20245.nekopaint.core.network.InvalidServerConfigException
 import io.github.xiaowu20245.nekopaint.core.network.ServerEndpointValidator
-import io.github.xiaowu20245.nekopaint.data.repository.InvalidComfyResponseException
 import io.github.xiaowu20245.nekopaint.data.repository.ServerAvatarStore
+import io.github.xiaowu20245.nekopaint.data.repository.ServerConnectionFailure
 import io.github.xiaowu20245.nekopaint.data.repository.ServerRepository
 import io.github.xiaowu20245.nekopaint.data.repository.StagedAvatar
+import io.github.xiaowu20245.nekopaint.data.repository.toServerConnectionFailure
 import io.github.xiaowu20245.nekopaint.di.AppContainer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,12 +27,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.SerializationException
-import retrofit2.HttpException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.util.UUID
 
 class ServerViewModel(
@@ -597,20 +591,16 @@ class ServerViewModel(
         }
     }
 
-    private fun Throwable.toServerError(): ServerError = when (this) {
-        is InvalidServerConfigException -> ServerError.InvalidConfig
-
-        is UnknownHostException,
-        is ConnectException,
-        is NoRouteToHostException,
-        -> ServerError.Unreachable
-
-        is SocketTimeoutException -> ServerError.Timeout
-        is HttpException -> ServerError.Http
-        is SerializationException -> ServerError.Parse
-        is InvalidComfyResponseException -> ServerError.InvalidResponse
-        else -> ServerError.Unknown
-    }
+    private fun Throwable.toServerError(): ServerError =
+        when (toServerConnectionFailure()) {
+            ServerConnectionFailure.INVALID_CONFIG -> ServerError.InvalidConfig
+            ServerConnectionFailure.UNREACHABLE -> ServerError.Unreachable
+            ServerConnectionFailure.TIMEOUT -> ServerError.Timeout
+            ServerConnectionFailure.HTTP -> ServerError.Http
+            ServerConnectionFailure.PARSE -> ServerError.Parse
+            ServerConnectionFailure.INVALID_RESPONSE -> ServerError.InvalidResponse
+            ServerConnectionFailure.UNKNOWN -> ServerError.Unknown
+        }
 
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {

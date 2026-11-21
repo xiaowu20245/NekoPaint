@@ -1,23 +1,11 @@
 package io.github.xiaowu20245.nekopaint.feature.chat
 
-import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionDataStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-
-private val Context.aiChatHistoryDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "ai_chat_history",
-)
 
 data class ChatSessionSummary(
     val id: String,
@@ -53,29 +41,25 @@ data class ChatSessionSaveOutcome(
  * 兼容早期的「单会话」和「全局 + 按任务」两种存储格式。
  */
 class ChatHistoryStore(
-    context: Context,
+    private val dataStore: ChatSessionDataStore,
     private val json: Json,
 ) : ChatSessionStore {
 
-    private val dataStore = context.applicationContext.aiChatHistoryDataStore
-    private val mutex = Mutex()
-
-    override suspend fun listSessions(): List<ChatSessionSummary> = mutex.withLock {
-        val raw = dataStore.data.first()[SessionsKey]
-        ChatHistoryCodec.listSessions(json, raw)
+    override suspend fun listSessions(): List<ChatSessionSummary> {
+        val raw = dataStore.read()
+        return ChatHistoryCodec.listSessions(json, raw)
     }
 
     override suspend fun loadSession(
         sessionId: String,
         activeProposalIds: Set<String>,
-    ): List<ChatUiMessage> = mutex.withLock {
-        val raw = dataStore.data.first()[SessionsKey]
-        ChatHistoryCodec.loadSession(json, raw, sessionId, activeProposalIds)
+    ): List<ChatUiMessage> {
+        val raw = dataStore.read()
+        return ChatHistoryCodec.loadSession(json, raw, sessionId, activeProposalIds)
     }
 
-    override suspend fun maxRevision(): Long = mutex.withLock {
-        ChatHistoryCodec.maxRevision(json, dataStore.data.first()[SessionsKey])
-    }
+    override suspend fun maxRevision(): Long =
+        ChatHistoryCodec.maxRevision(json, dataStore.read())
 
     override suspend fun saveSession(
         sessionId: String,
@@ -115,102 +99,60 @@ class ChatHistoryStore(
         mode: ChatMode,
         messages: List<ChatUiMessage>,
         revision: Long?,
-    ): ChatSessionSaveResult {
-        var result: ChatSessionSaveResult =
-            ChatSessionSaveResult.Failed("会话保存失败")
-        runCatching {
-            mutex.withLock {
-                dataStore.edit { preferences ->
-                    // 由写锁内分配 revision，避免旧 ViewModel 的本地计数器过期。
-                    val effectiveRevision = revision
-                        ?: (ChatHistoryCodec.maxRevision(json, preferences[SessionsKey]) + 1L)
-                    val outcome = ChatHistoryCodec.saveSessionWithResult(
-                        json = json,
-                        existingRaw = preferences[SessionsKey],
-                        sessionId = sessionId,
-                        promptId = promptId,
-                        title = title,
-                        mode = mode,
-                        messages = messages,
-                        revision = effectiveRevision,
-                    )
-                    if (outcome.encoded == null) {
-                        preferences.remove(SessionsKey)
-                    } else {
-                        preferences[SessionsKey] = outcome.encoded
-                    }
-                    result = outcome.result
-                }
-            }
-        }.onFailure { throwable ->
-            result = ChatSessionSaveResult.Failed(
-                throwable.message ?: "会话保存失败",
+    ): ChatSessionSaveResult = runCatching {
+        dataStore.update { existingRaw ->
+            // 由写锁内分配 revision，避免旧 ViewModel 的本地计数器过期。
+            val effectiveRevision = revision
+                ?: (ChatHistoryCodec.maxRevision(json, existingRaw) + 1L)
+            val outcome = ChatHistoryCodec.saveSessionWithResult(
+                json = json,
+                existingRaw = existingRaw,
+                sessionId = sessionId,
+                promptId = promptId,
+                title = title,
+                mode = mode,
+                messages = messages,
+                revision = effectiveRevision,
             )
+            outcome.encoded to outcome.result
         }
-        return result
+    }.getOrElse { throwable ->
+        ChatSessionSaveResult.Failed(throwable.message ?: "会话保存失败")
     }
 
-    override suspend fun deleteSession(sessionId: String): ChatSessionSaveResult {
-        var result: ChatSessionSaveResult =
-            ChatSessionSaveResult.Failed("会话删除失败")
-        runCatching {
-            mutex.withLock {
-                dataStore.edit { preferences ->
-                    val outcome = ChatHistoryCodec.deleteSessionWithResult(
-                        json = json,
-                        existingRaw = preferences[SessionsKey],
-                        sessionId = sessionId,
-                    )
-                    if (outcome.encoded == null) {
-                        preferences.remove(SessionsKey)
-                    } else {
-                        preferences[SessionsKey] = outcome.encoded
-                    }
-                    result = outcome.result
-                }
-            }
-        }.onFailure { throwable ->
-            result = ChatSessionSaveResult.Failed(
-                throwable.message ?: "会话删除失败",
+    override suspend fun deleteSession(sessionId: String): ChatSessionSaveResult = runCatching {
+        dataStore.update { existingRaw ->
+            val outcome = ChatHistoryCodec.deleteSessionWithResult(
+                json = json,
+                existingRaw = existingRaw,
+                sessionId = sessionId,
             )
+            outcome.encoded to outcome.result
         }
-        return result
+    }.getOrElse { throwable ->
+        ChatSessionSaveResult.Failed(throwable.message ?: "会话删除失败")
     }
 
     override suspend fun renameSession(sessionId: String, title: String) {
-        mutex.withLock {
-            dataStore.edit { preferences ->
-                val encoded = ChatHistoryCodec.renameSession(
-                    json = json,
-                    existingRaw = preferences[SessionsKey],
-                    sessionId = sessionId,
-                    title = title,
-                )
-                if (encoded != null) {
-                    preferences[SessionsKey] = encoded
-                }
-            }
+        dataStore.update { existingRaw ->
+            ChatHistoryCodec.renameSession(
+                json = json,
+                existingRaw = existingRaw,
+                sessionId = sessionId,
+                title = title,
+            ) to Unit
         }
     }
 
     override suspend fun setPinned(sessionId: String, pinned: Boolean) {
-        mutex.withLock {
-            dataStore.edit { preferences ->
-                val encoded = ChatHistoryCodec.setPinned(
-                    json = json,
-                    existingRaw = preferences[SessionsKey],
-                    sessionId = sessionId,
-                    pinned = pinned,
-                )
-                if (encoded != null) {
-                    preferences[SessionsKey] = encoded
-                }
-            }
+        dataStore.update { existingRaw ->
+            ChatHistoryCodec.setPinned(
+                json = json,
+                existingRaw = existingRaw,
+                sessionId = sessionId,
+                pinned = pinned,
+            ) to Unit
         }
-    }
-
-    private companion object {
-        val SessionsKey = stringPreferencesKey("conversation_json")
     }
 }
 

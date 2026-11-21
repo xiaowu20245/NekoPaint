@@ -1363,3 +1363,21 @@ git diff --check
   - API37 本机 WebSocket 握手持有探针：已在线 socket 在退后台 12s 内未关闭，回前台后仍保持；验证后台不误断连接。
 - **复审**：审核会话 **APPROVED**（代码/验证层面），允许提交；建议提交信息 `fix: 暂停后台 WebSocket 重连`。非阻塞边界：真实 Wi‑Fi/蜂窝切换、分屏/画中画未覆盖；暂无 `ComfyWebSocketManager` 生命周期集成测试。
 - **提交**：本批提交为 `fix: 暂停后台 WebSocket 重连`。
+
+## 61. 第四轮 R4-10：分层依赖越界（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `4b5a280`；未提交。
+- **改动**
+  - `NekoPaintNavHost` 与 `NekoPaintApp` 从 `core/ui/navigation`/`core/ui` 移到顶层 `navigation/`，`MainActivity` 更新 import；清理 `core -> feature` 15 个页面 import，`core` 也不再反向依赖 `navigation`。
+  - 三个并发门控 `ChatActionExecutionRegistry`、`ChatSendExecutionRegistry`、`ChatSessionOperationGate` 移到 `data/repository/chat/`，测试同步移动。
+  - 新增 `data/repository/chat/ChatSessionDataStore`：只负责 DataStore 原始 JSON 读写与进程内锁；`ChatHistoryStore` 留在 `feature/chat` 负责 UI 模型编解码并改用该 data store；`AppContainer` 不再 import `feature`，`ChatViewModel.factory` 构造 store。
+  - 新增 `data/repository/ServerConnectionFailure` 与 `Throwable.toServerConnectionFailure()`，把 Retrofit/网络/序列化异常分类收拢到 data 层；`ServerViewModel` 只映射领域分类。
+  - `ImagePreviewDialog` 的重试 URL 从 `okhttp3.HttpUrl` 改为 `androidx.core.net.toUri()`。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**（新增 1 suite / 2 tests）。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API28 `connectedDebugAndroidTest`：**13/13**，包含 `ChatHistoryStore` DataStore 往返/墓碑测试。
+  - API37 真机模拟器：安装启动正常，服务器/工作流/任务/设置/Neko I 页面均可打开；Neko I 未配置空态正常。
+  - 静态检索：`core -> feature`、`core -> navigation`、`di -> feature`、`feature -> retrofit2/okhttp3`、`data -> feature` 的 import 均为 0。
+- **复审**：审核会话 **APPROVED**（代码/验证层面），允许提交；建议提交信息 `refactor: 收口分层依赖`。非阻塞项：`ChatHistoryStore` 物理位置仍在 feature（仅保留 UI 模型编解码），原始坏 JSON 会移除键而非保留。
+- **提交**：本批提交为 `refactor: 收口分层依赖`。

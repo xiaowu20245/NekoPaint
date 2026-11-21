@@ -37,10 +37,10 @@ import io.github.xiaowu20245.nekopaint.data.repository.TaskRecordRepository
 import io.github.xiaowu20245.nekopaint.data.repository.TaskStore
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowSubmitter
-import io.github.xiaowu20245.nekopaint.feature.chat.ChatActionExecutionRegistry
-import io.github.xiaowu20245.nekopaint.feature.chat.ChatHistoryStore
-import io.github.xiaowu20245.nekopaint.feature.chat.ChatSendExecutionRegistry
-import io.github.xiaowu20245.nekopaint.feature.chat.ChatSessionOperationGate
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatActionExecutionRegistry
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSendExecutionRegistry
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionDataStore
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionOperationGate
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +84,7 @@ class AppContainer(context: Context) {
     val clientIdStore = ClientIdStore(context.applicationContext)
     val settingsStore = SettingsStore(context.applicationContext)
     val aiAssistantStore = AiAssistantStore(context.applicationContext)
-    val chatHistoryStore = ChatHistoryStore(context.applicationContext, json)
+    val chatSessionDataStore = ChatSessionDataStore(context.applicationContext)
     // 页面销毁后后台动作仍可据此判断 session+proposal 是否在执行。
     val chatActionExecutionRegistry = ChatActionExecutionRegistry()
     // 页面销毁后 appScope 发送仍会写回原会话，新实例据此拒绝切换/删除。

@@ -10,6 +10,9 @@ import io.github.xiaowu20245.nekopaint.core.network.ChatCompletionClient
 import io.github.xiaowu20245.nekopaint.core.network.ChatPrivacyGuard
 import io.github.xiaowu20245.nekopaint.data.repository.ChatImageEncoderApi
 import io.github.xiaowu20245.nekopaint.data.repository.ChatImageStorage
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatActionExecutionRegistry
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSendExecutionRegistry
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionOperationGate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

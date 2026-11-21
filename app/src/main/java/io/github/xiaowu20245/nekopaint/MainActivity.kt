@@ -11,8 +11,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.xiaowu20245.nekopaint.core.datastore.ThemeMode
-import io.github.xiaowu20245.nekopaint.core.ui.NekoPaintApp
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
+import io.github.xiaowu20245.nekopaint.navigation.NekoPaintApp
 
 class MainActivity : ComponentActivity() {
 

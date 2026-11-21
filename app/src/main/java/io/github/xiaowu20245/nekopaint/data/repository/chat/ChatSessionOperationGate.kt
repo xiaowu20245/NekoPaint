@@ -1,4 +1,4 @@
-package io.github.xiaowu20245.nekopaint.feature.chat
+package io.github.xiaowu20245.nekopaint.data.repository.chat
 
 /**
  * 会话操作 lease 门禁（跨 ChatViewModel 共享）。

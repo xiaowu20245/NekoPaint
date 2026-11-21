@@ -1,4 +1,4 @@
-package io.github.xiaowu20245.nekopaint.feature.chat
+package io.github.xiaowu20245.nekopaint.data.repository.chat
 
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
