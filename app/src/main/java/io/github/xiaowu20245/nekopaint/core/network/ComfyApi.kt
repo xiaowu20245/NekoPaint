@@ -52,6 +52,10 @@ interface ComfyApi {
     @POST("queue")
     suspend fun updateQueue(@Body body: QueueOperationDto): Response<Unit>
 
+    /** ComfyUI 0.27.0 已验证：POST /free 返回 200 空体，用于卸载模型并释放显存。 */
+    @POST("free")
+    suspend fun freeMemory(@Body body: FreeMemoryRequestDto): Response<Unit>
+
     @Multipart
     @POST("upload/image")
     suspend fun uploadImage(

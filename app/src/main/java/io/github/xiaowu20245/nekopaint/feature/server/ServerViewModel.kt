@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.model.ServerEditPlan
 import io.github.xiaowu20245.nekopaint.core.model.ServerEditPlanner
@@ -80,6 +81,32 @@ class ServerViewModel(
     fun refreshCard(id: String, silent: Boolean = false) {
         val card = _uiState.value.cards.firstOrNull { it.profile.id == id } ?: return
         refreshProfile(card.profile, silent)
+    }
+
+    fun freeMemory(id: String) {
+        val card = _uiState.value.cards.firstOrNull { it.profile.id == id } ?: return
+        if (_uiState.value.freeingServerId != null) return
+        _uiState.update { it.copy(freeingServerId = id) }
+        viewModelScope.launch {
+            val result = repository.freeMemory(card.profile.toConfig())
+            _uiState.update {
+                it.copy(
+                    freeingServerId = null,
+                    noticeRes = if (result.isSuccess) {
+                        R.string.server_free_vram_success
+                    } else {
+                        R.string.server_free_vram_failed
+                    },
+                )
+            }
+            if (result.isSuccess) {
+                refreshCard(id, silent = true)
+            }
+        }
+    }
+
+    fun consumeNotice() {
+        _uiState.update { it.copy(noticeRes = null) }
     }
 
     /**

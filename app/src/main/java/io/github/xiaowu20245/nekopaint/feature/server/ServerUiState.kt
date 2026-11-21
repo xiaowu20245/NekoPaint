@@ -104,6 +104,8 @@ data class ServerUiState(
     val formSnapshot: ConnectionSnapshot? = null,
     val formError: ServerError? = null,
     val pendingEndpointChange: PendingEndpointChange? = null,
+    val freeingServerId: String? = null,
+    val noticeRes: Int? = null,
 ) {
     val activeCard: ServerCardUi?
         get() = cards.firstOrNull { it.isActive }

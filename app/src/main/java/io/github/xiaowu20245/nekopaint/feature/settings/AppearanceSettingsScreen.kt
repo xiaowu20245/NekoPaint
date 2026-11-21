@@ -1,6 +1,12 @@
 package io.github.xiaowu20245.nekopaint.feature.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +42,34 @@ fun AppearanceSettingsScreen() {
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val permissionDeniedMessage = stringResource(R.string.settings_notify_permission_denied)
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.setNotifyOnTaskComplete(true)
+        } else {
+            viewModel.setNotifyOnTaskComplete(false)
+            Toast.makeText(context, permissionDeniedMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val onToggleNotify: (Boolean) -> Unit = { enabled ->
+        if (!enabled) {
+            viewModel.setNotifyOnTaskComplete(false)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                viewModel.setNotifyOnTaskComplete(true)
+            } else {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            viewModel.setNotifyOnTaskComplete(true)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -93,6 +127,14 @@ fun AppearanceSettingsScreen() {
                     summary = stringResource(R.string.settings_show_temp_desc),
                     checked = state.showTempPreviews,
                     onCheckedChange = viewModel::setShowTempPreviews,
+                )
+                SettingsRowDivider()
+                SettingsSwitchRow(
+                    icon = NekoIcons.Stopwatch,
+                    title = stringResource(R.string.settings_notify_task_title),
+                    summary = stringResource(R.string.settings_notify_task_desc),
+                    checked = state.notifyOnTaskComplete,
+                    onCheckedChange = onToggleNotify,
                 )
             }
         }

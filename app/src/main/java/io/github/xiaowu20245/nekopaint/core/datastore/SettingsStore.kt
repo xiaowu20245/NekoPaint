@@ -41,6 +41,10 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         preferences[DynamicColor] ?: false
     }
 
+    val notifyOnTaskComplete: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[NotifyOnTaskComplete] ?: false
+    }
+
     override val agentModeByDefault: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[AgentModeByDefault] ?: false
     }
@@ -61,6 +65,10 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         dataStore.edit { it[DynamicColor] = value }
     }
 
+    suspend fun setNotifyOnTaskComplete(value: Boolean) {
+        dataStore.edit { it[NotifyOnTaskComplete] = value }
+    }
+
     override suspend fun setAgentModeByDefault(value: Boolean) {
         dataStore.edit { it[AgentModeByDefault] = value }
     }
@@ -70,6 +78,7 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         val AutoSaveHistoryImages = booleanPreferencesKey("auto_save_history_images")
         val ThemeModeKey = stringPreferencesKey("theme_mode")
         val DynamicColor = booleanPreferencesKey("dynamic_color")
+        val NotifyOnTaskComplete = booleanPreferencesKey("notify_on_task_complete")
         val AgentModeByDefault = booleanPreferencesKey("agent_mode_by_default")
     }
 }

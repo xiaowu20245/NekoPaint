@@ -43,6 +43,7 @@ data class SettingsUiState(
     val autoSaveHistoryImages: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
+    val notifyOnTaskComplete: Boolean = false,
     val agentModeByDefault: Boolean = false,
     val builtInWords: Int = 0,
     val externalWords: Int = 0,
@@ -100,6 +101,11 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
+            settingsStore.notifyOnTaskComplete.collect { value ->
+                _uiState.update { it.copy(notifyOnTaskComplete = value) }
+            }
+        }
+        viewModelScope.launch {
             settingsStore.agentModeByDefault.collect { value ->
                 _uiState.update { it.copy(agentModeByDefault = value) }
             }
@@ -145,6 +151,12 @@ class SettingsViewModel(
     fun setDynamicColor(value: Boolean) {
         viewModelScope.launch {
             settingsStore.setDynamicColor(value)
+        }
+    }
+
+    fun setNotifyOnTaskComplete(value: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setNotifyOnTaskComplete(value)
         }
     }
 

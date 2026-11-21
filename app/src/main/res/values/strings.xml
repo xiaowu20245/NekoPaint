@@ -478,6 +478,16 @@
     <string name="settings_appearance_title">外观与交互</string>
     <string name="settings_dynamic_color_title">动态取色</string>
     <string name="settings_dynamic_color_desc">使用系统壁纸颜色。Android 12 及以上生效。</string>
+    <string name="settings_notify_task_title">生成完成通知</string>
+    <string name="settings_notify_task_desc">任务完成或失败时发送本地提醒（不含提示词正文）。</string>
+    <string name="settings_notify_permission_denied">未授予通知权限，无法开启生成提醒。</string>
+    <string name="notification_channel_tasks_name">生成任务状态</string>
+    <string name="notification_channel_tasks_desc">当 ComfyUI 生成任务完成或失败时提醒。</string>
+    <string name="notification_task_success_title">生成已完成</string>
+    <string name="notification_task_failed_title">生成失败</string>
+    <string name="notification_task_default_name">ComfyUI 任务</string>
+    <string name="notification_task_success_body">「%1$s」已出图，点击查看结果。</string>
+    <string name="notification_task_failed_body">「%1$s」执行失败，请查看队列或历史详情。</string>
     <string name="settings_storage_title">图片与存储</string>
     <string name="settings_storage_summary">自动保存：%1$s · 缓存 %2$s · 聊天图片 %3$d 张</string>
     <string name="settings_auto_save_on">开</string>
@@ -593,6 +603,9 @@
     <string name="server_save_connect">保存并连接</string>
     <string name="server_cancel">取消</string>
     <string name="server_edit">编辑</string>
+    <string name="server_free_vram">释显存</string>
+    <string name="server_free_vram_success">已请求释放显存并卸载模型</string>
+    <string name="server_free_vram_failed">释放显存失败，请检查服务器连接</string>
     <string name="server_refresh">刷新</string>
     <string name="server_online">在线</string>
     <string name="server_online_tasks">在线 · %1$d 任务</string>

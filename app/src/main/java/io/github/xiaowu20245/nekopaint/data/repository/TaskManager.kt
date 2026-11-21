@@ -40,6 +40,7 @@ class TaskManager(
     private val clientIdStore: ClientIdStore,
     private val serverConfigStore: ServerConfigStore,
     private val historyAutoSaver: HistoryAutoSaver,
+    private val onTaskFinished: (templateName: String?, success: Boolean, promptId: String) -> Unit = { _, _, _ -> },
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -733,6 +734,7 @@ class TaskManager(
             }
 
             is ComfyEvent.Success -> {
+                val templateName = _tasks.value.firstOrNull { it.promptId == event.promptId }?.templateName
                 _progress.update { it - event.promptId }
                 executedNodeIds.remove(event.promptId)
                 updateTask(event.promptId) {
@@ -741,10 +743,12 @@ class TaskManager(
                         finishedAt = System.currentTimeMillis(),
                     )
                 }
+                onTaskFinished(templateName, true, event.promptId)
                 refresh()
             }
 
             is ComfyEvent.Error -> {
+                val templateName = _tasks.value.firstOrNull { it.promptId == event.promptId }?.templateName
                 _progress.update { it - event.promptId }
                 executedNodeIds.remove(event.promptId)
                 updateTask(event.promptId) {
@@ -754,6 +758,7 @@ class TaskManager(
                         errorMessage = event.message,
                     )
                 }
+                onTaskFinished(templateName, false, event.promptId)
             }
 
             is ComfyEvent.Interrupted -> {

@@ -5,6 +5,7 @@ import io.github.xiaowu20245.nekopaint.core.model.ConnectionSnapshot
 import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.model.ServerProfile
 import io.github.xiaowu20245.nekopaint.core.network.ComfyApiFactory
+import io.github.xiaowu20245.nekopaint.core.network.FreeMemoryRequestDto
 import io.github.xiaowu20245.nekopaint.data.mapper.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -72,4 +73,14 @@ class ServerRepository(
         }
     }
 
+    suspend fun freeMemory(config: ServerConfig): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = apiFactory.create(config).freeMemory(
+                FreeMemoryRequestDto(unloadModels = true, freeMemory = true),
+            )
+            if (!response.isSuccessful) {
+                throw IllegalStateException("HTTP ${response.code()}")
+            }
+        }
+    }
 }

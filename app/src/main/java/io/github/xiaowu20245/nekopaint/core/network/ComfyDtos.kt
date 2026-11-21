@@ -30,3 +30,9 @@ data class DeviceInfoDto(
     @SerialName("torch_vram_total") val torchVramTotal: Long = 0L,
     @SerialName("torch_vram_free") val torchVramFree: Long = 0L,
 )
+
+@Serializable
+data class FreeMemoryRequestDto(
+    @SerialName("unload_models") val unloadModels: Boolean = true,
+    @SerialName("free_memory") val freeMemory: Boolean = true,
+)

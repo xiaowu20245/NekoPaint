@@ -3,6 +3,7 @@ package io.github.xiaowu20245.nekopaint.di
 import android.content.Context
 import io.github.xiaowu20245.nekopaint.BuildConfig
 import io.github.xiaowu20245.nekopaint.core.common.AppLog
+import io.github.xiaowu20245.nekopaint.core.common.TaskNotificationHelper
 import io.github.xiaowu20245.nekopaint.core.datastore.ClientIdStore
 import io.github.xiaowu20245.nekopaint.core.datastore.AiAssistantStore
 import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
@@ -44,6 +45,8 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -177,6 +180,8 @@ class AppContainer(context: Context) {
 
     val queueRepository = QueueRepository(comfyApiFactory, serverConfigStore)
 
+    val taskNotificationHelper = TaskNotificationHelper(context.applicationContext)
+
     val taskManager = TaskManager(
         taskStore = taskStore,
         taskRecordRepository = taskRecordRepository,
@@ -186,6 +191,13 @@ class AppContainer(context: Context) {
         clientIdStore = clientIdStore,
         serverConfigStore = serverConfigStore,
         historyAutoSaver = historyAutoSaver,
+        onTaskFinished = { templateName, success, promptId ->
+            appScope.launch {
+                if (runCatching { settingsStore.notifyOnTaskComplete.first() }.getOrDefault(false)) {
+                    taskNotificationHelper.notifyTaskFinished(templateName, success, promptId)
+                }
+            }
+        },
     )
 
     val workflowRepository = WorkflowRepository(

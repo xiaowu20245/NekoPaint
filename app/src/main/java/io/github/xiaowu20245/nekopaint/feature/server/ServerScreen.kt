@@ -157,6 +157,14 @@ fun ServerScreen() {
         }
     }
 
+    val noticeMessage = state.noticeRes?.let { stringResource(it) }
+    LaunchedEffect(noticeMessage) {
+        if (noticeMessage != null) {
+            Toast.makeText(context, noticeMessage, Toast.LENGTH_SHORT).show()
+            viewModel.consumeNotice()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         if (state.isLoading) {
             Box(
@@ -195,8 +203,10 @@ fun ServerScreen() {
                         ServerListCard(
                             card = card,
                             expanded = state.expandedId == card.profile.id,
+                            isFreeing = state.freeingServerId == card.profile.id,
                             onToggle = { viewModel.toggleExpanded(card.profile.id) },
                             onRefresh = { viewModel.refreshCard(card.profile.id) },
+                            onFreeMemory = { viewModel.freeMemory(card.profile.id) },
                             onEdit = { viewModel.startEdit(card.profile) },
                             onSetActive = { viewModel.setActive(card.profile) },
                             onDelete = { deleteTarget = card.profile },
@@ -391,8 +401,10 @@ private fun EmptyServers(onAdd: () -> Unit) {
 private fun ServerListCard(
     card: ServerCardUi,
     expanded: Boolean,
+    isFreeing: Boolean = false,
     onToggle: () -> Unit,
     onRefresh: () -> Unit,
+    onFreeMemory: () -> Unit = {},
     onEdit: () -> Unit,
     onSetActive: () -> Unit,
     onDelete: () -> Unit,
@@ -541,8 +553,11 @@ private fun ServerListCard(
                 )
                 CardActions(
                     isActive = card.isActive,
+                    isOnline = card.isOnline,
                     isTesting = card.isTesting,
+                    isFreeing = isFreeing,
                     onRefresh = onRefresh,
+                    onFreeMemory = onFreeMemory,
                     onEdit = onEdit,
                     onSetActive = onSetActive,
                     onDelete = onDelete,
@@ -622,15 +637,18 @@ private fun ServerAvatar(
 @Composable
 private fun CardActions(
     isActive: Boolean,
+    isOnline: Boolean,
     isTesting: Boolean,
+    isFreeing: Boolean,
     onRefresh: () -> Unit,
+    onFreeMemory: () -> Unit,
     onEdit: () -> Unit,
     onSetActive: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!isActive) {
             TextButton(
@@ -680,6 +698,21 @@ private fun CardActions(
             )
             Spacer(Modifier.width(NekoSpacing.xs))
             Text(stringResource(R.string.server_edit))
+        }
+        if (isOnline) {
+            TextButton(
+                onClick = onFreeMemory,
+                enabled = !isTesting && !isFreeing,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+            ) {
+                Icon(
+                    imageVector = NekoIcons.MemoryStick,
+                    contentDescription = null,
+                    modifier = Modifier.size(NekoIconSize.sm),
+                )
+                Spacer(Modifier.width(NekoSpacing.xs))
+                Text(stringResource(R.string.server_free_vram))
+            }
         }
         Spacer(Modifier.weight(1f))
         TextButton(
