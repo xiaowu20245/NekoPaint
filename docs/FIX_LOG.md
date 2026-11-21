@@ -1430,3 +1430,21 @@ git diff --check
   - 全仓 >800 文件只剩 `ChatViewModel` 2099、`WorkflowDetailViewModel` 1278。
 - **复审**：审核会话 **CONDITIONAL**（代码通过，要求修正 AUDIT 4/6 口径、两处行数和补全 staging）；3 项已修正，代码无需再复审；建议提交信息 `refactor: 拆分第二批超大文件`。
 - **提交**：本批提交为 `refactor: 拆分第二批超大文件`。
+
+## 64. 第四轮 R4-11：超大文件拆分（2026-11-21，第三批）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `76e5781`；未提交。行为等价拆分。
+- **WorkflowDetailViewModel（1278 → 792）**
+  - 新增 `WorkflowDetailModels.kt`：`FieldError`、`WorkflowDetailUiState`、`MaskExportState`、`NodeInstallUiState`、`PresetNotice` 等（89 行）。
+  - 新增 `WorkflowPresetController.kt`：预设选择/新建/重命名/删除/清空通知。
+  - 新增 `WorkflowNodeInstallController.kt`：节点安装计划、安装、关闭、重启开关、重新检查、兼容性回写。
+  - 新增 `WorkflowImageController.kt`：图片上传、蒙版渲染/上传、图片提示清理、蒙版状态重置。
+  - 新增 `WorkflowUiStateController.kt`：原始 JSON 显隐、提交错误/成功/Saved 清理。
+  - 新增 `WorkflowErrorMessages.kt`：`Throwable.toWorkflowMessage` 共享扩展。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 手工：工作流详情预设“存为新预设”成功；蒙版编辑器选图、绘制、上传成功（`nekopaint_..._mask.png`）；页面无崩溃。
+  - 全仓 >800 文件只剩 `ChatViewModel` 2099。
+- **复审**：审核会话 **CONDITIONAL**（代码通过，要求修正 8.5 过期表述与模型行数、补全 staging）；3 项已修正，代码无需再复审；建议提交信息 `refactor: 拆分第三批超大文件`。
+- **提交**：本批提交为 `refactor: 拆分第三批超大文件`。

@@ -1,8 +1,6 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
-import android.graphics.Bitmap
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,36 +11,25 @@ import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessageKey
 import io.github.xiaowu20245.nekopaint.core.common.toNekoMessage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
-import io.github.xiaowu20245.nekopaint.core.model.workflow.NodeInstallPlan
-import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.SeedStrategy
-import io.github.xiaowu20245.nekopaint.core.model.workflow.ServerBinding
-import io.github.xiaowu20245.nekopaint.core.model.workflow.UploadedImageRef
-import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.workflow.ModelInputResolver
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowCandidateSafety
-import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowCompatibilityAnalyzer
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowPresetMatcher
 import io.github.xiaowu20245.nekopaint.data.operation.OperationCenter
 import io.github.xiaowu20245.nekopaint.data.operation.OperationStatus
 import io.github.xiaowu20245.nekopaint.data.operation.SubmissionOperationState
 import io.github.xiaowu20245.nekopaint.data.repository.ModelsRepository
-import io.github.xiaowu20245.nekopaint.data.repository.NodeErrorInfo
 import io.github.xiaowu20245.nekopaint.data.repository.NodeInstallRepository
 import io.github.xiaowu20245.nekopaint.data.repository.PendingWorkflowRefillStore
 import io.github.xiaowu20245.nekopaint.data.repository.TaskManager
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
-import io.github.xiaowu20245.nekopaint.data.repository.WorkflowSubmitResult
 import io.github.xiaowu20245.nekopaint.di.AppContainer
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,98 +41,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-sealed interface FieldError {
-    data class Local(@param:StringRes val messageRes: Int) : FieldError
-    data class Server(val message: String) : FieldError
-}
-
-data class BatchSubmitStats(
-    val success: Int,
-    val failed: Int,
-    val unknown: Int,
-    val skipped: Int,
-    val unknownOutcome: Boolean = false,
-)
-
-data class SubmitErrorUi(
-    @param:StringRes val messageRes: Int? = null,
-    val message: NekoMessage? = null,
-    val extraMessages: List<NekoMessage> = emptyList(),
-    val nodeErrors: List<NodeErrorInfo> = emptyList(),
-    val batchStats: BatchSubmitStats? = null,
-)
-
-sealed interface PresetNotice {
-    data class Saved(val name: String) : PresetNotice
-    data class Updated(val name: String) : PresetNotice
-    data object Deleted : PresetNotice
-}
-
-data class WorkflowDetailUiState(
-    val loading: Boolean = true,
-    val template: WorkflowTemplate? = null,
-    val advanced: Boolean = false,
-    val editing: Boolean = false,
-    val editSnapshotIds: Set<String> = emptySet(),
-    val dirty: Boolean = false,
-    val saving: Boolean = false,
-    val saved: Boolean = false,
-    val submitting: Boolean = false,
-    val batchCount: Int = 1,
-    val seedStrategy: SeedStrategy = SeedStrategy.RANDOM,
-    val submittedBatchCount: Int = 1,
-    val presetNotice: PresetNotice? = null,
-    val fieldErrors: Map<String, FieldError> = emptyMap(),
-    val submitError: SubmitErrorUi? = null,
-    val submission: WorkflowSubmitResult.Success? = null,
-    val uploadingCandidateId: String? = null,
-    val uploadedImageName: String? = null,
-    val uploadedImageSources: List<HistoryImage> = emptyList(),
-    val imageUploadError: NekoMessage? = null,
-    val rawJsonVisible: Boolean = false,
-    val rawJson: String? = null,
-    val checkingNodes: Boolean = false,
-    val repairing: Boolean = false,
-    val repairError: NekoMessage? = null,
-    @param:StringRes val errorRes: Int? = null,
-) {
-    val visibleCandidates: List<ParameterCandidate>
-        get() = template?.let { current ->
-            when {
-                advanced -> current.candidates
-                editing -> current.candidates.filter { it.id in editSnapshotIds }
-                else -> current.selectedCandidates
-            }
-        }.orEmpty()
-}
-
-data class MaskExportState(
-    val rendering: Boolean = false,
-    val uploading: Boolean = false,
-    val error: NekoMessage? = null,
-    val success: Boolean = false,
-) {
-    val busy: Boolean
-        get() = rendering || uploading
-}
-
-data class NodeInstallUiState(
-    val visible: Boolean = false,
-    val loading: Boolean = false,
-    val plan: NodeInstallPlan? = null,
-    val binding: ServerBinding? = null,
-    val error: NekoMessage? = null,
-    val installing: Boolean = false,
-    val progress: String? = null,
-    val restartAfterInstall: Boolean = true,
-    val result: String? = null,
-    val remainingMissing: List<String> = emptyList(),
-)
-
-/** install 后 plan 会被清空，recheck 必须使用安装时保存的 binding。 */
-internal fun NodeInstallUiState.recheckBinding(): ServerBinding? = binding ?: plan?.binding
 
 class WorkflowDetailViewModel(
     private val templateId: String,
@@ -453,168 +349,44 @@ class WorkflowDetailViewModel(
      *
      * 上传和参数编辑共用同一个 dirty/save 流程：离开前保存或提交即可持久化。
      */
-    fun uploadImage(candidateId: String, uri: Uri) {
-        uploadToCandidate(candidateId) { repository.uploadImage(uri) }
-    }
+    private val imageController = WorkflowImageController(
+        repository = repository,
+        state = _uiState,
+        maskState = _maskExportState,
+        maskScope = maskExportScope,
+        uploadScope = viewModelScope,
+    )
 
-    /**
-     * 在后台按预算渲染蒙版并上传，Bitmap 只在本次导出内持有，所有路径 finally recycle。
-     */
+    fun uploadImage(candidateId: String, uri: Uri) = imageController.uploadImage(candidateId, uri)
+
     fun exportMask(
         candidateId: String,
         strokes: List<MaskStroke>,
         sourceWidth: Int,
         sourceHeight: Int,
         inverted: Boolean = false,
-    ) {
-        if (_maskExportState.value.busy) return
-        if ((strokes.isEmpty() && !inverted) || sourceWidth <= 0 || sourceHeight <= 0) {
-            _maskExportState.value = MaskExportState(
-                error = NekoMessage(
-                    NekoMessageKey.MASK_EXPORT_FAILED,
-                    listOf("invalid mask bounds"),
-                ),
-            )
-            return
-        }
-        _maskExportState.value = MaskExportState(rendering = true)
-        maskExportScope.launch {
-            var bitmap: Bitmap? = null
-            try {
-                val target = MaskExportPolicy.targetSize(sourceWidth, sourceHeight)
-                // 让渲染完成并把 Bitmap 赋给可清理变量后再响应取消，避免返回窗口泄漏。
-                bitmap = withContext(Dispatchers.Default + NonCancellable) {
-                    MaskBitmapRenderer.render(target, strokes, inverted)
-                }
-                _maskExportState.update { it.copy(rendering = false, uploading = true) }
-                repository.uploadMask(bitmap)
-                    .onSuccess { uploaded ->
-                        _uiState.update { state ->
-                            val template = state.template ?: return@update state
-                            state.copy(
-                                template = template.copy(
-                                    candidates = template.candidates.map { candidate ->
-                                        if (candidate.id == candidateId) {
-                                            candidate.copy(value = uploaded.reference)
-                                        } else {
-                                            candidate
-                                        }
-                                    },
-                                ),
-                                uploadedImageName = uploaded.fileName,
-                                imageUploadError = null,
-                                dirty = true,
-                                saved = false,
-                                fieldErrors = state.fieldErrors - candidateId,
-                                submission = null,
-                                submitError = null,
-                            )
-                        }
-                        _maskExportState.value = MaskExportState(success = true)
-                    }
-                    .onFailure { throwable ->
-                        _maskExportState.value = MaskExportState(
-                            error = throwable.toWorkflowMessage(NekoMessageKey.MASK_UPLOAD_FAILED),
-                        )
-                    }
-            } catch (oom: OutOfMemoryError) {
-                _maskExportState.value = MaskExportState(
-                    error = NekoMessage(
-                        NekoMessageKey.MASK_EXPORT_FAILED,
-                        listOf("OutOfMemoryError"),
-                    ),
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (throwable: Throwable) {
-                _maskExportState.value = MaskExportState(
-                    error = throwable.toWorkflowMessage(NekoMessageKey.MASK_EXPORT_FAILED),
-                )
-            } finally {
-                bitmap?.recycle()
-                _maskExportState.update { state ->
-                    if (state.busy) state.copy(rendering = false, uploading = false) else state
-                }
-            }
-        }
-    }
+    ) = imageController.exportMask(candidateId, strokes, sourceWidth, sourceHeight, inverted)
 
-    fun resetMaskExportState() {
-        _maskExportState.value = MaskExportState()
-    }
+    fun resetMaskExportState() = imageController.resetMaskExportState()
 
-    private fun uploadToCandidate(
-        candidateId: String,
-        upload: suspend () -> Result<UploadedImageRef>,
-    ) {
-        if (_uiState.value.uploadingCandidateId != null) return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    uploadingCandidateId = candidateId,
-                    uploadedImageName = null,
-                    imageUploadError = null,
-                )
-            }
-            upload()
-                .onSuccess { uploaded ->
-                    _uiState.update { state ->
-                        val template = state.template ?: return@update state
-                        state.copy(
-                            template = template.copy(
-                                candidates = template.candidates.map { candidate ->
-                                    if (candidate.id == candidateId) {
-                                        candidate.copy(value = uploaded.reference)
-                                    } else {
-                                        candidate
-                                    }
-                                },
-                            ),
-                            uploadingCandidateId = null,
-                            uploadedImageName = uploaded.fileName,
-                            uploadedImageSources = uploaded.toMaskSource()?.let { source ->
-                                mergeMaskSourceImages(
-                                    uploaded = listOf(source) + state.uploadedImageSources,
-                                    history = emptyList(),
-                                )
-                            } ?: state.uploadedImageSources,
-                            dirty = true,
-                            saved = false,
-                            fieldErrors = state.fieldErrors - candidateId,
-                            submission = null,
-                            submitError = null,
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            uploadingCandidateId = null,
-                            imageUploadError = throwable.toWorkflowMessage(
-                                NekoMessageKey.IMAGE_UPLOAD_FAILED,
-                            ),
-                        )
-                    }
-                }
-        }
-    }
+    fun clearImageUploadNotice() = imageController.clearImageUploadNotice()
 
-    fun clearImageUploadNotice() {
-        _uiState.update {
-            it.copy(uploadedImageName = null, imageUploadError = null)
-        }
-    }
+    private val uiStateController = WorkflowUiStateController(
+        templateId = templateId,
+        state = _uiState,
+        repository = repository,
+        scope = viewModelScope,
+    )
 
-    fun showRawJson() {
-        viewModelScope.launch {
-            val raw = runCatching { repository.readApiJson(templateId) }.getOrNull()
-            _uiState.update { it.copy(rawJsonVisible = true, rawJson = raw) }
-        }
-    }
+    fun showRawJson() = uiStateController.showRawJson()
 
-    fun dismissRawJson() {
-        _uiState.update { it.copy(rawJsonVisible = false) }
-    }
+    fun dismissRawJson() = uiStateController.dismissRawJson()
+
+    fun clearSubmission() = uiStateController.clearSubmission()
+
+    fun clearSubmitError() = uiStateController.clearSubmitError()
+
+    fun clearSaved() = uiStateController.clearSaved()
 
     fun stepBatchCount(delta: Int) {
         _uiState.update { state ->
@@ -638,133 +410,17 @@ class WorkflowDetailViewModel(
      * `presetId == null` 表示切回工作流初始默认参数；
      * 非空时使用 `WorkflowPresetMatcher` 按精确节点 ID + 语义签名双重匹配回填。
      */
-    fun selectPreset(presetId: String?) {
-        val current = _uiState.value.template ?: return
-        val nextCandidates = if (presetId == null) {
-            WorkflowPresetMatcher.resetToDefault(current.candidates)
-        } else {
-            val preset = current.presets.firstOrNull { it.id == presetId } ?: return
-            WorkflowPresetMatcher.applyPreset(current.candidates, preset)
-        }
-        _uiState.update {
-            it.copy(
-                fieldErrors = emptyMap(),
-                submission = null,
-                submitError = null,
-                errorRes = null,
-            )
-        }
-        viewModelScope.launch {
-            repository.patchApplyPreset(current.id, nextCandidates, presetId)
-                .onSuccess { saved ->
-                    val flags = WorkflowDirtyPolicy.selectPreset()
-                    _uiState.update {
-                        it.copy(
-                            template = saved,
-                            dirty = flags.dirty,
-                            saved = flags.saved,
-                            fieldErrors = emptyMap(),
-                            submission = null,
-                            submitError = null,
-                        )
-                    }
-                }
-                .onFailure {
-                    _uiState.update { state ->
-                        state.copy(errorRes = R.string.workflow_error_generic)
-                    }
-                }
-        }
-    }
+    private val presetController = WorkflowPresetController(_uiState, repository, viewModelScope)
 
-    fun saveNewPreset(name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
-        val current = _uiState.value.template ?: return
-        val newPreset = WorkflowPreset(
-            id = UUID.randomUUID().toString(),
-            name = trimmed,
-            entries = WorkflowPresetMatcher.buildEntries(current.candidates),
-            updatedAt = System.currentTimeMillis(),
-        )
-        viewModelScope.launch {
-            repository.patchSavePreset(current.id, newPreset, current.candidates)
-                .onSuccess { saved ->
-                    val flags = WorkflowDirtyPolicy.saveNewPreset()
-                    _uiState.update {
-                        it.copy(
-                            template = saved,
-                            dirty = flags.dirty,
-                            saved = flags.saved,
-                            presetNotice = PresetNotice.Saved(trimmed),
-                            errorRes = null,
-                        )
-                    }
-                }
-                .onFailure {
-                    _uiState.update { state ->
-                        state.copy(errorRes = R.string.workflow_error_generic)
-                    }
-                }
-        }
-    }
+    fun selectPreset(presetId: String?) = presetController.selectPreset(presetId)
 
-    fun renameActivePreset(newName: String) {
-        val trimmed = newName.trim()
-        if (trimmed.isEmpty()) return
-        val current = _uiState.value.template ?: return
-        val activeId = current.activePresetId ?: return
-        val updatedPreset = current.presets.firstOrNull { it.id == activeId }
-            ?.copy(name = trimmed, updatedAt = System.currentTimeMillis())
-            ?: return
-        viewModelScope.launch {
-            repository.patchPreset(current.id, updatedPreset)
-                .onSuccess { saved ->
-                    _uiState.update { state ->
-                        state.copy(
-                            template = state.template?.copy(
-                                presets = saved.presets,
-                                activePresetId = saved.activePresetId,
-                            ) ?: saved,
-                            presetNotice = PresetNotice.Updated(trimmed),
-                        )
-                    }
-                }
-                .onFailure {
-                    _uiState.update { state ->
-                        state.copy(errorRes = R.string.workflow_error_generic)
-                    }
-                }
-        }
-    }
+    fun saveNewPreset(name: String) = presetController.saveNewPreset(name)
 
-    fun deleteActivePreset() {
-        val current = _uiState.value.template ?: return
-        val activeId = current.activePresetId ?: return
-        viewModelScope.launch {
-            repository.deletePreset(current.id, activeId)
-                .onSuccess { saved ->
-                    _uiState.update { state ->
-                        state.copy(
-                            template = state.template?.copy(
-                                presets = saved.presets,
-                                activePresetId = saved.activePresetId,
-                            ) ?: saved,
-                            presetNotice = PresetNotice.Deleted,
-                        )
-                    }
-                }
-                .onFailure {
-                    _uiState.update { state ->
-                        state.copy(errorRes = R.string.workflow_error_generic)
-                    }
-                }
-        }
-    }
+    fun renameActivePreset(newName: String) = presetController.renameActivePreset(newName)
 
-    fun clearPresetNotice() {
-        _uiState.update { it.copy(presetNotice = null) }
-    }
+    fun deleteActivePreset() = presetController.deleteActivePreset()
+
+    fun clearPresetNotice() = presetController.clearPresetNotice()
 
     /**
      * 新增或更新提示词标签组。名称不带 `#`，在提示词文本中以 `#名称` 引用。
@@ -891,146 +547,25 @@ class WorkflowDetailViewModel(
         }
     }
 
-    fun openNodeInstall() {
-        if (_uiState.value.template == null) return
-        _nodeInstallState.value = NodeInstallUiState(visible = true, loading = true)
-        viewModelScope.launch {
-            nodeInstallRepository.preparePlan(
-                templateId = templateId,
-                reanalyze = !compatibilityFresh,
-            ).fold(
-                onSuccess = { plan ->
-                    _nodeInstallState.update {
-                        it.copy(
-                            loading = false,
-                            plan = plan,
-                            binding = plan.binding,
-                            error = null,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    val message = error.toWorkflowMessage(NekoMessageKey.NODE_INSTALL_CHECK_FAILED)
-                    if (message.key == NekoMessageKey.NODE_INSTALL_ALREADY_COMPLETE) {
-                        repository.getTemplate(templateId)?.let(::applyCompatibilityUpdate)
-                    }
-                    _nodeInstallState.update {
-                        it.copy(
-                            loading = false,
-                            error = message,
-                        )
-                    }
-                },
-            )
-        }
-    }
+    private val nodeInstallController = WorkflowNodeInstallController(
+        templateId = templateId,
+        state = _uiState,
+        nodeState = _nodeInstallState,
+        repository = repository,
+        nodeInstallRepository = nodeInstallRepository,
+        compatibilityFresh = { compatibilityFresh },
+        scope = viewModelScope,
+    )
 
-    fun dismissNodeInstall() {
-        if (_nodeInstallState.value.installing) return
-        _nodeInstallState.value = NodeInstallUiState()
-    }
+    fun openNodeInstall() = nodeInstallController.openNodeInstall()
 
-    fun setRestartAfterInstall(value: Boolean) {
-        _nodeInstallState.update { it.copy(restartAfterInstall = value) }
-    }
+    fun dismissNodeInstall() = nodeInstallController.dismissNodeInstall()
 
-    fun confirmNodeInstall() {
-        val current = _nodeInstallState.value
-        val plan = current.plan ?: return
-        if (current.installing) return
-        _nodeInstallState.update {
-            it.copy(
-                installing = true,
-                error = null,
-                progress = "正在提交安装请求…",
-            )
-        }
-        viewModelScope.launch {
-            nodeInstallRepository.install(
-                plan = plan,
-                restartAfterInstall = current.restartAfterInstall,
-                onProgress = { message ->
-                    _nodeInstallState.update { it.copy(progress = message) }
-                },
-            ).fold(
-                onSuccess = { outcome ->
-                    outcome.updatedTemplate?.let(::applyCompatibilityUpdate)
-                    _nodeInstallState.update {
-                        it.copy(
-                            installing = false,
-                            plan = null,
-                            binding = current.plan?.binding ?: current.binding,
-                            progress = null,
-                            result = outcome.summary(),
-                            remainingMissing = outcome.remainingMissingNodeTypes,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _nodeInstallState.update {
-                        it.copy(
-                            installing = false,
-                            progress = null,
-                            error = error.toWorkflowMessage(NekoMessageKey.NODE_INSTALL_FAILED),
-                        )
-                    }
-                },
-            )
-        }
-    }
+    fun setRestartAfterInstall(value: Boolean) = nodeInstallController.setRestartAfterInstall(value)
 
-    fun recheckNodeInstall() {
-        val current = _nodeInstallState.value
-        if (current.installing) return
-        _nodeInstallState.update {
-            it.copy(loading = true, error = null, result = null)
-        }
-        viewModelScope.launch {
-            nodeInstallRepository.recheck(templateId, current.recheckBinding()).fold(
-                onSuccess = { updated ->
-                    applyCompatibilityUpdate(updated)
-                    val remaining = updated.missingNodeTypes
-                    _nodeInstallState.update {
-                        it.copy(
-                            loading = false,
-                            plan = null,
-                            result = if (remaining.isEmpty()) {
-                                "节点已齐全。"
-                            } else {
-                                "仍有 ${remaining.size} 个节点缺失：" +
-                                    remaining.take(8).joinToString("、")
-                            },
-                            remainingMissing = remaining,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _nodeInstallState.update {
-                        it.copy(
-                            loading = false,
-                            error = error.toWorkflowMessage(
-                                NekoMessageKey.NODE_INSTALL_RECHECK_FAILED,
-                            ),
-                        )
-                    }
-                },
-            )
-        }
-    }
+    fun confirmNodeInstall() = nodeInstallController.confirmNodeInstall()
 
-    private fun applyCompatibilityUpdate(updated: WorkflowTemplate) {
-        _uiState.update { state ->
-            val current = state.template ?: return@update state
-            if (current.id != updated.id) return@update state
-            state.copy(
-                template = current.copy(
-                    missingNodeTypes = updated.missingNodeTypes,
-                    catalogChecked = updated.catalogChecked,
-                    compatibility = updated.compatibility,
-                ),
-            )
-        }
-    }
+    fun recheckNodeInstall() = nodeInstallController.recheckNodeInstall()
 
     fun repairTemplate() {
         val state = _uiState.value
@@ -1168,18 +703,6 @@ class WorkflowDetailViewModel(
         }
     }
 
-    fun clearSubmission() {
-        _uiState.update { it.copy(submission = null) }
-    }
-
-    fun clearSubmitError() {
-        _uiState.update { it.copy(submitError = null, fieldErrors = emptyMap()) }
-    }
-
-    fun clearSaved() {
-        _uiState.update { it.copy(saved = false) }
-    }
-
     private fun validateSelected(template: WorkflowTemplate): Map<String, FieldError> {
         val errors = mutableMapOf<String, FieldError>()
         for (candidate in template.selectedCandidates) {
@@ -1265,14 +788,5 @@ class WorkflowDetailViewModel(
                 )
             }
         }
-    }
-}
-
-private fun Throwable.toWorkflowMessage(fallback: NekoMessageKey): NekoMessage {
-    val typed = toNekoMessage(NekoMessageKey.GENERIC_ERROR)
-    return if (typed.key != NekoMessageKey.GENERIC_ERROR) {
-        typed
-    } else {
-        NekoMessage(fallback, listOf(message ?: javaClass.simpleName))
     }
 }
