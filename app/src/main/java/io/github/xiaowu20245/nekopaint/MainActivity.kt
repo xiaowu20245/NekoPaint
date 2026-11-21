@@ -56,8 +56,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as NekoPaintApplication).container.taskManager.setForeground(true)
+    }
+
     override fun onStop() {
         super.onStop()
-        (application as NekoPaintApplication).container.taskManager.flushPending()
+        val taskManager = (application as NekoPaintApplication).container.taskManager
+        // 页面不可见时暂停 WebSocket 重连；已在线连接保留，后台仍可收到完成通知。
+        taskManager.setForeground(false)
+        taskManager.flushPending()
     }
 }

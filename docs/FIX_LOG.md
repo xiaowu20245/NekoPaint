@@ -1343,3 +1343,23 @@ git diff --check
 - **复审**：审核会话第 122 节 **APPROVED**（代码/验证层面），允许提交；建议提交信息 `feat: 将当前 LoadImage 原图加入蒙版来源`。
 - **非阻塞**：`uploadedImageSources` 收集工作流内全部图片上传，未严格按 `LoadImage` candidate 过滤；多图输入工作流后续收紧。测试图片留在 ComfyUI input 目录。
 - **提交**：本批提交为 `feat: 将当前 LoadImage 原图加入蒙版来源`。
+
+## 60. 第四轮 R4-09：后台 WebSocket 生命周期（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `b6325c2`；未提交。
+- **改动**
+  - 新增 `WebSocketLifecycleGate`：前台立即放行；后台挂起重连入口。
+  - `ComfyWebSocketManager` 在重连循环入口和分片退避中检查闸门；退后台不发起新连接/重连，已在线 socket 保持不关闭。
+  - 退避改为 500ms 分片等待，退后台快速退出，回前台无需等完剩余退避时间。
+  - `TaskManager.setForeground` 转发到 WS 管理器；`MainActivity.onStart/onStop` 接入。
+  - 新增 `WebSocketLifecycleGateTest` 3 项：前台立即返回、后台挂起/恢复、再次后台挂起。
+- **验证**
+  - JVM：**165 suites / 919 tests / 0 failures / 0 errors / 0 skipped**（新增 1 suite / 3 tests）。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 本机 TCP 探针（`127.0.0.1:18188`）：
+    - 前台 15s 内观察到 WebSocket `GET /ws?clientId=...` 重连尝试；
+    - 退后台 35s 内 **0 次** WS 连接；
+    - 回前台 **1s 内**观察到新的 WS 连接。
+  - API37 本机 WebSocket 握手持有探针：已在线 socket 在退后台 12s 内未关闭，回前台后仍保持；验证后台不误断连接。
+- **复审**：审核会话 **APPROVED**（代码/验证层面），允许提交；建议提交信息 `fix: 暂停后台 WebSocket 重连`。非阻塞边界：真实 Wi‑Fi/蜂窝切换、分屏/画中画未覆盖；暂无 `ComfyWebSocketManager` 生命周期集成测试。
+- **提交**：本批提交为 `fix: 暂停后台 WebSocket 重连`。

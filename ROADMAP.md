@@ -577,6 +577,7 @@
 | 2026-11-21 | V1.0 | R4-05 2.0x 大字体裁切 | 已完成 | `NekoStatusBadge`/模式切换条改为 `heightIn` 并禁止文本换行；工作流底部提交栏在 `fontScale >= 1.5` 时降级为上下两行，普通字号保持单行；新增底栏布局策略与 2 项测试（163 suites / 909 tests）；Lint 0 errors / 19 warnings / 3 hints；API37 2.0x 已验证“提交生成”单行、徽章随字号增高，1.0x 仍单行 |
 | 2026-11-21 | V1.0 | R4-04 蒙版全屏系统栏图标 | 已完成 | 新增 `LocalNekoDarkTheme` 跟随应用内主题；蒙版全屏 Dialog 通过 `DialogWindowProvider` 同步透明系统栏与 `isAppearanceLightStatusBars/NavigationBars`；API37 浅色 `dumpsys` 为 `LIGHT_*`、深色无 `LIGHT_*`；163 suites / 909 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过 |
 | 2026-11-21 | V1.0 | R4-08 当前 LoadImage 加入蒙版来源 | 已完成 | 上传到 ComfyUI input 的原图通过 `/view` URL 加入蒙版来源并优先展示；新增 `MaskSourcePolicy` 与 7 项测试（164 suites / 916 tests）；历史只取 output、按 URL/fallback 去重、上限 60；API37 + 真实 ComfyUI 已验证上传图第一项、历史输出第二项、相册入口保留 |
+| 2026-11-21 | V1.0 | R4-09 后台 WebSocket 生命周期 | 已完成 | `MainActivity.onStart/onStop` 接入 `TaskManager.setForeground`；新增 `WebSocketLifecycleGate`，退后台暂停新连接/重连、已在线连接保留、回前台立即恢复；退避改为分片等待；3 项闸门测试（165 suites / 919 tests）；API37 探针验证后台 35s 无 WS、回前台 1s 内重连、在线 socket 后台不关闭 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

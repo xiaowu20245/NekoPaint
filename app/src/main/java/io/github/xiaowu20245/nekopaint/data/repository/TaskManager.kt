@@ -279,6 +279,15 @@ class TaskManager(
     }
 
     /**
+     * 宿主前后台切换：退后台暂停 WebSocket 发起新连接/重连，回前台立即恢复。
+     *
+     * 只控制重连，不主动断开已在线连接，避免后台丢失任务完成通知。
+     */
+    fun setForeground(foreground: Boolean) {
+        webSocketManager.setForeground(foreground)
+    }
+
+    /**
      * Flushes queued task snapshots without stopping the manager scope.
      * 宿主进入后台时调用，缩小进程被回收时最后状态丢失的窗口。
      */

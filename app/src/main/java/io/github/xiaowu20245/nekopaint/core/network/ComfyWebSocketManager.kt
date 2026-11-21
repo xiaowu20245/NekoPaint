@@ -99,6 +99,8 @@ class ComfyWebSocketManager(
 
     private val eventParser = ComfyEventParser(json)
 
+    private val lifecycleGate = WebSocketLifecycleGate()
+
     @Volatile
     private var connectionToken: Long = 0L
 
@@ -132,6 +134,15 @@ class ComfyWebSocketManager(
     fun isCurrentConnection(token: Long, socket: Long): Boolean =
         token == connectionToken && socket == socketToken
 
+    /**
+     * 宿主前后台切换。
+     *
+     * 退后台只暂停“发起新连接/重连”；已在线连接不主动断开，保留任务完成通知。
+     */
+    fun setForeground(foreground: Boolean) {
+        lifecycleGate.update(foreground)
+    }
+
     fun stop() {
         connectionToken++
         socketToken++
@@ -145,6 +156,7 @@ class ComfyWebSocketManager(
     private suspend fun connectLoop(endpoint: ServerEndpoint, token: Long) {
         var backoffMs = 1_000L
         while (currentCoroutineContext().isActive) {
+            lifecycleGate.awaitForeground()
             val attemptToken = ++socketToken
             _connection.value = ComfyConnectionState.Connecting
             val clientId = try {
@@ -153,7 +165,7 @@ class ComfyWebSocketManager(
                 throw cancelled
             } catch (_: Throwable) {
                 _connection.value = ComfyConnectionState.Reconnecting
-                delay(backoffMs + Random.nextLong(0, 500))
+                backoffDelay(backoffMs)
                 backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
                 continue
             }
@@ -211,7 +223,7 @@ class ComfyWebSocketManager(
                 return
             } catch (_: Throwable) {
                 _connection.value = ComfyConnectionState.Reconnecting
-                delay(backoffMs + Random.nextLong(0, 500))
+                backoffDelay(backoffMs)
                 backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
                 continue
             }
@@ -232,10 +244,27 @@ class ComfyWebSocketManager(
                 if (currentCoroutineContext().isActive) {
                     _connection.value = ComfyConnectionState.Reconnecting
                     // 加少量抖动，避免多个客户端同时重连。
-                    delay(backoffMs + Random.nextLong(0, 500))
+                    backoffDelay(backoffMs)
                     backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
                 }
             }
         }
+    }
+
+    /**
+     * 分片等待重连间隔：退后台时快速退出，交给循环顶部的 [WebSocketLifecycleGate] 挂起；
+     * 回前台后无需等完剩余退避时间即可立即重连。
+     */
+    private suspend fun backoffDelay(backoffMs: Long) {
+        var remainingMs = backoffMs + Random.nextLong(0, 500)
+        while (remainingMs > 0 && lifecycleGate.isForeground) {
+            val slice = remainingMs.coerceAtMost(BACKOFF_SLICE_MS)
+            delay(slice)
+            remainingMs -= slice
+        }
+    }
+
+    private companion object {
+        const val BACKOFF_SLICE_MS = 500L
     }
 }
