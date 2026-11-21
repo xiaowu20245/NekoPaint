@@ -679,7 +679,12 @@ internal fun CompactAlbumView(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(flatImages, key = { "${it.first.serverId}_${it.first.promptId}_${it.second.filename}" }) { (entry, image, index) ->
+        items(
+            flatImages,
+            key = { (entry, image, index) ->
+                "${entry.serverId}_${entry.promptId}_${image.type}_${image.subfolder}_${image.filename}_$index"
+            },
+        ) { (entry, image, index) ->
             val selected = entry.promptId in selectedIds
 
             Box(

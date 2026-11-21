@@ -130,10 +130,7 @@ class TaskManager(
             taskEventCoordinator.flushPendingUpdates()
         }
         scope.launch {
-            combine(
-                serverConfigStore.activeServer,
-                serverConfigStore.cacheIdentities,
-            ) { profile, cache -> profile to cache }
+            serverConfigStore.activeServerWithCache
                 .collectLatest { (profile, cache) ->
                     val snapshot = profile?.let {
                         ServerIdentitySnapshot(
@@ -143,6 +140,7 @@ class TaskManager(
                     }
                     val identity = snapshot?.identity
                     if (identity == currentSnapshot?.identity) {
+                        var recoveredFromBlock = false
                         stateMutex.withLock {
                             currentSnapshot = snapshot
                             if (identity != null) {
@@ -152,8 +150,15 @@ class TaskManager(
                                     val message = TaskErrorPolicy.serverBlock(cacheUnknown = true)
                                     _queueError.value = message
                                     _historyError.value = message
+                                } else if (blockedIdentities.remove(identity.cacheKey())) {
+                                    _queueError.value = null
+                                    _historyError.value = null
+                                    recoveredFromBlock = true
                                 }
                             }
+                        }
+                        if (recoveredFromBlock) {
+                            refresh()
                         }
                         return@collectLatest
                     }

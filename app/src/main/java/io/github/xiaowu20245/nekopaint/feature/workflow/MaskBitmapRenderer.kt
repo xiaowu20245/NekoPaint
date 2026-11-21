@@ -26,13 +26,19 @@ internal object MaskBitmapRenderer {
             val canvas = Canvas(bitmap)
             canvas.drawColor(if (inverted) Color.WHITE else Color.BLACK)
 
-            // 蒙版必须是严格黑/白；关闭抗锯齿避免 RGB_565 中间灰量化误差。
+            // 蒙版必须是严格黑/白；显式关闭抗锯齿与抖动，避免 API 37+ 在 RGB_565 上产生 5/6/5 绿通道灰阶偏差。
             val strokePaint = Paint().apply {
+                isAntiAlias = false
+                isDither = false
+                isFilterBitmap = false
                 style = Paint.Style.STROKE
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             }
             val dotPaint = Paint().apply {
+                isAntiAlias = false
+                isDither = false
+                isFilterBitmap = false
                 style = Paint.Style.FILL
             }
 

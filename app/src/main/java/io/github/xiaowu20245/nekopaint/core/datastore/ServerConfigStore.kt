@@ -27,6 +27,11 @@ private val Context.serverConfigDataStore: DataStore<Preferences> by preferences
     name = "server_config",
 )
 
+data class ActiveServerWithCache(
+    val profile: ServerProfile?,
+    val cacheIdentities: Map<String, String>,
+)
+
 class ServerConfigStore(
     context: Context,
     private val json: Json,
@@ -56,6 +61,24 @@ class ServerConfigStore(
 
     val activeServer: Flow<ServerProfile?> = combine(servers, activeServerId) { list, id ->
         list.firstOrNull { it.id == id } ?: list.firstOrNull()
+    }
+
+    /**
+     * 单次 DataStore 快照原子读取当前服务器与缓存身份映射，
+     * 避免 combine(activeServer, cacheIdentities) 在 replaceServerEndpoint 时发射“新 profile + 旧 cache”的撕裂中间态。
+     */
+    val activeServerWithCache: Flow<ActiveServerWithCache> = dataStore.data.map { preferences ->
+        val list = decodeServers(preferences)
+        val activeId = if (preferences[Keys.ServersJson] != null) {
+            preferences[Keys.ActiveId]
+        } else {
+            legacyProfile(preferences)?.id
+        }
+        val profile = list.firstOrNull { it.id == activeId } ?: list.firstOrNull()
+        ActiveServerWithCache(
+            profile = profile,
+            cacheIdentities = decodeCacheIdentities(preferences),
+        )
     }
 
     val config: Flow<ServerConfig?> = activeServer.map { it?.toConfig() }
