@@ -1,5 +1,6 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
+import android.graphics.Color as AndroidColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -45,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -71,17 +73,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
+import io.github.xiaowu20245.nekopaint.core.ui.theme.LocalNekoDarkTheme
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
 import kotlinx.coroutines.delay
@@ -164,6 +170,23 @@ fun MaskEditorDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val view = LocalView.current
+        val darkTheme = LocalNekoDarkTheme.current
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow, darkTheme, view) {
+            if (dialogWindow != null) {
+                WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+                @Suppress("DEPRECATION")
+                dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
+                @Suppress("DEPRECATION")
+                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
+                WindowCompat.getInsetsController(dialogWindow, view).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
+            onDispose { }
+        }
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier

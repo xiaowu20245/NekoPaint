@@ -139,6 +139,9 @@ private val DarkSemanticColors = NekoSemanticColors(
 
 val LocalNekoColors = staticCompositionLocalOf { LightSemanticColors }
 
+/** 供全屏 Dialog 同步系统栏图标对比度；跟随应用内主题，而不是仅跟随系统深浅色。 */
+val LocalNekoDarkTheme = staticCompositionLocalOf { false }
+
 object NekoTheme {
     val colors: NekoSemanticColors
         @Composable
@@ -163,7 +166,10 @@ fun NekoPaintTheme(
     }
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
-    CompositionLocalProvider(LocalNekoColors provides semanticColors) {
+    CompositionLocalProvider(
+        LocalNekoColors provides semanticColors,
+        LocalNekoDarkTheme provides darkTheme,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = NekoTypography,

@@ -575,6 +575,7 @@
 | 2026-11-21 | V1.0 | 第四轮审核高优修复与日常体验增强 | 已完成 | 修复 2 个 P0 回归（编辑切服锁死队列/历史、API 37 蒙版导出报错）与 LazyGrid 重复 key 隐患；补齐大图预览底部保存/分享栏、蒙版相册选图、提交成功弹窗中文与一键查看任务；新增服务器释放显存（POST /free，ComfyUI 0.27.0 实测 200 OK）及生成完成/失败本地通知开关 |
 | 2026-11-21 | V1.0 | 工作流导入提醒与批量导入 | 已完成 | 打开文件选择器前提示仅支持 API 格式及节点/模型限制；文件选择器改为多选，单选成功仍自动进入详情，多选批量导入后留在列表并显示成功/重复/UI 格式/失败汇总；批量重复支持全部覆盖、全部另存副本或跳过；确认弹窗统一为“取消”最左；新增 `WorkflowImportBatchReducer` 纯状态机与 10 项 JVM 回归（162 suites / 907 tests），debug 构建通过，Lint 0 errors / 19 warnings / 3 hints，API 37 模拟器已验证多选导入、重复处理与单选自打开 |
 | 2026-11-21 | V1.0 | R4-05 2.0x 大字体裁切 | 已完成 | `NekoStatusBadge`/模式切换条改为 `heightIn` 并禁止文本换行；工作流底部提交栏在 `fontScale >= 1.5` 时降级为上下两行，普通字号保持单行；新增底栏布局策略与 2 项测试（163 suites / 909 tests）；Lint 0 errors / 19 warnings / 3 hints；API37 2.0x 已验证“提交生成”单行、徽章随字号增高，1.0x 仍单行 |
+| 2026-11-21 | V1.0 | R4-04 蒙版全屏系统栏图标 | 已完成 | 新增 `LocalNekoDarkTheme` 跟随应用内主题；蒙版全屏 Dialog 通过 `DialogWindowProvider` 同步透明系统栏与 `isAppearanceLightStatusBars/NavigationBars`；API37 浅色 `dumpsys` 为 `LIGHT_*`、深色无 `LIGHT_*`；163 suites / 909 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

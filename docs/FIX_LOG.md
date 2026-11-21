@@ -1312,3 +1312,17 @@ git diff --check
   - API37 模拟器 font_scale=1.0：底栏恢复单行，视觉未溢出。
 - **复审**：审核会话 **APPROVED**（代码/测试层面），建议提交信息 `fix: 修复 2.0x 大字体裁切`。
 - **提交**：本批提交为 `fix: 修复 2.0x 大字体裁切`。
+
+## 58. 第四轮 R4-04：蒙版全屏 Dialog 系统栏图标（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `aa08477`；未提交。
+- **改动**
+  - `Theme.kt`：新增 `LocalNekoDarkTheme`，由 `NekoPaintTheme(darkTheme)` 提供，跟随应用内主题。
+  - `MaskEditorDialog.kt`：通过 `DialogWindowProvider` 获取 Dialog 窗口，`WindowCompat.setDecorFitsSystemWindows(false)`，透明状态栏/导航栏，并按 `!darkTheme` 设置 `isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`；`DisposableEffect` 随主题更新。
+- **验证**
+  - JVM：**163 suites / 909 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 浅色模式打开 inpaint 蒙版编辑器：Dialog 窗口 `apr=LIGHT_STATUS_BARS LIGHT_NAVIGATION_BARS`，深色图标。
+  - API37 深色模式（`cmd uimode night yes`）打开同一编辑器：Dialog 窗口 `apr=` 不含 `LIGHT_*`，浅色图标。
+- **复审**：审核会话 **APPROVED**（代码/验证层面），建议提交信息 `fix: 修复蒙版全屏导航栏图标对比度`。
+- **提交**：本批提交为 `fix: 修复蒙版全屏导航栏图标对比度`。
