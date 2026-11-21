@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -302,56 +303,64 @@ internal fun PromptEditorDialog(
                             )
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Box(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { managerOpen = !managerOpen },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .padding(horizontal = 8.dp),
-                            contentAlignment = Alignment.Center,
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
-                            Text(
-                                text = stringResource(
-                                    if (managerOpen) {
-                                        R.string.prompt_editor_back_to_edit
-                                    } else {
-                                        R.string.prompt_editor_groups
-                                    },
-                                ),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (managerOpen) {
+                                            R.string.prompt_editor_back_to_edit
+                                        } else {
+                                            R.string.prompt_editor_groups
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                )
+                            }
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    Box(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { finish() },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                         ) {
-                            Text(
-                                text = stringResource(R.string.prompt_editor_done),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.prompt_editor_done),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -520,7 +529,8 @@ internal fun PromptEditorDialog(
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                     modifier = Modifier
-                                        .weight(1f),
+                                        .weight(1f)
+                                        .height(42.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier

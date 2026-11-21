@@ -169,22 +169,26 @@ internal fun PromptSummaryCard(
                     style = NekoMonoSmall.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(7.dp))
                         .clickable(onClick = onOpen),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(R.string.prompt_editor_smart_edit),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.prompt_editor_smart_edit),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
 
@@ -354,18 +358,16 @@ internal fun PromptPartChip(
         matched -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = backgroundColor,
-        contentColor = contentColor,
-    ) {
-        Column(
-            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+    Box {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = backgroundColor,
+            contentColor = contentColor,
+            modifier = Modifier.align(Alignment.TopStart),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Column(
+                modifier = Modifier.padding(start = 8.dp, end = 34.dp, top = 5.dp, bottom = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
                     text = part,
@@ -373,35 +375,36 @@ internal fun PromptPartChip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onRemove)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "×",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentColor.copy(alpha = 0.75f),
-                    )
-                }
+                Text(
+                    text = if (isGroup) {
+                        stringResource(R.string.prompt_editor_tag_group_count, group.tags.size)
+                    } else {
+                        zh ?: stringResource(R.string.prompt_editor_custom_tag)
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = when {
+                        isGroup -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                        matched -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             Text(
-                text = if (isGroup) {
-                    stringResource(R.string.prompt_editor_tag_group_count, group.tags.size)
-                } else {
-                    zh ?: stringResource(R.string.prompt_editor_custom_tag)
-                },
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = when {
-                    isGroup -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                    matched -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                text = "×",
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor.copy(alpha = 0.75f),
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
     }

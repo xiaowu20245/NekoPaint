@@ -589,6 +589,7 @@
 | 2026-11-21 | V1.0 | P2/P3 第三批（R4-22/36） | 已完成 | 提示词编辑/词条 ×、历史回填、连发 ×1/×2、高级、底栏加减/提交/保存、存为新预设补齐 ≥48dp 热区；移除 okhttp-logging；AGENTS/DECISIONS/PRODUCT/REQUIREMENTS/ARCHITECTURE/README/COMFYUI_API 等根文档同步（含 D-038～D-061 索引与 FR-AI-01～06）；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 uiautomator 验证主要热区为 48dp |
 | 2026-11-21 | V1.0 | R4-17 蒙版两行工具栏 | 已完成 | 底部压缩为两行（画笔/橡皮+滑杆；撤销/重做/反相/清空+上传）；“换图”移到顶栏图标；说明改为画布底部空状态浮层；工具栏约 101dp；API37 蒙版上传成功；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；4K/大字体/横屏未覆盖 |
 | 2026-11-21 | V1.0 | R4-27 原子写入与会话文件存储 | 已完成 | `ChatImageStore` 改用 `AtomicFileWriter`；新增 `ChatSessionFileStore`，按会话 JSON 文件存储并保留 revision/墓碑/30 上限；旧单键 DataStore 首次读取迁移并清理；新增 5 项 JVM 文件测试 + 1 项 API28 迁移测试（167 suites / 926 tests）；API28 14/14、Lint 0 errors / 19 warnings / 3 hints、assembleDebug/diff 通过；release 3,527,020 bytes 且 v2 验签通过；真实 AI 多轮会话手工回归未覆盖 |
+| 2026-11-21 | V1.0 | R4-22 视觉回归修复 | 已完成 | “编辑”、头部“标签组管理/完成”、提示词词条 `×` 改为外层 48dp 点击层 + 内层紧凑视觉；词条 Chip 约 32dp；翻译输入框与“翻译/润色”同高 42dp；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 弹窗与工作流详情截图验证 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

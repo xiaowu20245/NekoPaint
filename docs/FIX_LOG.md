@@ -1588,3 +1588,19 @@ git diff --check
 - **未覆盖**：真实 AI 多轮会话发送→重启→恢复；发布前建议配置 AI 后补一轮。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 原子化会话文件存储并保证迁移幂等`。非阻塞建议：并发测试可进一步断言 revision 1..10；迁移后可立即 `pruneLocked()`。真实 AI 多轮会话恢复仍未手工覆盖。
 - **提交**：本批提交为 `fix: 原子化会话文件存储并保证迁移幂等`。
+
+## 72. R4-22 回归修复：触控热区不再放大视觉（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `d91f3d7`；未提交。
+- **问题**：R4-22 直接给可点击 Surface 加 `minimumInteractiveComponentSize()`，导致“编辑”“标签组管理/完成”、提示词词条等视觉尺寸一起变大，提示词弹窗显得臃肿。
+- **改动**
+  - `PromptEditor` 头部“标签组管理/完成”：外层 48dp `Box` 承担点击，内层 `Surface` 恢复 34dp 视觉高度。
+  - `PromptEditorComponents` “编辑”：外层 48dp `Box` 承担点击，内层 Chip 保持紧凑内边距。
+  - `PromptPartChip`：白色 Chip 不再因 `×` 的 48dp 热区整体撑高；`×` 改为右上角 48dp 热区覆盖，Chip 视觉高度约 32dp，仍只点击 `×` 移除。
+  - 翻译输入框高度改为 42dp，与“翻译/润色”按钮对齐。
+- **验证**
+  - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37：工作流详情“编辑”Chip 恢复紧凑；提示词弹窗头部按钮视觉 34dp、热区 48dp；词条 Chip 约 32dp 且 `×` 可点；翻译行输入框与按钮同高。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 分离提示词触控热区与视觉尺寸`。非阻塞：词条外层仍占 48dp 布局高度；未覆盖超大字体/横屏。
+- **提交**：本批提交为 `fix: 分离提示词触控热区与视觉尺寸`。
