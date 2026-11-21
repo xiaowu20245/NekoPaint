@@ -1,5 +1,8 @@
 package io.github.xiaowu20245.nekopaint.feature.history
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -166,8 +170,11 @@ private fun HistoryActionRow(
 internal fun HistoryLightboxDialog(
     image: HistoryImage,
     onDismiss: () -> Unit,
-    onLongPress: () -> Unit,
+    onSaveImage: () -> Unit,
+    onShareImage: () -> Unit,
+    onMore: () -> Unit,
 ) {
+    var showOverlay by remember { mutableStateOf(true) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -178,8 +185,7 @@ internal fun HistoryLightboxDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .clickable(onClick = onDismiss),
+                .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             SubcomposeAsyncImage(
@@ -190,8 +196,8 @@ internal fun HistoryLightboxDialog(
                     .fillMaxSize()
                     .padding(horizontal = 8.dp)
                     .combinedClickable(
-                        onClick = {},
-                        onLongClick = onLongPress,
+                        onClick = { showOverlay = !showOverlay },
+                        onLongClick = onMore,
                     ),
                 loading = {
                     Box(
@@ -230,20 +236,99 @@ internal fun HistoryLightboxDialog(
                 },
             )
 
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(8.dp),
+            AnimatedVisibility(
+                visible = showOverlay,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.image_viewer_close),
-                    tint = Color.White,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = image.filename,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.image_viewer_close),
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showOverlay,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LightboxBottomAction(
+                        icon = NekoIcons.Download,
+                        label = stringResource(R.string.history_sheet_save),
+                        onClick = onSaveImage,
+                    )
+                    LightboxBottomAction(
+                        icon = Icons.Outlined.Share,
+                        label = stringResource(R.string.history_action_share),
+                        onClick = onShareImage,
+                    )
+                    LightboxBottomAction(
+                        icon = Icons.Outlined.MoreVert,
+                        label = stringResource(R.string.history_more_actions),
+                        onClick = onMore,
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LightboxBottomAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }
 

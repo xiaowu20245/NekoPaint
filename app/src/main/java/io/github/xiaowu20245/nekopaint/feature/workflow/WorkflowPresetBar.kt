@@ -672,6 +672,7 @@ internal fun SubmissionDialog(
     submission: WorkflowSubmitResult.Success,
     submittedCount: Int,
     onDismiss: () -> Unit,
+    onOpenQueue: () -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -686,15 +687,32 @@ internal fun SubmissionDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.workflow_prompt_id, submission.promptId))
+                Text(
+                    text = stringResource(
+                        R.string.workflow_prompt_id,
+                        submission.promptId.take(8),
+                    ),
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 submission.queueNumber?.let {
                     Text(stringResource(R.string.workflow_queue_number, it))
                 }
             }
         },
         confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onOpenQueue()
+                },
+            ) {
+                Text(stringResource(R.string.workflow_submit_open_queue))
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.ok))
+                Text(stringResource(R.string.workflow_submit_stay))
             }
         },
     )

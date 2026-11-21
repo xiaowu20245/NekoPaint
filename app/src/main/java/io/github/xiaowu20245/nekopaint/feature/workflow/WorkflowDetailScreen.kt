@@ -74,6 +74,7 @@ fun WorkflowDetailScreen(
     templateId: String,
     onTopBarActionChange: (NekoTopBarAction?) -> Unit,
     onOpenAiSettings: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
     onBack: () -> Unit = {},
     onBackHandlerChange: ((() -> Boolean)?) -> Unit = {},
 ) {
@@ -446,7 +447,7 @@ fun WorkflowDetailScreen(
                     },
                     enabled = renamePresetName.isNotBlank(),
                 ) {
-                    Text(stringResource(android.R.string.ok))
+                    Text(stringResource(R.string.workflow_confirm))
                 }
             },
             dismissButton = {
@@ -516,6 +517,7 @@ fun WorkflowDetailScreen(
             submission = submission,
             submittedCount = state.submittedBatchCount,
             onDismiss = viewModel::clearSubmission,
+            onOpenQueue = onOpenQueue,
         )
     }
 

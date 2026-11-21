@@ -130,6 +130,9 @@ fun NekoPaintNavHost(
                 onOpenAiSettings = {
                     navController.navigate(NekoPaintDestination.AiAssistant.route)
                 },
+                onOpenQueue = {
+                    navigateToMainTab(NekoPaintDestination.Queue)
+                },
                 onBack = { navController.popBackStack() },
                 onBackHandlerChange = onBackHandlerChange,
             )

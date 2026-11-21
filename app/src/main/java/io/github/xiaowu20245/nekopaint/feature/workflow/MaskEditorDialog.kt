@@ -1,5 +1,7 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -286,21 +288,50 @@ private fun ImageSourcePicker(
     onSelect: (HistoryImage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val galleryFallbackName = stringResource(R.string.mask_editor_gallery_image_name)
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            onSelect(
+                HistoryImage(
+                    filename = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
+                        ?: galleryFallbackName,
+                    subfolder = "",
+                    type = "local",
+                    url = uri.toString(),
+                ),
+            )
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = stringResource(R.string.mask_editor_pick_image),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.mask_editor_pick_image),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+                onClick = { galleryLauncher.launch("image/*") },
+            ) {
+                Text(stringResource(R.string.mask_editor_pick_from_gallery))
+            }
+        }
         if (images.isEmpty()) {
             Text(
                 text = stringResource(R.string.mask_editor_no_images),
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             LazyVerticalGrid(

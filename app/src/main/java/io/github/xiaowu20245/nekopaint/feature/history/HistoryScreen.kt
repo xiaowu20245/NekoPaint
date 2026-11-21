@@ -663,7 +663,9 @@ fun HistoryScreen(
         HistoryLightboxDialog(
             image = image,
             onDismiss = { lightboxTarget = null },
-            onLongPress = { actionTarget = entry to image },
+            onSaveImage = { viewModel.saveImage(image) },
+            onShareImage = { viewModel.shareImage(image) },
+            onMore = { actionTarget = entry to image },
         )
     }
 
