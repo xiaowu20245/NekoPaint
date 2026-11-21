@@ -77,6 +77,7 @@ fun WorkflowDetailScreen(
     onOpenQueue: () -> Unit = {},
     onBack: () -> Unit = {},
     onBackHandlerChange: ((() -> Boolean)?) -> Unit = {},
+    onTitleChange: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as NekoPaintApplication
@@ -85,6 +86,9 @@ fun WorkflowDetailScreen(
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val nodeInstallState by viewModel.nodeInstallState.collectAsStateWithLifecycle()
+    LaunchedEffect(state.template?.name) {
+        onTitleChange(state.template?.name)
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val pagerState = rememberPagerState(pageCount = { 2 })
     val simpleListState = rememberLazyListState()

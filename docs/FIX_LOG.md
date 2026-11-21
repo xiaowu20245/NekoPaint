@@ -1502,3 +1502,23 @@ git diff --check
   - R4-18/30/33 以代码 + 编译验证；R4-31 因当前历史为空未做多选手工验证。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口 P2/P3 体验问题`。非阻塞：R4-33 在 `refreshProfile` 因解析失败/probe 竞争早退时 `manualRefreshing` 可能残留，常规服务器路径不受影响；R4-31 未做多选手工验证。
 - **提交**：本批提交为 `fix: 收口 P2/P3 体验问题`。
+
+## 68. 第四轮 P2/P3 第二批：R4-21/29（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `56d41cf`；未提交。
+- **R4-21（AI 服务页）**
+  - 披露确认按钮禁用时增加原因：“请先填写 Base URL 并确保格式正确，才能确认披露。”
+  - 服务商预设横向列表尾部增加 12dp spacer，“本地 Ollama”不再被硬切。
+  - `LabeledInput` 从 `BasicTextField` 改为 `OutlinedTextField`，保留键盘类型/密码变换/trailing 图标。
+- **R4-29（详情页顶栏与概览）**
+  - `NekoPaintNavHost`/`NekoPaintApp` 增加 `onTopBarTitleChange`；工作流详情顶栏显示模板名，历史详情显示“历史详情”。
+  - 非主页面顶栏下方补 50% `outlineVariant` 轻分割线。
+  - `CompactOverviewStrip` 在 `name == sourceFileName` 时只显示名称，不再重复 `名称 (文件名)`。
+  - “+ 存为新预设”从 `primary` 降为 `secondaryContainer`。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37：导入 `api_batch_f.json` 后工作流详情顶栏显示 `api_batch_f`；AI 服务页预设行完整、Base URL/API Key/模型字段为 outlined 样式。
+  - R4-21 披露禁用原因未能在 API37 重新触发（当前设备已确认过披露），仅代码核对。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口 AI 表单与详情顶栏`。无必须修改项。
+- **提交**：本批提交为 `fix: 收口 AI 表单与详情顶栏`。

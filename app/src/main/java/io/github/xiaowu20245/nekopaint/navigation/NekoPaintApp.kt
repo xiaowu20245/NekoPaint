@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -30,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,19 +69,26 @@ fun NekoPaintApp() {
     val currentEntryId = backStackEntry?.id
     val topBarIconActions = currentEntryId?.let { topBarIconActionsByEntry[it] }.orEmpty()
     var screenBackHandler by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var topBarTitle by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(backStackEntry?.destination?.route) {
+        topBarTitle = null
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(currentDestination.labelRes),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
+            Column {
+                TopAppBar(
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = topBarTitle ?: stringResource(currentDestination.labelRes),
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         if (currentDestination == NekoPaintDestination.Chat) {
                             Surface(
                                 shape = RoundedCornerShape(50),
@@ -159,6 +169,12 @@ fun NekoPaintApp() {
                     }
                 },
             )
+                if (!isMainDestination) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
+            }
         },
         bottomBar = {
             AnimatedVisibility(
@@ -209,6 +225,7 @@ fun NekoPaintApp() {
                 }
             },
             onBackHandlerChange = { screenBackHandler = it },
+            onTopBarTitleChange = { topBarTitle = it },
             modifier = Modifier.padding(innerPadding),
         )
     }

@@ -403,6 +403,7 @@
     <string name="image_share_chooser">分享图片</string>
     <string name="image_share_failed">分享失败：%1$s</string>
     <string name="history_detail_missing">找不到这条历史记录，可能已被服务器清理。</string>
+    <string name="history_detail_title">历史详情</string>
     <string name="history_detail_loading">正在读取历史…</string>
     <string name="history_detail_retry">重新获取</string>
     <string name="history_clear">清空历史</string>
@@ -597,6 +598,7 @@
     <string name="ai_assistant_disclosure_title">第三方 AI 数据披露</string>
     <string name="ai_assistant_disclosure_desc">启用 AI 后，提示词、你主动选择的图片、任务摘要、错误信息和工作流/历史工具结果会发送到你配置的第三方 AI 服务。未选择的图片、整个本地文件和 API Key 以外的凭据不会自动发送；第三方如何处理数据取决于其隐私政策。</string>
     <string name="ai_assistant_disclosure_confirm">我已知晓并继续</string>
+    <string name="ai_assistant_disclosure_blocked">请先填写 Base URL 并确保格式正确，才能确认披露。</string>
     <string name="ai_assistant_clear_config">清除 AI 配置</string>
     <string name="ai_assistant_local_only">当前未启用 AI，翻译/润色使用本地词库兜底。</string>
     <string name="ai_assistant_save">保存配置</string>

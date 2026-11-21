@@ -585,6 +585,7 @@
 | 2026-11-21 | V1.0 | R4-11 超大文件拆分（第四批） | 已完成 | `ChatViewModel` 2099→756；新增 `ChatUiModels`、`ChatViewModelFactory`、`ChatSessionOperations`、`ChatActionOperations`、`ChatSendOperations`；私有状态改为 internal 以支持同包扩展；factory 保留 companion 委托，公开成员方法改为同包扩展，调用点保持兼容；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 Neko I/会话列表烟测通过；全仓 0 个 >800 行源文件 |
 | 2026-11-21 | V1.0 | R4-12 Release 门禁 | 已完成 | Release 开启 R8/资源压缩并补 kotlinx.serialization/Retrofit/OkHttp/Coil 规则；新增 `keystore.properties` 签名配置与 `.example`；版本号 1.0.0（versionCode 2）；签名 release APK 3,509,260 bytes，apksigner v2 通过；API37 release 包连接真实 ComfyUI、导入工作流并打开详情；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过 |
 | 2026-11-21 | V1.0 | P2/P3 第一批（R4-18/23/30/31/33） | 已完成 | 存储清理按钮显式危险色；Neko I 未配置空态说明；自动展开标签组提示改 onSurfaceVariant；历史多选禁用回填；refreshActive(silent) 区分手动下拉与后台轮询，后台不再触发下拉转圈；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 空态说明已验，其余以代码/编译验证 |
+| 2026-11-21 | V1.0 | P2/P3 第二批（R4-21/29） | 已完成 | AI 披露禁用原因 + 预设尾部 spacer + `OutlinedTextField`；详情顶栏显示模板名/“历史详情” + 轻分割线；概览同名去重；“存为新预设”降为 secondaryContainer；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 顶栏标题 `api_batch_f` 与 AI 表单样式已验，披露原因仅代码核对 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

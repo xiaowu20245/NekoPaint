@@ -373,7 +373,11 @@ private fun OverviewDetailPanel(
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         Text(
-            text = "${template.name} (${template.sourceFileName})",
+            text = if (template.name == template.sourceFileName) {
+                template.name
+            } else {
+                "${template.name} (${template.sourceFileName})"
+            },
             style = NekoMonoSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

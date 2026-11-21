@@ -85,6 +85,7 @@ fun HistoryDetailScreen(
     onBack: () -> Unit,
     onOpenWorkflow: (String) -> Unit = {},
     onAskNekoI: (String) -> Unit = {},
+    onTitleChange: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as NekoPaintApplication
@@ -92,6 +93,10 @@ fun HistoryDetailScreen(
         factory = HistoryViewModel.factory(app.container),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val detailTitle = stringResource(R.string.history_detail_title)
+    LaunchedEffect(detailTitle) {
+        onTitleChange(detailTitle)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()

@@ -50,6 +50,7 @@ fun NekoPaintNavHost(
     modifier: Modifier = Modifier,
     onTopBarIconActionsChange: (String, List<NekoTopBarIconAction>) -> Unit = { _, _ -> },
     onBackHandlerChange: ((() -> Boolean)?) -> Unit = {},
+    onTopBarTitleChange: (String?) -> Unit = {},
 ) {
     val navigateToMainTab: (NekoPaintDestination) -> Unit = { destination ->
         navController.navigate(destination.route) {
@@ -136,6 +137,7 @@ fun NekoPaintNavHost(
                 },
                 onBack = { navController.popBackStack() },
                 onBackHandlerChange = onBackHandlerChange,
+                onTitleChange = onTopBarTitleChange,
             )
         }
         composable(NekoPaintDestination.Generate.route) { GenerateScreen() }
@@ -209,6 +211,7 @@ fun NekoPaintNavHost(
                 onAskNekoI = { promptId ->
                     navController.navigate(chatRoute(promptId))
                 },
+                onTitleChange = onTopBarTitleChange,
             )
         }
         composable(route = NekoPaintDestination.Settings.route) {
