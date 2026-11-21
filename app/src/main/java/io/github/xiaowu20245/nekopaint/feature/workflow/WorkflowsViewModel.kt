@@ -49,6 +49,7 @@ data class WorkflowsUiState(
     val importedTemplateId: String? = null,
     val duplicateImport: WorkflowImportResult.Duplicate? = null,
     val pendingImportUri: Uri? = null,
+    val batchDuplicateImport: BatchDuplicateImport? = null,
 ) {
     val filteredTemplates: List<WorkflowTemplate>
         get() = if (modeFilter == null) {
@@ -57,6 +58,17 @@ data class WorkflowsUiState(
             templates.filter { it.compatibility?.mode == modeFilter }
         }
 }
+
+data class PendingDuplicateImport(
+    val uri: Uri,
+    val duplicate: WorkflowImportResult.Duplicate,
+)
+
+data class BatchDuplicateImport(
+    val items: List<PendingDuplicateImport>,
+    val summary: WorkflowImportSummary,
+    val firstError: NekoMessage? = null,
+)
 
 internal fun SubmissionOperationState.operationErrorRes(): Int? =
     if (status == OperationStatus.FAILED &&
@@ -79,6 +91,7 @@ sealed interface WorkflowActionNotice {
     data class Renamed(val name: String) : WorkflowActionNotice
     data class Copied(val name: String) : WorkflowActionNotice
     data object Deleted : WorkflowActionNotice
+    data class Imported(val summary: WorkflowImportSummary) : WorkflowActionNotice
     data class QuickSubmitted(
         val name: String,
         val count: Int,
@@ -280,6 +293,8 @@ class WorkflowsViewModel(
                     errorRes = null,
                     errorDetail = null,
                     duplicateImport = null,
+                    batchDuplicateImport = null,
+                    importedTemplateId = null,
                 )
             }
             when (val result = repository.import(uri, policy)) {
@@ -290,7 +305,10 @@ class WorkflowsViewModel(
                         it.copy(
                             importing = false,
                             templates = templates,
-                            importedTemplateId = result.template.id,
+                            importedTemplateId = autoOpenImportedTemplateId(
+                                selectionCount = 1,
+                                result = result,
+                            ),
                             pendingImportUri = null,
                         )
                     }
@@ -326,6 +344,106 @@ class WorkflowsViewModel(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * 系统文件选择器一次选择多个 JSON 时走批量导入。
+     * 只有单选且导入成功才自动进入详情页；多选始终留在列表页展示汇总。
+     */
+    fun import(uris: List<Uri>) {
+        if (_uiState.value.importing) return
+        val selected = uris.distinct()
+        if (selected.isEmpty()) return
+        if (selected.size == 1) {
+            import(selected.single())
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    importing = true,
+                    errorRes = null,
+                    errorDetail = null,
+                    duplicateImport = null,
+                    batchDuplicateImport = null,
+                    pendingImportUri = null,
+                    importedTemplateId = null,
+                )
+            }
+            var batchState = WorkflowImportBatchState<Uri>()
+            selected.forEach { uri ->
+                batchState = batchState.record(uri, repository.import(uri))
+            }
+            refreshTemplates()
+            if (batchState.duplicates.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        importing = false,
+                        batchDuplicateImport = BatchDuplicateImport(
+                            items = batchState.duplicates.map { duplicate ->
+                                PendingDuplicateImport(duplicate.source, duplicate.duplicate)
+                            },
+                            summary = batchState.summary,
+                            firstError = batchState.firstError,
+                        ),
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        importing = false,
+                        actionNotice = WorkflowActionNotice.Imported(batchState.summary),
+                        errorDetail = batchState.firstError.takeIf {
+                            batchState.summary.imported == 0 && batchState.summary.failed > 0
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun resolveBatchDuplicateImport(policy: DuplicateImportPolicy) {
+        val pending = _uiState.value.batchDuplicateImport ?: return
+        if (_uiState.value.importing) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    importing = true,
+                    batchDuplicateImport = null,
+                    errorDetail = null,
+                )
+            }
+            val results = pending.items.map { item ->
+                repository.import(item.uri, policy)
+            }
+            val resolved = WorkflowImportBatchState(
+                summary = pending.summary,
+                duplicates = pending.items.map { item ->
+                    DuplicateImportSource(item.uri, item.duplicate)
+                },
+                firstError = pending.firstError,
+            ).resolveDuplicates(results)
+            refreshTemplates()
+            _uiState.update {
+                it.copy(
+                    importing = false,
+                    actionNotice = WorkflowActionNotice.Imported(resolved.summary),
+                    errorDetail = resolved.firstError.takeIf {
+                        resolved.summary.imported == 0 && resolved.summary.failed > 0
+                    },
+                )
+            }
+        }
+    }
+
+    fun skipBatchDuplicateImport() {
+        val pending = _uiState.value.batchDuplicateImport ?: return
+        _uiState.update {
+            it.copy(
+                batchDuplicateImport = null,
+                actionNotice = WorkflowActionNotice.Imported(pending.summary),
+            )
         }
     }
 

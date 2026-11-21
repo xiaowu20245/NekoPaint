@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
  *
  * 可选 [secondaryLabel]/[onSecondary] 用于“放弃修改”等第三种选择；
  * 第三个动作使用 error 语义色，因为它同样会丢弃用户输入。
+ * 按钮顺序固定为：取消（最左） → 次要动作 → 确认（最右）。
  */
 @Composable
 fun NekoConfirmDialog(
@@ -33,6 +34,9 @@ fun NekoConfirmDialog(
         text = { Text(message) },
         dismissButton = {
             Row {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.action_cancel))
+                }
                 if (secondaryLabel != null && onSecondary != null) {
                     TextButton(
                         onClick = onSecondary,
@@ -42,9 +46,6 @@ fun NekoConfirmDialog(
                     ) {
                         Text(secondaryLabel)
                     }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_cancel))
                 }
             }
         },

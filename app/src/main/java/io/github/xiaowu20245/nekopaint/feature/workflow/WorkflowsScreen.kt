@@ -115,6 +115,7 @@ fun WorkflowsScreen(
         is WorkflowActionNotice.Renamed -> stringResource(R.string.workflow_renamed, notice.name)
         is WorkflowActionNotice.Copied -> stringResource(R.string.workflow_copied, notice.name)
         WorkflowActionNotice.Deleted -> stringResource(R.string.workflow_deleted)
+        is WorkflowActionNotice.Imported -> workflowImportSummaryMessage(notice.summary)
         is WorkflowActionNotice.QuickSubmitted -> if (
             notice.failed > 0 || notice.unknown > 0 || notice.skipped > 0
         ) {
@@ -138,12 +139,13 @@ fun WorkflowsScreen(
     var renameTarget by remember { mutableStateOf<WorkflowTemplate?>(null) }
     var renameName by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<WorkflowTemplate?>(null) }
+    var showImportNotice by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) viewModel.import(uri)
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.import(uris)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -191,7 +193,7 @@ fun WorkflowsScreen(
                     title = stringResource(R.string.workflow_empty_title),
                     subtitle = stringResource(R.string.workflow_empty_desc),
                     actionLabel = stringResource(R.string.workflow_import),
-                    onAction = { filePicker.launch(JSON_MIME_TYPES) },
+                    onAction = { showImportNotice = true },
                 )
             }
 
@@ -284,7 +286,7 @@ fun WorkflowsScreen(
                     .padding(20.dp),
             ) {
                 ExtendedFloatingActionButton(
-                    onClick = { filePicker.launch(JSON_MIME_TYPES) },
+                    onClick = { showImportNotice = true },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                     text = { Text(stringResource(R.string.workflow_import)) },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -298,6 +300,20 @@ fun WorkflowsScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 16.dp),
+        )
+    }
+
+    if (showImportNotice) {
+        NekoConfirmDialog(
+            title = stringResource(R.string.workflow_import_notice_title),
+            message = stringResource(R.string.workflow_import_notice_message),
+            confirmLabel = stringResource(R.string.workflow_import_notice_confirm),
+            onConfirm = {
+                showImportNotice = false
+                filePicker.launch(JSON_MIME_TYPES)
+            },
+            onDismiss = { showImportNotice = false },
+            destructive = false,
         )
     }
 
@@ -349,6 +365,26 @@ fun WorkflowsScreen(
             secondaryLabel = stringResource(R.string.workflow_duplicate_import_copy),
             onSecondary = {
                 viewModel.resolveDuplicateImport(DuplicateImportPolicy.COPY)
+            },
+        )
+    }
+
+    state.batchDuplicateImport?.let { pending ->
+        NekoConfirmDialog(
+            title = stringResource(
+                R.string.workflow_batch_duplicate_title,
+                pending.items.size,
+            ),
+            message = stringResource(R.string.workflow_batch_duplicate_message),
+            confirmLabel = stringResource(R.string.workflow_batch_duplicate_overwrite),
+            onConfirm = {
+                viewModel.resolveBatchDuplicateImport(DuplicateImportPolicy.OVERWRITE)
+            },
+            onDismiss = viewModel::skipBatchDuplicateImport,
+            destructive = true,
+            secondaryLabel = stringResource(R.string.workflow_batch_duplicate_copy),
+            onSecondary = {
+                viewModel.resolveBatchDuplicateImport(DuplicateImportPolicy.COPY)
             },
         )
     }
@@ -793,6 +829,28 @@ private fun SplitQuickRunButton(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun workflowImportSummaryMessage(summary: WorkflowImportSummary): String {
+    val parts = mutableListOf<String>()
+    if (summary.imported > 0) {
+        parts += stringResource(R.string.workflow_import_summary_imported, summary.imported)
+    }
+    if (summary.duplicates > 0) {
+        parts += stringResource(R.string.workflow_import_summary_duplicate, summary.duplicates)
+    }
+    if (summary.uiFormat > 0) {
+        parts += stringResource(R.string.workflow_import_summary_ui_format, summary.uiFormat)
+    }
+    if (summary.failed > 0) {
+        parts += stringResource(R.string.workflow_import_summary_failed, summary.failed)
+    }
+    return if (parts.isEmpty()) {
+        stringResource(R.string.workflow_import_summary_empty)
+    } else {
+        parts.joinToString(stringResource(R.string.workflow_import_summary_separator))
     }
 }
 

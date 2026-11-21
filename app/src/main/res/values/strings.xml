@@ -15,6 +15,19 @@
     <string name="tasks_tab_queue_count">队列 (%1$d)</string>
 
     <string name="workflow_import">导入工作流</string>
+    <string name="workflow_import_notice_title">导入 API 工作流</string>
+    <string name="workflow_import_notice_message">目前仅支持 ComfyUI 导出的 API 格式 JSON（Export (API)），单个文件不超过 10 MB。UI 画布格式无法导入，API 格式也不会保留画布布局、旁路/分组等界面信息。\n\n导入后仍需目标服务器安装相同的节点并准备所需模型，否则可能无法运行；缺失节点可在工作流详情页安装，部分自定义节点参数可能无法自动识别。\n\n一次可以选择多个文件（在文件选择器中长按文件进入多选）。批量导入后会留在列表页，不会自动打开工作流。</string>
+    <string name="workflow_import_notice_confirm">选择文件</string>
+    <string name="workflow_import_summary_imported">已导入 %1$d 个</string>
+    <string name="workflow_import_summary_duplicate">%1$d 个重复未导入</string>
+    <string name="workflow_import_summary_ui_format">%1$d 个为 UI 画布格式，请用 Export (API) 重新导出</string>
+    <string name="workflow_import_summary_failed">%1$d 个读取失败</string>
+    <string name="workflow_import_summary_separator">，</string>
+    <string name="workflow_import_summary_empty">没有导入任何文件</string>
+    <string name="workflow_batch_duplicate_title">%1$d 个工作流已存在</string>
+    <string name="workflow_batch_duplicate_message">这些文件与现有工作流重复。覆盖会更新现有工作流，另存副本会创建新的工作流；取消则跳过这些文件。</string>
+    <string name="workflow_batch_duplicate_overwrite">全部覆盖</string>
+    <string name="workflow_batch_duplicate_copy">全部另存副本</string>
     <string name="workflow_empty_title">还没有工作流</string>
     <string name="workflow_empty_desc">先在 ComfyUI 中使用 Export (API) 导出 JSON，再导入这里。</string>
     <string name="workflow_error_ui_format">这是 UI 画布格式，请在 ComfyUI 中使用 Export (API) 重新导出。</string>

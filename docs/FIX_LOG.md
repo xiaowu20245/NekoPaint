@@ -1272,3 +1272,25 @@ git diff --check
 - **第 117 节 R3H-01 修复**：FR-CANVAS-01 改为“重做栈上限 20；撤销不设固定上限”，反选导出黑白交换改为 `[ ]` API37 手工待补；模型验收引用收窄为“来源映射由测试覆盖，文本兜底由代码审查确认”；同步清理 `ARCHITECTURE.md` 的数据库/目标目录/构建过期表述，并把 D-064 状态改为“已执行（延后）”。
 - **复审**：第 117 节 CONDITIONAL（R3H-01 文档准确性）已修复；第 118 节复审 **APPROVED**。
 - **提交**：3H 测试已提交为 `test: 补齐体验与架构回归`（`58dfe53`）。
+
+## 56. 第四轮审核修复与工作流批量导入（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion` 工作区；HEAD `fd0ba94`；未提交。包含第四轮高优修复的后续体验补齐，以及“工作流导入提醒 + 多选批量导入”。
+- **工作流导入/批量导入**
+  - 导入前弹窗提示仅支持 ComfyUI API 格式（Export (API)），说明 UI 格式、节点/模型、自定义参数等限制。
+  - 文件选择器改为 `OpenMultipleDocuments`；单选成功仍自动进入详情，多选批量导入后留在列表并显示汇总。
+  - 批量重复支持“全部覆盖 / 全部另存副本 / 跳过”；按钮顺序统一为“取消最左”。
+  - 新增 `WorkflowImportBatchState<T>` 纯状态机：逐文件结果折叠为 imported/duplicates/uiFormat/failed、待处理重复和首个错误；缺失结果与带策略仍返回 Duplicate 均计失败，避免静默丢文件。
+  - 新增 `WorkflowImportBatchReducerTest` 10 项 JVM 测试。
+- **验证**
+  - JVM：**162 suites / 907 tests / 0 failures / 0 errors / 0 skipped**（较 3H 增加 1 suite / 10 tests）。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 成功。
+  - `git diff --check` exit 0；API28 `connectedDebugAndroidTest` **13/13**。
+  - API37 `connectedDebugAndroidTest`：13 项中 4 项失败，原因为 Espresso 在 API37 反射 `InputManager.getInstance` 失败；与本批导入逻辑无关，不能声称 API37 instrumentation 通过。
+  - API37 模拟器手工：2 文件导入提示“已导入 2 个”并留在列表；批量重复取消/全部覆盖、单选自动进入详情均已验证。
+- **文档**
+  - `AUDIT_ROUND4.md` 新增第八节“修复后状态”，按当前代码标注 9 已修 / 10 部分 / 17 未修。
+  - `REQUIREMENTS.md`、`ROADMAP.md` 已更新导入/批量导入需求与 907 tests 验证记录。
+  - `FIX_REVIEW.md` 追加第 119 节复审记录。
+- **复审**：审核会话首次复审 **CONDITIONAL**（代码/测试通过，要求补文档状态）；文档补齐后第 119 节 **APPROVED**。
+- **提交**：本批提交为 `feat: 完善工作流导入提醒与批量导入`。
