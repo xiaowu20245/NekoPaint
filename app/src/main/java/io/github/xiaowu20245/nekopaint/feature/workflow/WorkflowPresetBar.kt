@@ -3,10 +3,14 @@ package io.github.xiaowu20245.nekopaint.feature.workflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -255,16 +259,22 @@ internal fun ModeControlRow(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Row(modifier = Modifier.padding(4.dp)) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 156.dp)
+                    .padding(4.dp),
+            ) {
                 SegmentedTabItem(
                     label = stringResource(R.string.workflow_mode_simple_count, selectedCount),
                     selected = !advanced,
                     onClick = { onSelectMode(0) },
+                    modifier = Modifier.weight(1f),
                 )
                 SegmentedTabItem(
                     label = stringResource(R.string.workflow_mode_advanced_count, totalCount),
                     selected = advanced,
                     onClick = { onSelectMode(1) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -339,6 +349,7 @@ private fun SegmentedTabItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = RoundedCornerShape(8.dp),
@@ -352,20 +363,28 @@ private fun SegmentedTabItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        modifier = Modifier
+        modifier = modifier
+            .height(48.dp)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            ),
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
