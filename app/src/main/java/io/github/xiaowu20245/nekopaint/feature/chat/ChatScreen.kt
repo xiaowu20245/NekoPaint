@@ -96,7 +96,7 @@ fun ChatScreen(
     val context = LocalContext.current
     val app = context.applicationContext as NekoPaintApplication
     val viewModel: ChatViewModel = viewModelOverride ?: viewModel(
-        factory = ChatViewModel.factory(app.container, promptId),
+        factory = chatViewModelFactory(app.container, promptId),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.sessionError) {

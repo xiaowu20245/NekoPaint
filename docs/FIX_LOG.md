@@ -1448,3 +1448,21 @@ git diff --check
   - 全仓 >800 文件只剩 `ChatViewModel` 2099。
 - **复审**：审核会话 **CONDITIONAL**（代码通过，要求修正 8.5 过期表述与模型行数、补全 staging）；3 项已修正，代码无需再复审；建议提交信息 `refactor: 拆分第三批超大文件`。
 - **提交**：本批提交为 `refactor: 拆分第三批超大文件`。
+
+## 65. 第四轮 R4-11：超大文件拆分（2026-11-21，第四批，R4-11 收口）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `682c848`；未提交。行为等价拆分。
+- **ChatViewModel（2099 → 756）**
+  - 新增 `ChatUiModels.kt`：`ChatRole`、`ChatStatus`、`ChatUiMessage`、`ChatUiState`、`ChatAnswer`。
+  - 新增 `ChatViewModelFactory.kt`：系统提示词常量与 `chatViewModelFactory`；`ChatScreen` 改用顶层工厂。
+  - 新增 `ChatSessionOperations.kt`（492 行）：会话门控/保存、刷新、切换/新建/删除/重命名/置顶。
+  - 新增 `ChatActionOperations.kt`（346 行）：动作确认/取消、结果回写、参数覆盖、预设保存。
+  - 新增 `ChatSendOperations.kt`（354 行）：发送、工具调用、图片分析入口。
+  - 为支持同包扩展，`ChatViewModel` 的私有状态/辅助方法改为 `internal`；`factory` 保留为 companion 委托到顶层工厂，其余公开成员方法改为同包扩展，调用点保持兼容。`runImageTool` 在协程内通过 `viewModel.mode` 读取调用时模式，保持 HEAD 时序。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 手工：Neko I 页面正常打开，会话列表 sheet 正常展示/关闭，无崩溃。
+  - 全仓 **0 个** >800 行源文件。
+- **复审**：审核会话 **CONDITIONAL**（代码/行为等价通过；要求修正 `ChatViewModel` 行数口径与补全 staging）；`runImageTool` 时序与 factory 委托已确认，文档已统一为 2099→756；建议提交信息 `refactor: 拆分 ChatViewModel 并收口 R4-11`。
+- **提交**：本批提交为 `refactor: 拆分 ChatViewModel 并收口 R4-11`。
