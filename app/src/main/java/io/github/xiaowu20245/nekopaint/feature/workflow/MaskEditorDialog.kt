@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -15,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -78,6 +77,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.net.toUri
@@ -205,6 +205,16 @@ fun MaskEditorDialog(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
+                    if (selectedImage != null) {
+                        IconButton(onClick = { selectedImage = null }) {
+                            Icon(
+                                imageVector = NekoIcons.ImageFrame,
+                                contentDescription = stringResource(
+                                    R.string.mask_editor_change_image,
+                                ),
+                            )
+                        }
+                    }
                     IconButton(onClick = requestClose) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -220,34 +230,52 @@ fun MaskEditorDialog(
                         modifier = Modifier.weight(1f),
                     )
                 } else {
-                    MaskCanvas(
-                        image = selectedImage!!,
-                        strokes = strokes,
-                        currentStroke = currentStroke,
-                        brushSize = brushSize,
-                        eraser = eraser,
-                        imageSize = decodedSize ?: sourceSize,
-                        imageLoadFailed = imageLoadFailed,
-                        loadTimedOut = loadTimedOut,
-                        loadAttempt = loadAttempt,
-                        onRetry = {
-                            imageLoadFailed = false
-                            loadTimedOut = false
-                            loadAttempt += 1
-                        },
-                        onImageSize = { decoded ->
-                            decodedSize = decoded
-                            if (sourceSize == null) sourceSize = decoded
-                        },
-                        onImageFailed = { imageLoadFailed = true },
-                        onStrokeChange = { currentStroke = it },
-                        onStrokeCommit = { stroke ->
-                            strokes.add(stroke)
-                            redoStrokes.clear()
-                            currentStroke = null
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        MaskCanvas(
+                            image = selectedImage!!,
+                            strokes = strokes,
+                            currentStroke = currentStroke,
+                            brushSize = brushSize,
+                            eraser = eraser,
+                            imageSize = decodedSize ?: sourceSize,
+                            imageLoadFailed = imageLoadFailed,
+                            loadTimedOut = loadTimedOut,
+                            loadAttempt = loadAttempt,
+                            onRetry = {
+                                imageLoadFailed = false
+                                loadTimedOut = false
+                                loadAttempt += 1
+                            },
+                            onImageSize = { decoded ->
+                                decodedSize = decoded
+                                if (sourceSize == null) sourceSize = decoded
+                            },
+                            onImageFailed = { imageLoadFailed = true },
+                            onStrokeChange = { currentStroke = it },
+                            onStrokeCommit = { stroke ->
+                                strokes.add(stroke)
+                                redoStrokes.clear()
+                                currentStroke = null
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (strokes.isEmpty() && currentStroke == null) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.mask_editor_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
 
                     MaskTools(
                         brushSize = brushSize,
@@ -293,7 +321,6 @@ fun MaskEditorDialog(
                         uploading = uploading,
                         canUpload = (strokes.isNotEmpty() || inverted) && sourceSize != null,
                         uploadError = uploadError,
-                        onPickAnother = { selectedImage = null },
                         onUpload = {
                             val size = sourceSize ?: return@MaskTools
                             onUpload(strokes.toList(), size, inverted)
@@ -651,7 +678,6 @@ private fun MaskTools(
     uploading: Boolean,
     canUpload: Boolean,
     uploadError: NekoMessage?,
-    onPickAnother: () -> Unit,
     onUpload: () -> Unit,
 ) {
     Column(
@@ -661,6 +687,7 @@ private fun MaskTools(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -674,17 +701,11 @@ private fun MaskTools(
                 onClick = { onEraserChange(true) },
                 label = { Text(stringResource(R.string.mask_editor_eraser)) },
             )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onPickAnother) {
-                Text(stringResource(R.string.mask_editor_change_image))
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.mask_editor_brush_size),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(8.dp))
             Slider(
                 value = brushSize,
                 onValueChange = onBrushSizeChange,
@@ -693,21 +714,28 @@ private fun MaskTools(
             )
         }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(onClick = onUndo, enabled = canUndo && !uploading) {
+            OutlinedButton(
+                onClick = onUndo,
+                enabled = canUndo && !uploading,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
                 Text(stringResource(R.string.mask_editor_undo))
             }
-            OutlinedButton(onClick = onRedo, enabled = canRedo && !uploading) {
+            OutlinedButton(
+                onClick = onRedo,
+                enabled = canRedo && !uploading,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
                 Text(stringResource(R.string.mask_editor_redo))
             }
             OutlinedButton(
                 onClick = onToggleInverted,
                 enabled = !uploading,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
                     stringResource(
@@ -719,14 +747,14 @@ private fun MaskTools(
                     ),
                 )
             }
-            OutlinedButton(onClick = onClear, enabled = (canUndo || inverted) && !uploading) {
+            OutlinedButton(
+                onClick = onClear,
+                enabled = (canUndo || inverted) && !uploading,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
                 Text(stringResource(R.string.mask_editor_clear))
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
+            Spacer(Modifier.weight(1f))
             Button(onClick = onUpload, enabled = canUpload && !uploading) {
                 if (uploading) {
                     CircularProgressIndicator(
@@ -753,10 +781,5 @@ private fun MaskTools(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Text(
-            text = stringResource(R.string.mask_editor_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

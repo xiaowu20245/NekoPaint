@@ -587,6 +587,7 @@
 | 2026-11-21 | V1.0 | P2/P3 第一批（R4-18/23/30/31/33） | 已完成 | 存储清理按钮显式危险色；Neko I 未配置空态说明；自动展开标签组提示改 onSurfaceVariant；历史多选禁用回填；refreshActive(silent) 区分手动下拉与后台轮询，后台不再触发下拉转圈；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 空态说明已验，其余以代码/编译验证 |
 | 2026-11-21 | V1.0 | P2/P3 第二批（R4-21/29） | 已完成 | AI 披露禁用原因 + 预设尾部 spacer + `OutlinedTextField`；详情顶栏显示模板名/“历史详情” + 轻分割线；概览同名去重；“存为新预设”降为 secondaryContainer；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 顶栏标题 `api_batch_f` 与 AI 表单样式已验，披露原因仅代码核对 |
 | 2026-11-21 | V1.0 | P2/P3 第三批（R4-22/36） | 已完成 | 提示词编辑/词条 ×、历史回填、连发 ×1/×2、高级、底栏加减/提交/保存、存为新预设补齐 ≥48dp 热区；移除 okhttp-logging；AGENTS/DECISIONS/PRODUCT/REQUIREMENTS/ARCHITECTURE/README/COMFYUI_API 等根文档同步（含 D-038～D-061 索引与 FR-AI-01～06）；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 uiautomator 验证主要热区为 48dp |
+| 2026-11-21 | V1.0 | R4-17 蒙版两行工具栏 | 已完成 | 底部压缩为两行（画笔/橡皮+滑杆；撤销/重做/反相/清空+上传）；“换图”移到顶栏图标；说明改为画布底部空状态浮层；工具栏约 101dp；API37 蒙版上传成功；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；4K/大字体/横屏未覆盖 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 
