@@ -2,7 +2,7 @@ package io.github.xiaowu20245.nekopaint.core.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -62,7 +62,7 @@ fun NekoStatusBadge(
     }
 
     Surface(
-        modifier = modifier.height(24.dp),
+        modifier = modifier.heightIn(min = 24.dp),
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
@@ -85,6 +85,7 @@ fun NekoStatusBadge(
                     fontWeight = FontWeight.Medium,
                 ),
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }

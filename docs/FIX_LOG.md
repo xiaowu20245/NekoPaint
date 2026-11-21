@@ -1294,3 +1294,21 @@ git diff --check
   - `FIX_REVIEW.md` 追加第 119 节复审记录。
 - **复审**：审核会话首次复审 **CONDITIONAL**（代码/测试通过，要求补文档状态）；文档补齐后第 119 节 **APPROVED**。
 - **提交**：本批提交为 `feat: 完善工作流导入提醒与批量导入`。
+
+## 57. 第四轮 R4-05：2.0x 大字体裁切（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `e3c7326`；未提交。
+- **改动**
+  - `NekoStatusBadge`：固定 `height(24.dp)` 改为 `heightIn(min = 24.dp)`，文本 `maxLines=1/softWrap=false`。
+  - `WorkflowPresetBar`：`ModeControlRow` 与编辑胶囊改为 `heightIn`；分段按钮文本禁止换行。
+  - `StickyBatchBottomBar`：`fontScale >= 1.5` 时改为上下两行（上行保存/种子策略，下行批次步进+提交）；普通字号保持单行；
+  - 抽出 `BottomBarAuxControls`/`BatchSubmitCapsule`，所有按钮文字禁止换行，避免“提交生成”竖排。
+  - 新增 `WorkflowBottomBarLayoutPolicy` + 2 项测试：1.0/1.3/1.49 单行，1.5/1.8/2.0 双行。
+- **验证**
+  - JVM：**163 suites / 909 tests / 0 failures / 0 errors / 0 skipped**（新增 1 suite / 2 tests）。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 模拟器 font_scale=2.0：底栏“提交生成”为单行，文本 bounds 约 261×92px（修复前约 78×344px 竖排）；模式条高度随字体增长。
+  - API37 模拟器 font_scale=2.0：临时服务器卡“离线”徽章文本高约 82px（1.0x 约 40px），未被 24dp 固定高度裁切。
+  - API37 模拟器 font_scale=1.0：底栏恢复单行，视觉未溢出。
+- **复审**：审核会话 **APPROVED**（代码/测试层面），建议提交信息 `fix: 修复 2.0x 大字体裁切`。
+- **提交**：本批提交为 `fix: 修复 2.0x 大字体裁切`。

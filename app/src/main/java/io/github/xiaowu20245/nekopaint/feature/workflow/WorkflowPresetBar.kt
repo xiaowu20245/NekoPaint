@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -256,7 +257,7 @@ internal fun ModeControlRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp),
+            .heightIn(min = 36.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -306,7 +307,7 @@ internal fun ModeControlRow(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .height(32.dp)
+                        .heightIn(min = 32.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(
                             onClick = if (editing) onFinishEditing else onStartEditing,
@@ -314,7 +315,7 @@ internal fun ModeControlRow(
                 ) {
                     Row(
                         modifier = Modifier
-                            .height(32.dp)
+                            .heightIn(min = 32.dp)
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -370,6 +371,8 @@ private fun SegmentedTabItem(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             ),
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
@@ -399,193 +402,283 @@ internal fun StickyBatchBottomBar(
     val hasActiveCustomPreset = template.activePresetId != null
     val batchDecLabel = stringResource(R.string.workflow_batch_dec)
     val batchIncLabel = stringResource(R.string.workflow_batch_inc)
+    val largeFont = useStackedWorkflowBottomBar(LocalDensity.current.fontScale)
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // 左侧：保存按钮 + 种子策略切换胶囊（仅含种子节点时显示）
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+        if (largeFont) {
+            // 2.0x 等大字号下左右并排会挤压主按钮；改为上下两行，避免“提交生成”竖排。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (dirty) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = if (dirty) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = !saving && !submitting, onClick = onSave),
+                BottomBarAuxControls(
+                    dirty = dirty,
+                    saving = saving,
+                    submitting = submitting,
+                    hasActiveCustomPreset = hasActiveCustomPreset,
+                    showSeedStrategy = template.hasSeedCandidate,
+                    seedStrategy = seedStrategy,
+                    onSave = onSave,
+                    onCycleSeedStrategy = onCycleSeedStrategy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
                 ) {
+                    BatchSubmitCapsule(
+                        submitEnabled = submitEnabled,
+                        submitting = submitting,
+                        batchCount = batchCount,
+                        batchDecLabel = batchDecLabel,
+                        batchIncLabel = batchIncLabel,
+                        onStepBatch = onStepBatch,
+                        onSubmit = onSubmit,
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                BottomBarAuxControls(
+                    dirty = dirty,
+                    saving = saving,
+                    submitting = submitting,
+                    hasActiveCustomPreset = hasActiveCustomPreset,
+                    showSeedStrategy = template.hasSeedCandidate,
+                    seedStrategy = seedStrategy,
+                    onSave = onSave,
+                    onCycleSeedStrategy = onCycleSeedStrategy,
+                )
+                BatchSubmitCapsule(
+                    submitEnabled = submitEnabled,
+                    submitting = submitting,
+                    batchCount = batchCount,
+                    batchDecLabel = batchDecLabel,
+                    batchIncLabel = batchIncLabel,
+                    onStepBatch = onStepBatch,
+                    onSubmit = onSubmit,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBarAuxControls(
+    dirty: Boolean,
+    saving: Boolean,
+    submitting: Boolean,
+    hasActiveCustomPreset: Boolean,
+    showSeedStrategy: Boolean,
+    seedStrategy: SeedStrategy,
+    onSave: () -> Unit,
+    onCycleSeedStrategy: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (dirty) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (dirty) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = !saving && !submitting, onClick = onSave),
+        ) {
+            Text(
+                text = stringResource(
+                    if (hasActiveCustomPreset && dirty) {
+                        R.string.workflow_update_preset_short
+                    } else {
+                        R.string.workflow_save_short
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+
+        if (showSeedStrategy) {
+            val strategyLabel = when (seedStrategy) {
+                SeedStrategy.RANDOM -> stringResource(R.string.workflow_seed_random)
+                SeedStrategy.INCREMENT -> stringResource(R.string.workflow_seed_increment)
+                SeedStrategy.FIXED -> stringResource(R.string.workflow_seed_fixed)
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onCycleSeedStrategy),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = NekoIcons.Dice,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
                     Text(
-                        text = stringResource(
-                            if (hasActiveCustomPreset && dirty) {
-                                R.string.workflow_update_preset_short
-                            } else {
-                                R.string.workflow_save_short
-                            },
-                        ),
+                        text = strategyLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Medium,
                         ),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
-
-                if (template.hasSeedCandidate) {
-                    val strategyLabel = when (seedStrategy) {
-                        SeedStrategy.RANDOM -> stringResource(R.string.workflow_seed_random)
-                        SeedStrategy.INCREMENT -> stringResource(R.string.workflow_seed_increment)
-                        SeedStrategy.FIXED -> stringResource(R.string.workflow_seed_fixed)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onCycleSeedStrategy),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = NekoIcons.Dice,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = strategyLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                            )
-                        }
-                    }
-                }
             }
+        }
+    }
+}
 
-            // 右侧：一体式【 − | N次 | ＋ | ▶ 提交生成 】胶囊主按钮
-            val mainBg = if (submitEnabled) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
-            val mainContent = if (submitEnabled) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
+@Composable
+private fun BatchSubmitCapsule(
+    submitEnabled: Boolean,
+    submitting: Boolean,
+    batchCount: Int,
+    batchDecLabel: String,
+    batchIncLabel: String,
+    onStepBatch: (Int) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val mainBg = if (submitEnabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val mainContent = if (submitEnabled) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = mainBg,
-                contentColor = mainContent,
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = mainBg,
+        contentColor = mainContent,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .clickable(
+                        enabled = !submitting && batchCount > 1,
+                        onClick = { onStepBatch(-1) },
+                    )
+                    .semantics { contentDescription = batchDecLabel }
+                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clickable(
-                                enabled = !submitting && batchCount > 1,
-                                onClick = { onStepBatch(-1) },
-                            )
-                            .semantics { contentDescription = batchDecLabel }
-                            .padding(horizontal = 9.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "−",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        )
-                    }
+                Text(
+                    text = "−",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+            }
 
-                    Text(
-                        text = stringResource(R.string.workflow_batch_count_format, batchCount),
-                        style = NekoMonoSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            color = mainContent,
-                        ),
-                        modifier = Modifier.padding(horizontal = 2.dp),
+            Text(
+                text = stringResource(R.string.workflow_batch_count_format, batchCount),
+                style = NekoMonoSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = mainContent,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+
+            Box(
+                modifier = Modifier
+                    .clickable(
+                        enabled = !submitting && batchCount < 16,
+                        onClick = { onStepBatch(1) },
                     )
+                    .semantics { contentDescription = batchIncLabel }
+                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "＋",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+            }
 
-                    Box(
-                        modifier = Modifier
-                            .clickable(
-                                enabled = !submitting && batchCount < 16,
-                                onClick = { onStepBatch(1) },
-                            )
-                            .semantics { contentDescription = batchIncLabel }
-                            .padding(horizontal = 9.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "＋",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        )
-                    }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(mainContent.copy(alpha = 0.25f)),
+            )
 
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(20.dp)
-                            .background(mainContent.copy(alpha = 0.25f)),
+            Row(
+                modifier = Modifier
+                    .clickable(enabled = submitEnabled, onClick = onSubmit)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (submitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = mainContent,
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .clickable(enabled = submitEnabled, onClick = onSubmit)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        if (submitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = mainContent,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = NekoIcons.PlayFilled,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                        Text(
-                            text = stringResource(
-                                if (submitting) {
-                                    R.string.workflow_submitting
-                                } else {
-                                    R.string.workflow_submit
-                                },
-                            ),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        )
-                    }
+                } else {
+                    Icon(
+                        imageVector = NekoIcons.PlayFilled,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
+                Text(
+                    text = stringResource(
+                        if (submitting) {
+                            R.string.workflow_submitting
+                        } else {
+                            R.string.workflow_submit
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
