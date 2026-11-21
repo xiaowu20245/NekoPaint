@@ -3,14 +3,12 @@ package io.github.xiaowu20245.nekopaint.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.provider.OpenableColumns
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessageKey
 import io.github.xiaowu20245.nekopaint.core.datastore.ClientIdStore
 import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
 import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
-import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
@@ -20,22 +18,15 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.UploadedImageRef
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.network.ComfyApiFactory
-import io.github.xiaowu20245.nekopaint.core.network.ComfyImageUrlBuilder
-import io.github.xiaowu20245.nekopaint.core.network.ContentUriRequestBody
 import io.github.xiaowu20245.nekopaint.core.network.PromptErrorResponseDto
 import io.github.xiaowu20245.nekopaint.core.network.PromptRequestDto
 import io.github.xiaowu20245.nekopaint.core.network.ServerEndpointValidator
 import io.github.xiaowu20245.nekopaint.core.workflow.NodeCatalog
 import io.github.xiaowu20245.nekopaint.core.workflow.NodeCatalogCache
-import io.github.xiaowu20245.nekopaint.core.workflow.ParameterDetector
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagExpander
 import io.github.xiaowu20245.nekopaint.core.workflow.ServerBindingPolicy
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowCandidateSafety
-import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowCompatibilityAnalyzer
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowJsonApplier
-import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowNodeSummaryPolicy
-import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowParseResult
-import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -45,12 +36,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
-import java.security.MessageDigest
 import java.util.UUID
 
 enum class DuplicateImportPolicy {
@@ -159,6 +145,36 @@ class WorkflowRepository private constructor(
         get() = deps.taskRecordRepository
     private val refreshMutex = Mutex()
 
+    private val libraryService = WorkflowLibraryService(
+        appContext = deps.appContext,
+        templateStore = deps.templateStore,
+        configProvider = deps.configProvider,
+        apiFactory = deps.apiFactory,
+        catalogProvider = { force -> loadCatalog(force) },
+        bindingMatches = ::bindingMatches,
+    )
+
+    private val retryService = WorkflowRetryService(
+        templateStore = deps.templateStore,
+        taskRecordRepository = deps.taskRecordRepository,
+        activeServerIdProvider = deps.activeServerIdProvider,
+        submitSelected = object : WorkflowSubmitSelected {
+            override suspend fun submit(
+                template: WorkflowTemplate,
+                selected: List<ParameterCandidate>,
+                context: SubmissionRunContext,
+                existingPromptId: String?,
+                preservedRequestedPromptId: String?,
+            ): WorkflowSubmitResult = submitSelected(
+                template = template,
+                selected = selected,
+                context = context,
+                existingPromptId = existingPromptId,
+                preservedRequestedPromptId = preservedRequestedPromptId,
+            )
+        },
+    )
+
     private var lastCompatibilityServerId: String? = null
     private var lastCompatibilityRefreshAt = 0L
 
@@ -246,159 +262,16 @@ class WorkflowRepository private constructor(
      * 使用时间戳前缀避免同名覆盖；上传成功只代表文件已落地，
      * 图片能否解码仍由 ComfyUI 执行阶段决定。
      */
-    suspend fun uploadImage(uri: Uri): Result<UploadedImageRef> = withContext(Dispatchers.IO) {
-        val (displayName, size) = queryFileMeta(uri)
-        if (size != null && size > MAX_UPLOAD_BYTES) {
-            return@withContext Result.failure(
-                IllegalStateException("图片超过 ${MAX_UPLOAD_BYTES / 1024 / 1024} MB"),
-            )
-        }
-        val resolver = appContext?.contentResolver
-            ?: return@withContext Result.failure(IllegalStateException("当前环境不支持图片上传"))
-        val mediaType = resolver.getType(uri)?.toMediaTypeOrNull()
-        val part = MultipartBody.Part.createFormData(
-            "image",
-            buildUploadName(displayName),
-            ContentUriRequestBody(resolver, uri, mediaType, size),
-        )
-        uploadPart(part)
-    }
+    suspend fun uploadImage(uri: Uri): Result<UploadedImageRef> =
+        libraryService.uploadImage(uri)
 
-    /**
-     * 把画布导出的蒙版 PNG 上传到服务器，供 LoadImageMask.image 使用。
-     */
-    suspend fun uploadMask(bitmap: Bitmap): Result<UploadedImageRef> = withContext(Dispatchers.IO) {
-        val bytes = ByteArrayOutputStream().use { output ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-            output.toByteArray()
-        }
-        if (bytes.size > MAX_UPLOAD_BYTES) {
-            return@withContext Result.failure(
-                IllegalStateException("蒙版超过 ${MAX_UPLOAD_BYTES / 1024 / 1024} MB"),
-            )
-        }
-        val part = MultipartBody.Part.createFormData(
-            "image",
-            buildUploadName("mask.png"),
-            bytes.toRequestBody("image/png".toMediaTypeOrNull()),
-        )
-        uploadPart(part)
-    }
-
-    private suspend fun uploadPart(part: MultipartBody.Part): Result<UploadedImageRef> {
-        val config = runCatching { deps.configProvider() }.getOrNull()
-            ?: return Result.failure(IllegalStateException("请先配置服务器"))
-        return runCatching {
-            val response = apiFactory.create(config).uploadImage(
-                image = part,
-                type = "input".toRequestBody(TEXT_PLAIN),
-                overwrite = "false".toRequestBody(TEXT_PLAIN),
-            )
-            if (response.name.isBlank()) {
-                error("服务器没有返回文件名")
-            }
-            UploadedImageRef(
-                reference = if (response.subfolder.isBlank()) {
-                    response.name
-                } else {
-                    "${response.subfolder}/${response.name}"
-                },
-                fileName = response.name,
-                subfolder = response.subfolder,
-                url = ComfyImageUrlBuilder.build(
-                    baseUrl = config.baseUrl,
-                    filename = response.name,
-                    subfolder = response.subfolder,
-                    type = response.type.ifBlank { "input" },
-                ),
-            )
-        }
-    }
-
-    private fun buildUploadName(displayName: String?): String =
-        buildUploadFileName(displayName)
+    suspend fun uploadMask(bitmap: Bitmap): Result<UploadedImageRef> =
+        libraryService.uploadMask(bitmap)
 
     suspend fun import(
         uri: Uri,
         duplicatePolicy: DuplicateImportPolicy? = null,
-    ): WorkflowImportResult = withContext(Dispatchers.IO) {
-        try {
-            val (displayName, size) = queryFileMeta(uri)
-            if (size != null && size > MAX_FILE_BYTES) {
-                return@withContext WorkflowImportResult.Error(
-                    NekoMessage(NekoMessageKey.WORKFLOW_IMPORT_FILE_TOO_LARGE),
-                )
-            }
-            val resolver = appContext?.contentResolver
-                ?: return@withContext WorkflowImportResult.Error(
-                    NekoMessage(NekoMessageKey.WORKFLOW_IMPORT_ENV_UNSUPPORTED),
-                )
-            val raw = resolver.openInputStream(uri)?.use {
-                readLimited(it, MAX_FILE_BYTES)
-            } ?: return@withContext WorkflowImportResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_IMPORT_READ_FAILED),
-            )
-
-            when (val parsed = WorkflowParser.parse(raw)) {
-                WorkflowParseResult.UiFormat -> WorkflowImportResult.UiFormat
-                is WorkflowParseResult.Invalid -> WorkflowImportResult.Error(
-                    NekoMessage(
-                        NekoMessageKey.WORKFLOW_IMPORT_FAILED,
-                        listOf(parsed.reason),
-                    ),
-                )
-                is WorkflowParseResult.Success -> {
-                    val catalog = loadCatalog()
-                    val detection = ParameterDetector.detect(parsed.graph, catalog)
-                    val compatibility = WorkflowCompatibilityAnalyzer.analyze(
-                        graph = parsed.graph,
-                        catalog = catalog,
-                        missingNodeTypes = detection.missingNodeTypes,
-                    )
-                    val template = WorkflowTemplate(
-                        id = UUID.randomUUID().toString(),
-                        name = (displayName ?: "workflow.json").toTemplateName(),
-                        sourceFileName = displayName ?: "workflow.json",
-                        sourceHash = raw.sha256(),
-                        importedAt = System.currentTimeMillis(),
-                        nodeCount = parsed.graph.nodes.size,
-                        reachableNodeCount = parsed.graph.reachableNodeIds.size,
-                        outputNodeIds = parsed.graph.outputNodeIds.sorted(),
-                        nodeSummaries = WorkflowNodeSummaryPolicy.from(
-                            parsed.graph,
-                            detection.missingNodeTypes,
-                        ),
-                        missingNodeTypes = detection.missingNodeTypes,
-                        catalogChecked = detection.catalogChecked,
-                        candidates = detection.candidates,
-                        compatibility = compatibility,
-                    )
-                    when (val import = templateStore.importTemplate(
-                        template = template,
-                        rawJson = raw,
-                        policy = duplicatePolicy,
-                    )) {
-                        is TemplateImportStoreResult.Duplicate -> WorkflowImportResult.Duplicate(
-                            existingId = import.existing.id,
-                            existingName = import.existing.name,
-                            incomingHash = template.sourceHash,
-                        )
-
-                        is TemplateImportStoreResult.Saved -> WorkflowImportResult.Success(
-                            import.template,
-                        )
-                    }
-                }
-            }
-        } catch (throwable: Throwable) {
-            WorkflowImportResult.Error(
-                NekoMessage(
-                    NekoMessageKey.WORKFLOW_IMPORT_FAILED,
-                    listOf(throwable.message ?: throwable.javaClass.simpleName),
-                ),
-            )
-        }
-    }
+    ): WorkflowImportResult = libraryService.import(uri, duplicatePolicy)
 
     /**
      * 对旧模板或未连接服务器时导入的模板补做兼容性分析。
@@ -406,28 +279,7 @@ class WorkflowRepository private constructor(
     suspend fun analyzeCompatibility(
         template: WorkflowTemplate,
         binding: ServerBinding? = null,
-    ): WorkflowTemplate? =
-        withContext(Dispatchers.IO) {
-            if (binding != null && !bindingMatches(binding)) return@withContext null
-            val raw = readApiJson(template.id) ?: return@withContext null
-            val parsed = WorkflowParser.parse(raw) as? WorkflowParseResult.Success
-                ?: return@withContext null
-            val catalog = loadCatalog()
-            val detection = ParameterDetector.detect(parsed.graph, catalog)
-            val compatibility = WorkflowCompatibilityAnalyzer.analyze(
-                graph = parsed.graph,
-                catalog = catalog,
-                missingNodeTypes = detection.missingNodeTypes,
-            )
-            if (binding != null && !bindingMatches(binding)) return@withContext null
-            // 不在这里回写整个模板，避免覆盖用户刚修改的参数值；
-            // 新导入的模板已在 import() 时保存兼容性。
-            template.copy(
-                missingNodeTypes = detection.missingNodeTypes,
-                catalogChecked = detection.catalogChecked,
-                compatibility = compatibility,
-            )
-        }
+    ): WorkflowTemplate? = libraryService.analyzeCompatibility(template, binding)
 
     /**
      * 只回写兼容性字段，不改动参数值或预设。
@@ -436,33 +288,16 @@ class WorkflowRepository private constructor(
         templateId: String,
         analyzed: WorkflowTemplate,
         binding: ServerBinding? = null,
-    ): WorkflowTemplate? {
-        val guard: (suspend () -> Boolean)? = binding?.let { expected ->
-            { bindingMatches(expected) }
-        }
-        return templateStore.saveCompatibility(templateId, analyzed, guard)
-    }
+    ): WorkflowTemplate? =
+        libraryService.saveCompatibility(templateId, analyzed, binding)
 
     /**
      * 节点安装/重启后重新拉取 object_info 并保存缺失节点结果。
-     *
-     * 服务器尚未恢复或工作流文件不可读时返回 null，避免把“无法检查”误存成“没有缺失”。
      */
     suspend fun reanalyzeAndSave(
         templateId: String,
         binding: ServerBinding? = null,
-    ): WorkflowTemplate? {
-        if (binding != null && !bindingMatches(binding)) return null
-        val template = templateStore.getTemplate(templateId) ?: return null
-        if (template.repairRequired) return template
-        // 节点安装/重启后的“重新检查”必须绕过 5 分钟缓存。
-        val catalog = loadCatalog(force = true) ?: return null
-        if (binding != null && !bindingMatches(binding)) return null
-        val guard: (suspend () -> Boolean)? = binding?.let { expected ->
-            { bindingMatches(expected) }
-        }
-        return templateStore.reanalyzeAndSave(templateId, catalog, guard)
-    }
+    ): WorkflowTemplate? = libraryService.reanalyzeAndSave(templateId, binding)
 
     private suspend fun bindingMatches(binding: ServerBinding): Boolean {
         val active = runCatching { deps.activeBindingProvider() }.getOrNull() ?: return false
@@ -506,115 +341,16 @@ class WorkflowRepository private constructor(
      * 只复用当前模板仍存在的参数；模板被修改或参数被删除时，缺失项跳过，
      * 但至少需要一个匹配项，避免静默提交一个完全不同的任务。
      */
-    suspend fun resubmit(task: TaskRecord): WorkflowSubmitResult = withContext(Dispatchers.IO) {
-        if (task.values.isEmpty()) {
-            return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_RECORD_NO_VALUES),
-            )
-        }
-        val template = getTemplate(task.templateId)
-            ?: return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_TEMPLATE_NOT_FOUND),
-            )
-        val selected = template.candidates.mapNotNull { candidate ->
-            val value = task.values[candidate.id] ?: return@mapNotNull null
-            if (candidate.readOnly) null else candidate.copy(value = value, selected = true)
-        }
-        if (selected.isEmpty()) {
-            return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_PARAMS_CHANGED),
-            )
-        }
-        submitSelected(template, selected)
-    }
+    suspend fun resubmit(task: TaskRecord): WorkflowSubmitResult =
+        retryService.resubmit(task)
 
     /**
      * 结果未知时复用原 promptId 重试，避免服务器实际已受理却生成第二个任务。
      *
      * 历史记录里的“再次生成”仍然走 [resubmit] 并使用新 attempt。
      */
-    suspend fun retryUnknown(task: TaskRecord): WorkflowSubmitResult = withContext(Dispatchers.IO) {
-        val serverId = task.serverId.ifBlank {
-            runCatching { deps.activeServerIdProvider() }.getOrNull().orEmpty()
-        }
-        if (serverId.isBlank()) {
-            return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.SERVER_NOT_CONFIGURED),
-            )
-        }
-        // 队列/历史可能已把该记录升级；必须用磁盘当前状态而不是调用方持有的旧对象。
-        val current = taskRecordRepository.get(serverId, task.promptId)
-            ?: return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_TASK_RECORD_MISSING),
-            )
-        if (current.supersededBy != null) {
-            return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(
-                    NekoMessageKey.WORKFLOW_TASK_SUPERSEDED,
-                    listOf(current.supersededBy.take(8)),
-                ),
-            )
-        }
-        if (current.status != TaskStatus.UNKNOWN && current.status != TaskStatus.SUBMITTING) {
-            return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(
-                    NekoMessageKey.WORKFLOW_TASK_NOT_RETRYABLE,
-                    listOf(current.status),
-                ),
-            )
-        }
-        val requestedPromptId = current.requestedPromptId?.takeIf { it.isNotBlank() }
-            ?: current.promptId
-        // 只有原始请求记录（promptId == requestedPromptId）才需要向后寻找迁移新记录；
-        // 迁移后的新记录本身使用自己的 promptId 重试，不能被旧记录反向阻断。
-        if (current.promptId == requestedPromptId) {
-            val migrated = taskRecordRepository.list(serverId).firstOrNull { record ->
-                record.promptId != current.promptId &&
-                    record.requestedPromptId == requestedPromptId
-            }
-            if (migrated != null) {
-                return@withContext WorkflowSubmitResult.Error(
-                    NekoMessage(
-                        NekoMessageKey.WORKFLOW_TASK_SUPERSEDED,
-                        listOf(migrated.promptId.take(8)),
-                    ),
-                )
-            }
-        }
-        if (current.values.isEmpty()) {
-            return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_RECORD_NO_VALUES),
-            )
-        }
-        val template = getTemplate(current.templateId)
-            ?: return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_TEMPLATE_NOT_FOUND),
-            )
-        val selected = template.candidates.mapNotNull { candidate ->
-            val value = current.values[candidate.id] ?: return@mapNotNull null
-            if (candidate.readOnly) null else candidate.copy(value = value, selected = true)
-        }
-        if (selected.isEmpty()) {
-            return@withContext WorkflowSubmitResult.Error(
-                NekoMessage(NekoMessageKey.WORKFLOW_PARAMS_CHANGED),
-            )
-        }
-        submitSelected(
-            template = template,
-            selected = selected,
-            context = SubmissionRunContext(
-                runIndex = 0,
-                batchIndex = current.batchIndex ?: 0,
-                batchCount = current.batchCount ?: 1,
-            ),
-            // 迁移后的新记录必须复用自身 new ID；原始请求两者相同。
-            existingPromptId = current.promptId,
-            // 但记录里的 requestedPromptId 要保留 old→new 映射，供旧记录阻断使用。
-            preservedRequestedPromptId = current.requestedPromptId
-                ?.takeIf { it.isNotBlank() }
-                ?: current.promptId,
-        )
-    }
+    suspend fun retryUnknown(task: TaskRecord): WorkflowSubmitResult =
+        retryService.retryUnknown(task)
 
     internal suspend fun submitSelected(
         template: WorkflowTemplate,
@@ -976,55 +712,6 @@ class WorkflowRepository private constructor(
         if (!isCurrent(server)) return null
         cache?.save(server.serverId, server.endpointKey, catalog)
         return catalog
-    }
-
-    private fun queryFileMeta(uri: Uri): Pair<String?, Long?> {
-        var name: String? = null
-        var size: Long? = null
-        appContext?.contentResolver?.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (nameIndex >= 0) name = cursor.getString(nameIndex)
-                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
-            }
-        }
-        return name to size
-    }
-
-    private fun readLimited(input: InputStream, maxBytes: Int): String {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
-        var total = 0
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            total += read
-            if (total > maxBytes) {
-                throw IllegalArgumentException("文件超过 10 MB 限制")
-            }
-            output.write(buffer, 0, read)
-        }
-        return output.toByteArray().toString(Charsets.UTF_8)
-    }
-
-    private fun String.toTemplateName(): String {
-        val base = substringAfterLast('/').substringAfterLast('\\')
-        return base
-            .removeSuffix(".json")
-            .removeSuffix(".api")
-            .ifBlank { "未命名工作流" }
-    }
-
-    private fun String.sha256(): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
     }
 
     internal companion object {

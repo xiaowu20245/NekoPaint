@@ -10,8 +10,6 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.QueueSnapshot
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskProgress
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
-import io.github.xiaowu20245.nekopaint.core.network.ComfyEvent
-import io.github.xiaowu20245.nekopaint.core.network.ComfyEventEnvelope
 import io.github.xiaowu20245.nekopaint.core.network.ComfyWebSocketManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -25,8 +23,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,11 +53,31 @@ class TaskManager(
     private val _queue = MutableStateFlow<QueueSnapshot?>(null)
     val queue: StateFlow<QueueSnapshot?> = _queue.asStateFlow()
 
+    private val taskProgress = TaskProgressController(
+        executedNodeIds = executedNodeIds,
+        queue = _queue,
+        progress = _progress,
+        tasks = _tasks,
+        persist = ::persistTask,
+    )
+
     private val _history = MutableStateFlow<List<HistoryEntry>>(emptyList())
     val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
 
     private val _queueRemaining = MutableStateFlow(0)
     val queueRemaining: StateFlow<Int> = _queueRemaining.asStateFlow()
+
+    private val taskEvents = TaskEventReducer(
+        tasks = _tasks,
+        progress = _progress,
+        queue = _queue,
+        queueRemaining = _queueRemaining,
+        executedNodeIds = executedNodeIds,
+        progressController = taskProgress,
+        updateTask = { promptId, transform -> updateTask(promptId) { transform(it) } },
+        onTaskFinished = onTaskFinished,
+        refresh = ::refresh,
+    )
 
     private val _localClientId = MutableStateFlow<String?>(null)
     val localClientId: StateFlow<String?> = _localClientId.asStateFlow()
@@ -246,7 +262,7 @@ class TaskManager(
                         return@withLock
                     }
                     if (isCurrent(identity, identityGeneration)) {
-                        handleEvent(envelope.event)
+                        taskEvents.handle(envelope.event)
                     }
                 }
             }
@@ -333,7 +349,7 @@ class TaskManager(
                 withCurrentState(identity, generation) {
                     _queue.value = queueSnapshot
                     _queueError.value = null
-                    syncTasksWithQueue(queueSnapshot)
+                    taskProgress.syncQueue(queueSnapshot)
                 }
             },
             applyHistory = { entry ->
@@ -342,7 +358,7 @@ class TaskManager(
                     val previous = _history.value
                     val merged = mergeHistory(previous, listOf(scoped))
                     _history.value = merged
-                    syncTasksWithHistory(listOf(scoped))
+                    taskProgress.syncHistory(listOf(scoped))
                     if (previous != merged) {
                         historyStore.save(serverId, merged)
                     }
@@ -397,9 +413,9 @@ class TaskManager(
                     withCurrentState(identity, generation) {
                         _queue.value = snapshot
                         _queueError.value = null
-                        syncTasksWithQueue(snapshot)
+                        taskProgress.syncQueue(snapshot)
                         // 队列快照到达后才知道工作流节点总数，重算一次总进度。
-                        refreshOverallProgress()
+                        taskProgress.refreshOverall()
                     }
                     taskEventCoordinator.flushPendingUpdates()
                 }
@@ -420,7 +436,7 @@ class TaskManager(
                         _history.value = merged
                         _hasMoreHistory.value = hasMore
                         _historyError.value = null
-                        syncTasksWithHistory(entries)
+                        taskProgress.syncHistory(entries)
                         // 只有内容变化时才写盘，避免每 5 秒轮询都重复写。
                         if (previous != merged) {
                             historyStore.save(serverId, merged)
@@ -509,7 +525,7 @@ class TaskManager(
                         _history.value = merged
                         _hasMoreHistory.value = hasMore
                         _historyError.value = null
-                        syncTasksWithHistory(entries)
+                        taskProgress.syncHistory(entries)
                         historyStore.save(serverId, merged)
                         scope.launch { historyAutoSaver.saveNew(serverId, merged) }
                     }
@@ -647,258 +663,6 @@ class TaskManager(
         }
     }
 
-    private suspend fun handleEvent(event: ComfyEvent) {
-        when (event) {
-            is ComfyEvent.Status -> _queueRemaining.value = event.queueRemaining
-
-            is ComfyEvent.ExecutionStart -> {
-                // 新任务开始，重置节点完成集合，避免 promptId 复用时串数据。
-                executedNodeIds[event.promptId] = mutableSetOf()
-                updateTask(event.promptId) {
-                    it.copy(
-                        status = "running",
-                        startedAt = it.startedAt ?: System.currentTimeMillis(),
-                    )
-                }
-            }
-
-            is ComfyEvent.Executing -> {
-                // node 为 null 表示执行器正在收尾，保留上一个节点的进度即可。
-                val nodeId = event.nodeId ?: return
-                val label = nodeLabel(event.promptId, nodeId)
-                _progress.update { current ->
-                    val old = current[event.promptId]
-                    current + (
-                        event.promptId to buildProgress(
-                            promptId = event.promptId,
-                            status = "running",
-                            currentNode = nodeId,
-                            currentNodeLabel = label,
-                            value = old?.value,
-                            max = old?.max,
-                            nodeStartedAt = nodeStartedAt(old, nodeId),
-                        )
-                        )
-                }
-            }
-
-            is ComfyEvent.Progress -> {
-                val label = nodeLabel(event.promptId, event.nodeId)
-                _progress.update { current ->
-                    val old = current[event.promptId]
-                    current + (
-                        event.promptId to buildProgress(
-                            promptId = event.promptId,
-                            status = "running",
-                            currentNode = event.nodeId,
-                            currentNodeLabel = label,
-                            value = event.value,
-                            max = event.max,
-                            nodeStartedAt = nodeStartedAt(old, event.nodeId),
-                        )
-                        )
-                }
-            }
-
-            is ComfyEvent.ProgressState -> {
-                val completed = executedNodeIds.getOrPut(event.promptId) { mutableSetOf() }
-                TaskProgressPolicy.recordProgressState(completed, event.nodes)
-                val running = TaskProgressPolicy.runningNode(event.nodes)
-                if (running != null) {
-                    val label = nodeLabel(event.promptId, running.nodeId)
-                    _progress.update { current ->
-                        val old = current[event.promptId]
-                        current + (
-                            event.promptId to buildProgress(
-                                promptId = event.promptId,
-                                status = "running",
-                                currentNode = running.nodeId,
-                                currentNodeLabel = label,
-                                value = running.value,
-                                max = running.max,
-                                nodeStartedAt = nodeStartedAt(old, running.nodeId),
-                            )
-                            )
-                    }
-                } else {
-                    // 全部节点已 finished 时不要继续显示旧 currentNode；
-                    // 保留完成数/百分比，等待 Success 事件移除进度。
-                    _progress.update { current ->
-                        val old = current[event.promptId] ?: return@update current
-                        current + (
-                            event.promptId to TaskProgressPolicy.finishing(
-                                buildProgress(
-                                    promptId = event.promptId,
-                                    status = old.status,
-                                    currentNode = null,
-                                    currentNodeLabel = null,
-                                    value = old.value,
-                                    max = old.max,
-                                    nodeStartedAt = null,
-                                ),
-                            )
-                            )
-                    }
-                }
-            }
-
-            is ComfyEvent.Success -> {
-                val templateName = _tasks.value.firstOrNull { it.promptId == event.promptId }?.templateName
-                _progress.update { it - event.promptId }
-                executedNodeIds.remove(event.promptId)
-                updateTask(event.promptId) {
-                    it.copy(
-                        status = "success",
-                        finishedAt = System.currentTimeMillis(),
-                    )
-                }
-                onTaskFinished(templateName, true, event.promptId)
-                refresh()
-            }
-
-            is ComfyEvent.Error -> {
-                val templateName = _tasks.value.firstOrNull { it.promptId == event.promptId }?.templateName
-                _progress.update { it - event.promptId }
-                executedNodeIds.remove(event.promptId)
-                updateTask(event.promptId) {
-                    it.copy(
-                        status = "failed",
-                        finishedAt = System.currentTimeMillis(),
-                        errorMessage = event.message,
-                    )
-                }
-                onTaskFinished(templateName, false, event.promptId)
-            }
-
-            is ComfyEvent.Interrupted -> {
-                _progress.update { it - event.promptId }
-                executedNodeIds.remove(event.promptId)
-                updateTask(event.promptId) {
-                    it.copy(
-                        status = "interrupted",
-                        finishedAt = System.currentTimeMillis(),
-                    )
-                }
-            }
-
-            is ComfyEvent.ExecutionCached -> {
-                // 命中缓存的节点不会再执行，直接计入已完成。
-                executedNodeIds.getOrPut(event.promptId) { mutableSetOf() }
-                    .addAll(event.nodes)
-                updateOverallProgress(event.promptId)
-            }
-
-            is ComfyEvent.Executed -> {
-                executedNodeIds.getOrPut(event.promptId) { mutableSetOf() }
-                    .add(event.nodeId)
-                updateOverallProgress(event.promptId)
-            }
-        }
-    }
-
-    private fun buildProgress(
-        promptId: String,
-        status: String,
-        currentNode: String?,
-        currentNodeLabel: String?,
-        value: Double?,
-        max: Double?,
-        nodeStartedAt: Long? = null,
-    ): TaskProgress {
-        val completed = executedNodeIds[promptId]?.size ?: 0
-        val total = totalNodeCount(promptId)
-        val nodeFraction = if (max != null && max > 0) {
-            ((value ?: 0.0) / max).coerceIn(0.0, 1.0)
-        } else {
-            0.0
-        }
-        return TaskProgress(
-            promptId = promptId,
-            status = status,
-            currentNode = currentNode,
-            currentNodeLabel = currentNodeLabel,
-            value = value,
-            max = max,
-            completedNodes = completed,
-            totalNodes = total,
-            overallPercent = TaskProgressPolicy.overallPercent(
-                completed = completed,
-                runningFraction = nodeFraction,
-                total = total,
-            ),
-            nodeStartedAt = nodeStartedAt,
-        )
-    }
-
-    /** 同一节点重复收到进度事件时保留起点；切换节点才重新计时。 */
-    private fun nodeStartedAt(old: TaskProgress?, nodeId: String?): Long? = when {
-        nodeId == null -> null
-        old?.currentNode == nodeId -> old.nodeStartedAt
-        else -> System.currentTimeMillis()
-    }
-
-    private fun totalNodeCount(promptId: String): Int {
-        val snapshot = _queue.value ?: return 0
-        return (snapshot.running + snapshot.pending)
-            .firstOrNull { it.promptId == promptId }
-            ?.prompt
-            ?.size
-            ?: 0
-    }
-
-    private fun updateOverallProgress(promptId: String) {
-        _progress.update { current ->
-            val old = current[promptId] ?: return@update current
-            current + (
-                promptId to buildProgress(
-                    promptId = promptId,
-                    status = old.status,
-                    currentNode = old.currentNode,
-                    currentNodeLabel = old.currentNodeLabel,
-                    value = old.value,
-                    max = old.max,
-                    nodeStartedAt = old.nodeStartedAt,
-                )
-                )
-        }
-    }
-
-    private fun refreshOverallProgress() {
-        _progress.update { current ->
-            current.mapValues { (promptId, old) ->
-                buildProgress(
-                    promptId = promptId,
-                    status = old.status,
-                    currentNode = old.currentNode,
-                    currentNodeLabel = old.currentNodeLabel,
-                    value = old.value,
-                    max = old.max,
-                    nodeStartedAt = old.nodeStartedAt,
-                )
-            }
-        }
-    }
-
-    private fun syncTasksWithQueue(snapshot: QueueSnapshot) {
-        val result = TaskListSyncPolicy.applyQueue(
-            tasks = _tasks.value,
-            snapshot = snapshot,
-            now = System.currentTimeMillis(),
-        )
-        _tasks.value = result.tasks
-        result.changed.forEach(::persistTask)
-    }
-
-    private fun syncTasksWithHistory(entries: List<HistoryEntry>) {
-        val result = TaskListSyncPolicy.applyHistory(
-            tasks = _tasks.value,
-            entries = entries,
-            now = System.currentTimeMillis(),
-        )
-        _tasks.value = result.tasks
-        result.changed.forEach(::persistTask)
-    }
-
     private suspend fun updateTask(
         promptId: String,
         source: TaskStatusSource = TaskStatusSource.WS,
@@ -927,15 +691,6 @@ class TaskManager(
         oldPromptId: String,
         record: TaskRecord,
     ): Result<Unit> = taskEventCoordinator.replace(serverId, oldPromptId, record)
-
-    private fun nodeLabel(promptId: String, nodeId: String?): String? {
-        if (nodeId == null) return null
-        val snapshot = _queue.value ?: return null
-        return (snapshot.running + snapshot.pending)
-            .firstOrNull { it.promptId == promptId }
-            ?.nodeTitles
-            ?.get(nodeId)
-    }
 
     private companion object {
         const val HISTORY_PAGE_SIZE = 100

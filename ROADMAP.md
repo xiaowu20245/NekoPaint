@@ -579,6 +579,7 @@
 | 2026-11-21 | V1.0 | R4-08 当前 LoadImage 加入蒙版来源 | 已完成 | 上传到 ComfyUI input 的原图通过 `/view` URL 加入蒙版来源并优先展示；新增 `MaskSourcePolicy` 与 7 项测试（164 suites / 916 tests）；历史只取 output、按 URL/fallback 去重、上限 60；API37 + 真实 ComfyUI 已验证上传图第一项、历史输出第二项、相册入口保留 |
 | 2026-11-21 | V1.0 | R4-09 后台 WebSocket 生命周期 | 已完成 | `MainActivity.onStart/onStop` 接入 `TaskManager.setForeground`；新增 `WebSocketLifecycleGate`，退后台暂停新连接/重连、已在线连接保留、回前台立即恢复；退避改为分片等待；3 项闸门测试（165 suites / 919 tests）；API37 探针验证后台 35s 无 WS、回前台 1s 内重连、在线 socket 后台不关闭 |
 | 2026-11-21 | V1.0 | R4-10 分层依赖越界 | 已完成 | `NekoPaintNavHost`/`NekoPaintApp` 移至顶层 `navigation/`；三个聊天并发门控移至 `data/repository/chat`；新增 `ChatSessionDataStore` 承接 DataStore 原始读写，`di` 不再依赖 `feature`；`ServerConnectionFailure` 收拢 Retrofit/网络异常分类；`ImagePreviewDialog` 改用 `toUri()`；2 项分类测试（166 suites / 921 tests）；lint 0 errors / 19 warnings / 3 hints；API28 13/13、API37 页面烟测通过 |
+| 2026-11-21 | V1.0 | R4-11 超大文件拆分（第一批） | 部分完成 | `ServerScreen` 1499→760、`TaskManager` 877→699、`WorkflowRepository` 1032→792、`PromptEditor` 1181→778；新增服务器指标/表单/头像、任务进度/事件折叠、工作流导入/重试、提示词组件/标签组管理等文件；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 服务器卡片、提示词编辑器、标签组管理、任务页烟测通过；`ChatViewModel`、`WorkflowDetailViewModel` 及清单外 5 个 >800 文件留待下一批 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

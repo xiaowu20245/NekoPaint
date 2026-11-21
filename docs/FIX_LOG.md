@@ -1381,3 +1381,31 @@ git diff --check
   - 静态检索：`core -> feature`、`core -> navigation`、`di -> feature`、`feature -> retrofit2/okhttp3`、`data -> feature` 的 import 均为 0。
 - **复审**：审核会话 **APPROVED**（代码/验证层面），允许提交；建议提交信息 `refactor: 收口分层依赖`。非阻塞项：`ChatHistoryStore` 物理位置仍在 feature（仅保留 UI 模型编解码），原始坏 JSON 会移除键而非保留。
 - **提交**：本批提交为 `refactor: 收口分层依赖`。
+
+## 62. 第四轮 R4-11：超大文件拆分（2026-11-21，第一批）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `da98624`；未提交。本批为行为等价拆分，不改变 UI/存储/并发语义。
+- **ServerScreen（1499 → 760）**
+  - 新增 `ServerMetricsSections.kt`：连接测试横幅、折叠指标、GPU/系统指标、`formatArgv` 等。
+  - 新增 `ServerFormCard.kt`：添加/编辑表单。
+  - 新增 `ServerAvatar.kt`：服务器头像；主文件保留列表卡片、操作与弹窗。
+- **TaskManager（877 → 699）**
+  - 新增 `TaskProgressCalculator.kt`：纯进度/队列同步计算与 `TaskProgressController`。
+  - 新增 `TaskEventReducer.kt`：WS 事件折叠（Status/ExecutionStart/Executing/Progress/ProgressState/Success/Error/Interrupted/ExecutionCached/Executed）。
+  - 主类保留生命周期、刷新、提交/中断/删除与持久化编排。
+- **WorkflowRepository（1032 → 792）**
+  - 新增 `WorkflowLibraryService.kt`：图片/蒙版上传、导入、兼容性分析/保存/重分析、文件与哈希辅助。
+  - 新增 `WorkflowRetryService.kt`：`resubmit`/`retryUnknown` 与 `WorkflowSubmitSelected` 契约。
+  - 主类保留模板 CRUD、预设、提交主流程与服务器切换刷新。
+- **PromptEditor（1181 → 781）**
+  - 新增 `PromptEditorComponents.kt`：摘要卡、联想行、紧凑按钮、词条 chip。
+  - 新增 `PromptTagManager.kt`：标签组创建/列表/删除；主文件保留编辑器状态与 AI 翻译/润色逻辑。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 手工：服务器卡片展开（GPU/系统/内存）、工作流详情提示词编辑器、标签组管理、任务页均正常打开，无崩溃。
+- **未完成（留待下一批）**
+  - `ChatViewModel` 2099 行、`WorkflowDetailViewModel` 1278 行仍超 800；两者涉及状态机/后台动作，需独立拆分与回归。
+  - 清单外仍 >800 的文件：`QueueScreen` 1232、`ChatTaskAction` 1139、`WorkflowsScreen` 995、`HistoryDetailScreen` 980、`WorkflowPresetBar` 852；若 R4-11 最终口径为“全仓单文件 <800”，下一批需一并登记处理。
+- **复审**：审核会话 **APPROVED**（代码/行为等价层面），允许提交；建议提交信息 `refactor: 拆分首批超大文件`。非阻塞项：`TaskProgressController` 的 tasks/persist 顺序已按 HEAD 调整为 tasks 先写；剩余大文件与 reducer/controller 单测留待下一批。
+- **提交**：本批提交为 `refactor: 拆分首批超大文件`。
