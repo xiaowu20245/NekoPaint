@@ -603,7 +603,7 @@
     <string name="server_save_connect">保存并连接</string>
     <string name="server_cancel">取消</string>
     <string name="server_edit">编辑</string>
-    <string name="server_free_vram">释显存</string>
+    <string name="server_free_vram">释放显存</string>
     <string name="server_free_vram_success">已请求释放显存并卸载模型</string>
     <string name="server_free_vram_failed">释放显存失败，请检查服务器连接</string>
     <string name="server_refresh">刷新</string>

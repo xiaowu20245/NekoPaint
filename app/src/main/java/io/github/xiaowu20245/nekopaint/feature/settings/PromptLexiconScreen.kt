@@ -119,7 +119,7 @@ fun PromptLexiconScreen() {
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -127,6 +127,7 @@ fun PromptLexiconScreen() {
                     text = stringResource(R.string.prompt_lexicon_desc),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
 
@@ -135,6 +136,7 @@ fun PromptLexiconScreen() {
                     builtIn = state.builtInCount,
                     external = state.externalCount,
                     custom = state.customCount,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
 
@@ -375,11 +377,12 @@ private fun LexiconStatsCard(
     builtIn: Int,
     external: Int,
     custom: Int,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
