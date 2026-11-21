@@ -214,7 +214,7 @@ fun StorageSettingsScreen() {
                     )
                     SettingsRowDivider()
                     SettingsActionRow(
-                        icon = NekoIcons.Toolbox,
+                        icon = NekoIcons.ImageFrame,
                         title = stringResource(R.string.settings_chat_images_title),
                         summary = chatImagesSummary,
                         actionLabel = stringResource(R.string.settings_chat_images_clear),

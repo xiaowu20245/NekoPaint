@@ -1,13 +1,15 @@
 package io.github.xiaowu20245.nekopaint.core.ui.navigation
 
 import android.net.Uri
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -15,11 +17,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarAction
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
-import io.github.xiaowu20245.nekopaint.feature.generate.GenerateScreen
 import io.github.xiaowu20245.nekopaint.feature.chat.ChatScreen
+import io.github.xiaowu20245.nekopaint.feature.generate.GenerateScreen
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryDetailScreen
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryScreen
-import io.github.xiaowu20245.nekopaint.feature.queue.QueueScreen
+import io.github.xiaowu20245.nekopaint.feature.queue.TasksScreen
 import io.github.xiaowu20245.nekopaint.feature.server.ServerScreen
 import io.github.xiaowu20245.nekopaint.feature.settings.AboutSettingsScreen
 import io.github.xiaowu20245.nekopaint.feature.settings.AiAssistantSettingsScreen
@@ -31,46 +33,85 @@ import io.github.xiaowu20245.nekopaint.feature.settings.StorageSettingsScreen
 import io.github.xiaowu20245.nekopaint.feature.workflow.WorkflowDetailScreen
 import io.github.xiaowu20245.nekopaint.feature.workflow.WorkflowsScreen
 
+private val mainTabRoutes: Set<String> = NekoPaintDestination.mainDestinations
+    .mapTo(HashSet()) { it.route }
+
+private const val TAB_FADE_IN_MS = 180
+private const val TAB_FADE_OUT_MS = 120
+private const val SUB_ENTER_MS = 240
+private const val SUB_EXIT_MS = 180
+private const val SUB_POP_MS = 220
+
 @Composable
 fun NekoPaintNavHost(
     navController: NavHostController,
     onTopBarActionChange: (NekoTopBarAction?) -> Unit,
     modifier: Modifier = Modifier,
-    onTopBarIconActionsChange: (List<NekoTopBarIconAction>) -> Unit = {},
+    onTopBarIconActionsChange: (String, List<NekoTopBarIconAction>) -> Unit = { _, _ -> },
     onBackHandlerChange: ((() -> Boolean)?) -> Unit = {},
-    reduceMotion: Boolean = false,
 ) {
+    val navigateToMainTab: (NekoPaintDestination) -> Unit = { destination ->
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // 统一 MD3 动效策略：
+    // 1. 顶层主 Tab 之间使用轻量 Crossfade，不出现硬切；
+    // 2. 进入/退出任意二级页（含工作流详情、历史详情、6 个设置子页、Neko I）统一使用 Shared Axis X，消除前页瞬间消失导致的闪白/闪黑。
     NavHost(
         navController = navController,
         startDestination = NekoPaintDestination.Server.route,
         modifier = modifier,
         enterTransition = {
-            if (reduceMotion) EnterTransition.None else fadeIn(tween(120))
+            if (isMainTabTransition(initialState.destination.route, targetState.destination.route)) {
+                fadeIn(tween(TAB_FADE_IN_MS, easing = FastOutSlowInEasing))
+            } else {
+                slideInHorizontally(
+                    animationSpec = tween(SUB_ENTER_MS, easing = FastOutSlowInEasing),
+                    initialOffsetX = { fullWidth -> fullWidth / 10 },
+                ) + fadeIn(tween(SUB_ENTER_MS, easing = FastOutSlowInEasing))
+            }
         },
         exitTransition = {
-            if (reduceMotion) ExitTransition.None else fadeOut(tween(90))
+            if (isMainTabTransition(initialState.destination.route, targetState.destination.route)) {
+                fadeOut(tween(TAB_FADE_OUT_MS, easing = FastOutSlowInEasing))
+            } else {
+                slideOutHorizontally(
+                    animationSpec = tween(SUB_EXIT_MS, easing = FastOutSlowInEasing),
+                    targetOffsetX = { fullWidth -> -fullWidth / 20 },
+                ) + fadeOut(tween(SUB_EXIT_MS, easing = FastOutSlowInEasing))
+            }
         },
         popEnterTransition = {
-            if (reduceMotion) EnterTransition.None else fadeIn(tween(120))
+            if (isMainTabTransition(initialState.destination.route, targetState.destination.route)) {
+                fadeIn(tween(TAB_FADE_IN_MS, easing = FastOutSlowInEasing))
+            } else {
+                slideInHorizontally(
+                    animationSpec = tween(SUB_POP_MS, easing = FastOutSlowInEasing),
+                    initialOffsetX = { fullWidth -> -fullWidth / 20 },
+                ) + fadeIn(tween(SUB_POP_MS, easing = FastOutSlowInEasing))
+            }
         },
         popExitTransition = {
-            if (reduceMotion) ExitTransition.None else fadeOut(tween(90))
+            if (isMainTabTransition(initialState.destination.route, targetState.destination.route)) {
+                fadeOut(tween(TAB_FADE_OUT_MS, easing = FastOutSlowInEasing))
+            } else {
+                slideOutHorizontally(
+                    animationSpec = tween(SUB_POP_MS, easing = FastOutSlowInEasing),
+                    targetOffsetX = { fullWidth -> fullWidth / 10 },
+                ) + fadeOut(tween(SUB_POP_MS, easing = FastOutSlowInEasing))
+            }
         },
     ) {
-        composable(
-            route = NekoPaintDestination.Server.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) { ServerScreen() }
-        composable(
-            route = NekoPaintDestination.Workflows.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.Server.route) {
+            ServerScreen()
+        }
+        composable(route = NekoPaintDestination.Workflows.route) {
             WorkflowsScreen(
                 onOpenTemplate = { templateId ->
                     navController.navigate("workflow/$templateId")
@@ -94,20 +135,25 @@ fun NekoPaintNavHost(
             )
         }
         composable(NekoPaintDestination.Generate.route) { GenerateScreen() }
-        composable(
-            route = NekoPaintDestination.Queue.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
-            QueueScreen(
-                onOpenHistory = {
-                    navController.navigate(NekoPaintDestination.History.route)
+        composable(route = NekoPaintDestination.Queue.route) { entry ->
+            TasksScreen(
+                onOpenWorkflows = { navigateToMainTab(NekoPaintDestination.Workflows) },
+                onOpenServer = { navigateToMainTab(NekoPaintDestination.Server) },
+                onOpenDetail = { promptId ->
+                    navController.navigate("history/$promptId")
+                },
+                onOpenWorkflow = { templateId ->
+                    navController.navigate("workflow/$templateId")
+                },
+                onAskNekoI = { promptId ->
+                    navController.navigate(chatRoute(promptId))
+                },
+                onTopBarIconActionsChange = { actions ->
+                    onTopBarIconActionsChange(entry.id, actions)
                 },
             )
         }
-        composable(NekoPaintDestination.History.route) {
+        composable(NekoPaintDestination.History.route) { entry ->
             HistoryScreen(
                 onOpenDetail = { promptId ->
                     navController.navigate("history/$promptId")
@@ -118,7 +164,9 @@ fun NekoPaintNavHost(
                 onAskNekoI = { promptId ->
                     navController.navigate(chatRoute(promptId))
                 },
-                onTopBarIconActionsChange = onTopBarIconActionsChange,
+                onTopBarIconActionsChange = { actions ->
+                    onTopBarIconActionsChange(entry.id, actions)
+                },
             )
         }
         composable(
@@ -135,7 +183,9 @@ fun NekoPaintNavHost(
                 onOpenAiSettings = {
                     navController.navigate(NekoPaintDestination.AiAssistant.route)
                 },
-                onTopBarIconActionsChange = onTopBarIconActionsChange,
+                onTopBarIconActionsChange = { actions ->
+                    onTopBarIconActionsChange(entry.id, actions)
+                },
                 onBackHandlerChange = onBackHandlerChange,
                 promptId = entry.arguments?.getString("promptId"),
             )
@@ -157,13 +207,7 @@ fun NekoPaintNavHost(
                 },
             )
         }
-        composable(
-            route = NekoPaintDestination.Settings.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.Settings.route) {
             SettingsScreen(
                 onOpenLexicon = {
                     navController.navigate(NekoPaintDestination.PromptLexicon.route)
@@ -185,68 +229,35 @@ fun NekoPaintNavHost(
                 },
             )
         }
-        composable(
-            route = NekoPaintDestination.PromptLexicon.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.PromptLexicon.route) {
             PromptLexiconScreen()
         }
-        composable(
-            route = NekoPaintDestination.AiAssistant.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.AiAssistant.route) {
             AiAssistantSettingsScreen(
                 onBack = { navController.popBackStack() },
                 onBackHandlerChange = onBackHandlerChange,
             )
         }
-        composable(
-            route = NekoPaintDestination.NekoSettings.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.NekoSettings.route) {
             NekoSettingsScreen(
                 onBack = { navController.popBackStack() },
                 onBackHandlerChange = onBackHandlerChange,
             )
         }
-        composable(
-            route = NekoPaintDestination.AppearanceSettings.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.AppearanceSettings.route) {
             AppearanceSettingsScreen()
         }
-        composable(
-            route = NekoPaintDestination.StorageSettings.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.StorageSettings.route) {
             StorageSettingsScreen()
         }
-        composable(
-            route = NekoPaintDestination.AboutSettings.route,
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-        ) {
+        composable(route = NekoPaintDestination.AboutSettings.route) {
             AboutSettingsScreen()
         }
     }
 }
+
+private fun isMainTabTransition(fromRoute: String?, toRoute: String?): Boolean =
+    fromRoute in mainTabRoutes && toRoute in mainTabRoutes
 
 private fun chatRoute(promptId: String): String =
     "${NekoPaintDestination.Chat.route}?promptId=${Uri.encode(promptId)}"

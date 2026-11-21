@@ -10,7 +10,8 @@ class TokenMappingTest {
 
     @Test
     fun brandLightPrimaryAndPageTitleMatchDesignTokens() {
-        assertEquals(Color(0xFF4A63E7), NekoPrimaryLight)
+        assertEquals(Color(0xFF4F63AC), NekoPrimaryLight)
+        assertEquals(Color(0xFF2B3B6B), NekoPrimaryContainerDark)
         assertEquals(20.sp, NekoTypography.titleLarge.fontSize)
         assertEquals(28.sp, NekoTypography.titleLarge.lineHeight)
     }

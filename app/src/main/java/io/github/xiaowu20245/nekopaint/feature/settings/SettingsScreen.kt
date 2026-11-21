@@ -138,7 +138,7 @@ fun SettingsScreen(
                 )
                 SettingsRowDivider()
                 SettingsNavigationRow(
-                    icon = NekoIcons.Toolbox,
+                    icon = NekoIcons.ChatBubble,
                     title = stringResource(R.string.settings_neko_title),
                     summary = nekoSummary,
                     onClick = onOpenNekoSettings,

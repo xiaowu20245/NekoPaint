@@ -43,7 +43,6 @@ data class SettingsUiState(
     val autoSaveHistoryImages: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
-    val reduceMotion: Boolean = false,
     val agentModeByDefault: Boolean = false,
     val builtInWords: Int = 0,
     val externalWords: Int = 0,
@@ -101,11 +100,6 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            settingsStore.reduceMotion.collect { value ->
-                _uiState.update { it.copy(reduceMotion = value) }
-            }
-        }
-        viewModelScope.launch {
             settingsStore.agentModeByDefault.collect { value ->
                 _uiState.update { it.copy(agentModeByDefault = value) }
             }
@@ -151,12 +145,6 @@ class SettingsViewModel(
     fun setDynamicColor(value: Boolean) {
         viewModelScope.launch {
             settingsStore.setDynamicColor(value)
-        }
-    }
-
-    fun setReduceMotion(value: Boolean) {
-        viewModelScope.launch {
-            settingsStore.setReduceMotion(value)
         }
     }
 
@@ -213,7 +201,6 @@ class SettingsViewModel(
             appendLine("Neko I 聊天图片：${chatImageStats?.count ?: 0} 张 / ${(chatImageStats?.bytes ?: 0L) / 1024} KB")
             appendLine("主题：${theme.name}")
             appendLine("动态取色：${settingsStore.dynamicColor.first()}")
-            appendLine("减少动画：${settingsStore.reduceMotion.first()}")
             appendLine("Neko I 默认 Agent：${settingsStore.agentModeByDefault.first()}")
             appendLine("显示临时预览图：$showTemp")
             appendLine("自动保存历史图片：$autoSave")

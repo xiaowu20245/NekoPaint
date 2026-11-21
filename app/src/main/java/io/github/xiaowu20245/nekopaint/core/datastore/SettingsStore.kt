@@ -41,10 +41,6 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         preferences[DynamicColor] ?: false
     }
 
-    val reduceMotion: Flow<Boolean> = dataStore.data.map { preferences ->
-        preferences[ReduceMotion] ?: false
-    }
-
     override val agentModeByDefault: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[AgentModeByDefault] ?: false
     }
@@ -65,10 +61,6 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         dataStore.edit { it[DynamicColor] = value }
     }
 
-    suspend fun setReduceMotion(value: Boolean) {
-        dataStore.edit { it[ReduceMotion] = value }
-    }
-
     override suspend fun setAgentModeByDefault(value: Boolean) {
         dataStore.edit { it[AgentModeByDefault] = value }
     }
@@ -78,7 +70,6 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         val AutoSaveHistoryImages = booleanPreferencesKey("auto_save_history_images")
         val ThemeModeKey = stringPreferencesKey("theme_mode")
         val DynamicColor = booleanPreferencesKey("dynamic_color")
-        val ReduceMotion = booleanPreferencesKey("reduce_motion")
         val AgentModeByDefault = booleanPreferencesKey("agent_mode_by_default")
     }
 }

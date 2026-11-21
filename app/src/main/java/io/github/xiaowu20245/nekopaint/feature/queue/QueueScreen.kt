@@ -1,6 +1,8 @@
 package io.github.xiaowu20245.nekopaint.feature.queue
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -42,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +92,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.component.NekoStatusTone
 import io.github.xiaowu20245.nekopaint.core.ui.component.icon
 import io.github.xiaowu20245.nekopaint.core.ui.component.label
 import io.github.xiaowu20245.nekopaint.core.ui.component.tone
+import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMotion
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryMetadataExtractor
@@ -101,7 +106,12 @@ import kotlin.math.roundToLong
 
 @Composable
 fun QueueScreen(
-    onOpenHistory: () -> Unit,
+    onOpenHistory: () -> Unit = {},
+    onOpenWorkflows: () -> Unit = {},
+    onOpenServer: () -> Unit = {},
+    onTopBarIconActionsChange: (List<NekoTopBarIconAction>) -> Unit = {},
+    onActiveCountChange: (Int) -> Unit = {},
+    embeddedInTasks: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as NekoPaintApplication
@@ -118,6 +128,30 @@ fun QueueScreen(
         stringResource(R.string.queue_action_error, it)
     }
     val queueErrorMessage = state.error?.asString()
+    val activeQueueCount = (state.queue?.running?.size ?: 0) + (state.queue?.pending?.size ?: 0)
+
+    LaunchedEffect(activeQueueCount) {
+        onActiveCountChange(activeQueueCount)
+    }
+
+    if (embeddedInTasks) {
+        val refreshDescription = stringResource(R.string.queue_refresh)
+        DisposableEffect(state.refreshing, refreshDescription) {
+            onTopBarIconActionsChange(
+                listOf(
+                    NekoTopBarIconAction(
+                        icon = Icons.Outlined.Refresh,
+                        contentDescription = refreshDescription,
+                        enabled = !state.refreshing,
+                        onClick = viewModel::refresh,
+                    ),
+                ),
+            )
+            onDispose {
+                onTopBarIconActionsChange(emptyList())
+            }
+        }
+    }
 
     LaunchedEffect(actionError) {
         if (actionError != null) {
@@ -179,18 +213,36 @@ fun QueueScreen(
         ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (embeddedInTasks) 8.dp else 16.dp,
+                bottom = 16.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
-                QueueStatusHeader(
-                    connection = state.connection,
-                    queueRemaining = state.queueRemaining,
-                    error = state.error,
-                    refreshing = state.refreshing,
-                    onRefresh = viewModel::refresh,
-                    onOpenHistory = onOpenHistory,
-                )
+            if (embeddedInTasks) {
+                if (state.connection != ComfyConnectionState.Unconfigured &&
+                    (state.connection != ComfyConnectionState.Online || state.error != null)
+                ) {
+                    item {
+                        CompactQueueNoticeStrip(
+                            connection = state.connection,
+                            errorText = queueErrorMessage,
+                        )
+                    }
+                }
+            } else {
+                item {
+                    QueueStatusHeader(
+                        connection = state.connection,
+                        queueRemaining = state.queueRemaining,
+                        error = state.error,
+                        refreshing = state.refreshing,
+                        onRefresh = viewModel::refresh,
+                        onOpenHistory = onOpenHistory,
+                    )
+                }
             }
 
             state.recordWriteError?.let { writeError ->
@@ -242,9 +294,11 @@ fun QueueScreen(
                     if (localPending.isEmpty()) {
                         item {
                             NekoEmptyState(
-                                icon = Icons.Outlined.Warning,
-                                title = stringResource(R.string.queue_config_invalid_title),
-                                subtitle = stringResource(R.string.queue_config_invalid_desc),
+                                icon = NekoIcons.ServerRack,
+                                title = stringResource(R.string.queue_unconfigured_title),
+                                subtitle = stringResource(R.string.queue_unconfigured_desc),
+                                actionLabel = stringResource(R.string.queue_go_server),
+                                onAction = onOpenServer,
                             )
                         }
                     }
@@ -291,7 +345,14 @@ fun QueueScreen(
                     if (running.isEmpty() && pending.isEmpty() && localPending.isEmpty()) {
                         item {
                             QueueEmptyState(
-                                onOpenHistory = onOpenHistory,
+                                onPrimaryAction = if (embeddedInTasks) onOpenWorkflows else onOpenHistory,
+                                actionLabel = stringResource(
+                                    if (embeddedInTasks) {
+                                        R.string.queue_go_workflows
+                                    } else {
+                                        R.string.queue_open_history
+                                    },
+                                ),
                             )
                         }
                     }
@@ -390,6 +451,45 @@ fun QueueScreen(
             },
             onDismiss = { deleteTarget = null },
         )
+    }
+}
+
+@Composable
+private fun CompactQueueNoticeStrip(
+    connection: ComfyConnectionState,
+    errorText: String?,
+) {
+    val status = NekoStatusMapper.connection(connection, hasError = errorText != null)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NekoStatusBadge(
+                text = status.label(),
+                tone = status.tone(),
+                icon = status.icon(),
+            )
+            Text(
+                text = errorText ?: stringResource(R.string.queue_realtime_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (errorText != null) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -626,6 +726,11 @@ private fun RunningCard(
                     } else {
                         null
                     }
+                    val animatedOverallProgress by animateFloatAsState(
+                        targetValue = (overallPercent ?: 0f).coerceIn(0f, 1f),
+                        animationSpec = tween(NekoMotion.FastMs),
+                        label = "overallProgress",
+                    )
                     if (metrics.showOverall) {
                         val pct = ((overallPercent ?: 0f) * 100).roundToInt()
                         val overallDescription = stringResource(
@@ -663,7 +768,7 @@ private fun RunningCard(
                             )
                         }
                         LinearProgressIndicator(
-                            progress = { (overallPercent ?: 0f).coerceIn(0f, 1f) },
+                            progress = { animatedOverallProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -719,8 +824,13 @@ private fun RunningCard(
 
                     // 当前节点细进度条（次级色）
                     if (metrics.showNodeProgress && value != null && max != null) {
+                        val animatedNodeProgress by animateFloatAsState(
+                            targetValue = (value / max).toFloat().coerceIn(0f, 1f),
+                            animationSpec = tween(NekoMotion.FastMs),
+                            label = "nodeProgress",
+                        )
                         LinearProgressIndicator(
-                            progress = { (value / max).toFloat().coerceIn(0f, 1f) },
+                            progress = { animatedNodeProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
@@ -1071,14 +1181,15 @@ private fun PendingCard(
 
 @Composable
 private fun QueueEmptyState(
-    onOpenHistory: () -> Unit,
+    onPrimaryAction: () -> Unit,
+    actionLabel: String = stringResource(R.string.queue_go_workflows),
 ) {
     NekoEmptyState(
         icon = NekoIcons.PlayFilled,
         title = stringResource(R.string.queue_empty_title),
         subtitle = stringResource(R.string.queue_empty_desc),
-        actionLabel = stringResource(R.string.queue_open_history),
-        onAction = onOpenHistory,
+        actionLabel = actionLabel,
+        onAction = onPrimaryAction,
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -1115,7 +1226,7 @@ private fun QueueScreenPreview() {
                 onRefresh = {},
                 onOpenHistory = {},
             )
-            QueueEmptyState(onOpenHistory = {})
+            QueueEmptyState(onPrimaryAction = {})
         }
     }
 }

@@ -7,8 +7,12 @@
     <string name="nav_workflows">工作流</string>
     <string name="nav_generate">生成</string>
     <string name="nav_queue">队列</string>
+    <string name="nav_tasks">任务</string>
     <string name="nav_history">历史</string>
     <string name="nav_settings">设置</string>
+    <string name="tasks_tab_queue">队列</string>
+    <string name="tasks_tab_history">历史</string>
+    <string name="tasks_tab_queue_count">队列 (%1$d)</string>
 
     <string name="workflow_import">导入工作流</string>
     <string name="workflow_empty_title">还没有工作流</string>
@@ -274,7 +278,11 @@
     <string name="queue_local_retrying">重试中…</string>
     <string name="queue_realtime_unavailable">实时连接不可用，正在定时轮询</string>
     <string name="queue_empty_title">当前队列空闲</string>
-    <string name="queue_empty_desc">没有正在运行或等待中的任务，随时可发起新生成</string>
+    <string name="queue_empty_desc">没有正在运行或等待中的任务，可直接前往工作流发起生成</string>
+    <string name="queue_go_workflows">去工作流发起生成</string>
+    <string name="queue_unconfigured_title">还没有配置服务器</string>
+    <string name="queue_unconfigured_desc">先到服务器页添加一台局域网 ComfyUI，即可查看实时队列与历史记录。</string>
+    <string name="queue_go_server">去添加服务器</string>
     <string name="queue_config_invalid_title">服务器配置无效</string>
     <string name="queue_config_invalid_desc">请到服务器页编辑地址或端口。当前不会自动重连或远程刷新。</string>
     <string name="queue_rate_label">%1$.1f it/s</string>
@@ -463,11 +471,8 @@
     <string name="settings_neko_saved">Neko I 设置已保存</string>
     <string name="settings_theme_desc">选择应用主题，或跟随系统。</string>
     <string name="settings_appearance_title">外观与交互</string>
-    <string name="settings_appearance_footer">减少动画会影响页面转场；列表滚动和输入反馈不受影响。</string>
     <string name="settings_dynamic_color_title">动态取色</string>
     <string name="settings_dynamic_color_desc">使用系统壁纸颜色。Android 12 及以上生效。</string>
-    <string name="settings_reduce_motion_title">减少动画</string>
-    <string name="settings_reduce_motion_desc">减少页面转场动画。</string>
     <string name="settings_storage_title">图片与存储</string>
     <string name="settings_storage_summary">自动保存：%1$s · 缓存 %2$s · 聊天图片 %3$d 张</string>
     <string name="settings_auto_save_on">开</string>
@@ -585,6 +590,7 @@
     <string name="server_edit">编辑</string>
     <string name="server_refresh">刷新</string>
     <string name="server_online">在线</string>
+    <string name="server_online_tasks">在线 · %1$d 任务</string>
     <string name="server_offline">离线</string>
     <string name="server_checking">连接中…</string>
     <string name="server_config_invalid_status">配置无效</string>

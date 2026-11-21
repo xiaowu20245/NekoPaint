@@ -116,12 +116,12 @@ class ComfyWebSocketManager(
                 socket?.close(1000, null)
                 socket = null
                 if (config == null) {
-                    _connection.value = ComfyConnectionState.Offline
+                    _connection.value = ComfyConnectionState.Unconfigured
                     return@collectLatest
                 }
                 val endpoint = ServerEndpointValidator.parse(config).getOrNull()
                 if (endpoint == null) {
-                    _connection.value = ComfyConnectionState.Unconfigured
+                    _connection.value = ComfyConnectionState.Offline
                     return@collectLatest
                 }
                 connectLoop(endpoint, token)

@@ -88,14 +88,6 @@ fun AppearanceSettingsScreen() {
                 )
                 SettingsRowDivider()
                 SettingsSwitchRow(
-                    icon = NekoIcons.Stopwatch,
-                    title = stringResource(R.string.settings_reduce_motion_title),
-                    summary = stringResource(R.string.settings_reduce_motion_desc),
-                    checked = state.reduceMotion,
-                    onCheckedChange = viewModel::setReduceMotion,
-                )
-                SettingsRowDivider()
-                SettingsSwitchRow(
                     icon = NekoIcons.ImageFrame,
                     title = stringResource(R.string.settings_show_temp_title),
                     summary = stringResource(R.string.settings_show_temp_desc),
@@ -105,16 +97,6 @@ fun AppearanceSettingsScreen() {
             }
         }
 
-        item {
-            Text(
-                text = stringResource(R.string.settings_appearance_footer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
-        }
         item { Spacer(Modifier.height(8.dp)) }
     }
 }

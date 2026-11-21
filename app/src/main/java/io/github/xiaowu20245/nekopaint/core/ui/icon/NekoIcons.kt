@@ -625,6 +625,24 @@ object NekoIcons {
         moveTo(9.5f, 20f)
         lineTo(21f, 20f)
     }
+
+    val ChatBubble: ImageVector = strokeIcon("ChatBubble") {
+        moveTo(4.5f, 6.5f)
+        quadTo(4.5f, 4.5f, 6.5f, 4.5f)
+        lineTo(17.5f, 4.5f)
+        quadTo(19.5f, 4.5f, 19.5f, 6.5f)
+        lineTo(19.5f, 14.5f)
+        quadTo(19.5f, 16.5f, 17.5f, 16.5f)
+        lineTo(10f, 16.5f)
+        lineTo(6f, 19.8f)
+        lineTo(6.5f, 16.5f)
+        quadTo(4.5f, 16.5f, 4.5f, 14.5f)
+        close()
+        moveTo(8.5f, 9.5f)
+        lineTo(15.5f, 9.5f)
+        moveTo(8.5f, 12.8f)
+        lineTo(13f, 12.8f)
+    }
 }
 
 private fun strokeIcon(

@@ -1,5 +1,12 @@
 package io.github.xiaowu20245.nekopaint.core.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -43,7 +50,7 @@ import io.github.xiaowu20245.nekopaint.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NekoPaintApp(reduceMotion: Boolean = false) {
+fun NekoPaintApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = NekoPaintDestination.fromRoute(backStackEntry?.destination?.route)
@@ -51,7 +58,12 @@ fun NekoPaintApp(reduceMotion: Boolean = false) {
         it.route == backStackEntry?.destination?.route
     }
     var topBarAction by remember { mutableStateOf<NekoTopBarAction?>(null) }
-    var topBarIconActions by remember { mutableStateOf<List<NekoTopBarIconAction>>(emptyList()) }
+    // 按 NavBackStackEntry.id 隔离顶栏图标操作，避免转场动画期间旧页面 onDispose 清空新页面的顶栏按钮。
+    var topBarIconActionsByEntry by remember {
+        mutableStateOf<Map<String, List<NekoTopBarIconAction>>>(emptyMap())
+    }
+    val currentEntryId = backStackEntry?.id
+    val topBarIconActions = currentEntryId?.let { topBarIconActionsByEntry[it] }.orEmpty()
     var screenBackHandler by remember { mutableStateOf<(() -> Boolean)?>(null) }
 
     Scaffold(
@@ -99,7 +111,9 @@ fun NekoPaintApp(reduceMotion: Boolean = false) {
                     }
                 },
                 actions = {
-                    if (isMainDestination) {
+                    val hideChatShortcut = currentDestination == NekoPaintDestination.Queue &&
+                        topBarIconActions.size >= 3
+                    if (isMainDestination && !hideChatShortcut) {
                         IconButton(
                             onClick = {
                                 navController.navigate(NekoPaintDestination.Chat.route) {
@@ -146,7 +160,17 @@ fun NekoPaintApp(reduceMotion: Boolean = false) {
             )
         },
         bottomBar = {
-            if (isMainDestination) {
+            AnimatedVisibility(
+                visible = isMainDestination,
+                enter = expandVertically(
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Bottom,
+                ) + fadeIn(tween(180)),
+                exit = shrinkVertically(
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Bottom,
+                ) + fadeOut(tween(140)),
+            ) {
                 NavigationBar {
                     NekoPaintDestination.mainDestinations.forEach { destination ->
                         NavigationBarItem(
@@ -176,9 +200,14 @@ fun NekoPaintApp(reduceMotion: Boolean = false) {
         NekoPaintNavHost(
             navController = navController,
             onTopBarActionChange = { topBarAction = it },
-            onTopBarIconActionsChange = { topBarIconActions = it },
+            onTopBarIconActionsChange = { entryId, actions ->
+                topBarIconActionsByEntry = if (actions.isEmpty()) {
+                    topBarIconActionsByEntry - entryId
+                } else {
+                    topBarIconActionsByEntry + (entryId to actions)
+                }
+            },
             onBackHandlerChange = { screenBackHandler = it },
-            reduceMotion = reduceMotion,
             modifier = Modifier.padding(innerPadding),
         )
     }

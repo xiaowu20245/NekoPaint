@@ -20,7 +20,7 @@ enum class NekoPaintDestination(
 ) {
     Server("server", R.string.nav_server, Icons.Outlined.Home),
     Workflows("workflows", R.string.nav_workflows, Icons.AutoMirrored.Outlined.List),
-    Queue("queue", R.string.nav_queue, Icons.Outlined.Refresh),
+    Queue("queue", R.string.nav_tasks, NekoIcons.GridView),
     Settings("settings", R.string.nav_settings, Icons.Outlined.Settings),
 
     // 保留路由，后续由工作流详情 / 队列历史进入，不放在底部导航。
@@ -31,7 +31,7 @@ enum class NekoPaintDestination(
     // 设置二级页：只从设置主页进入，复用全局返回箭头。
     PromptLexicon("settings/lexicon", R.string.prompt_lexicon_title, NekoIcons.Bookmark),
     AiAssistant("settings/ai", R.string.settings_ai_service_title, NekoIcons.Sparkles),
-    NekoSettings("settings/neko", R.string.settings_neko_title, NekoIcons.Toolbox),
+    NekoSettings("settings/neko", R.string.settings_neko_title, NekoIcons.ChatBubble),
     AppearanceSettings("settings/appearance", R.string.settings_appearance_title, NekoIcons.Tune),
     StorageSettings("settings/storage", R.string.settings_storage_title, NekoIcons.Download),
     AboutSettings("settings/about", R.string.settings_about_destination, Icons.Outlined.Info),

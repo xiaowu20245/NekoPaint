@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -411,7 +412,11 @@ private fun ServerListCard(
                 MaterialTheme.colorScheme.surfaceContainer
             },
         ),
-        border = null,
+        border = if (card.isActive) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        } else {
+            null
+        },
     ) {
         Column(
             modifier = Modifier
@@ -713,24 +718,27 @@ private fun ServerStatusBadge(card: ServerCardUi) {
 
 @Composable
 private fun ServerStatusColumn(card: ServerCardUi) {
-    Column(
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(NekoSpacing.xxs),
-    ) {
-        ServerStatusBadge(card)
-        if (card.isOnline) {
-            val activeCount =
-                (card.snapshot?.runningCount ?: 0) + (card.snapshot?.pendingCount ?: 0)
-            NekoStatusBadge(
-                text = stringResource(R.string.server_task_count, activeCount),
-                tone = if (activeCount > 0) {
-                    NekoStatusTone.INFO
-                } else {
-                    NekoStatusTone.NEUTRAL
-                },
-                icon = Icons.Outlined.PlayArrow,
-            )
+    if (card.isOnline) {
+        val activeCount =
+            (card.snapshot?.runningCount ?: 0) + (card.snapshot?.pendingCount ?: 0)
+        val status = NekoStatusMapper.server(
+            isTesting = card.isTesting,
+            isOnline = true,
+            hasInvalidConfig = false,
+            hasError = false,
+        )
+        val mergedLabel = if (activeCount > 0) {
+            stringResource(R.string.server_online_tasks, activeCount)
+        } else {
+            status.label()
         }
+        NekoStatusBadge(
+            text = mergedLabel,
+            tone = status.tone(),
+            icon = status.icon(),
+        )
+    } else {
+        ServerStatusBadge(card)
     }
 }
 

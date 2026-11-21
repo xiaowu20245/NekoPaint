@@ -1,10 +1,13 @@
 package io.github.xiaowu20245.nekopaint
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.xiaowu20245.nekopaint.core.datastore.ThemeMode
@@ -22,19 +25,33 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             val dynamicColor by app.container.settingsStore.dynamicColor
                 .collectAsStateWithLifecycle(initialValue = false)
-            val reduceMotion by app.container.settingsStore.reduceMotion
-                .collectAsStateWithLifecycle(initialValue = false)
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
+            // 随应用内主题切换同步状态栏与系统导航栏图标对比度及底色，避免深色模式黑字黑底或纯白底栏。
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                )
+                onDispose {}
+            }
             NekoPaintTheme(
                 darkTheme = darkTheme,
                 dynamicColor = dynamicColor,
             ) {
-                NekoPaintApp(reduceMotion = reduceMotion)
+                NekoPaintApp()
             }
         }
     }
