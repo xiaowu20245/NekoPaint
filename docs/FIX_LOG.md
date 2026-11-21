@@ -1466,3 +1466,23 @@ git diff --check
   - 全仓 **0 个** >800 行源文件。
 - **复审**：审核会话 **CONDITIONAL**（代码/行为等价通过；要求修正 `ChatViewModel` 行数口径与补全 staging）；`runImageTool` 时序与 factory 委托已确认，文档已统一为 2099→756；建议提交信息 `refactor: 拆分 ChatViewModel 并收口 R4-11`。
 - **提交**：本批提交为 `refactor: 拆分 ChatViewModel 并收口 R4-11`。
+
+## 66. 第四轮 R4-12：Release 门禁（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `b6bf6e6`；未提交。
+- **构建配置**
+  - `isMinifyEnabled = true`、`isShrinkResources = true`，启用 R8。
+  - 新增 `keystore.properties` 读取（gitignored）与 release signingConfig；提供 `keystore.properties.example`。
+  - `versionCode = 2`、`versionName = "1.0.0"`。
+  - `proguard-rules.pro` 补 kotlinx.serialization、Retrofit、OkHttp/Conscrypt/BouncyCastle、Coil 规则。
+- **验证**
+  - 无 keystore 时 `assembleRelease` 成功（unsigned，R8 生效）。
+  - 临时测试 keystore 签名后 `assembleRelease` 成功：`app-release.apk` **3,509,260 bytes**（此前 unsigned 12 MB+）。
+  - `apksigner verify`：**Verifies**，APK Signature Scheme v2 true。
+  - Release 包安装到 API37：连接真实 ComfyUI 成功，服务器 GPU/系统/内存指标正常；导入 `api_batch_f.json` 成功并打开工作流详情；无崩溃。
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**；lint **0 errors / 19 warnings / 3 hints**；`assembleDebug`/`git diff --check` 通过。
+- **非阻塞边界**
+  - 临时测试 keystore 在 `%TEMP%`，未提交；生产发布需提供真实 `keystore.properties`。
+  - 未做 R8 全量功能回归（聊天流式、历史大图、蒙版导出等），建议发布前补一轮 release 包手工回归。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `build: 开启 Release R8 与签名门禁`。非阻塞边界：未做 R8 全量功能回归，生产发布需替换正式 keystore。
+- **提交**：本批提交为 `build: 开启 Release R8 与签名门禁`。
