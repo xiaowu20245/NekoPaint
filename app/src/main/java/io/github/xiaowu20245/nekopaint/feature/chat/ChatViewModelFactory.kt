@@ -116,7 +116,12 @@ internal fun chatViewModelFactory(
                     visionAnalyzer = visionAnalyzer,
                     privacySanitizer = privacySanitizer,
                 ),
-                historyStore = ChatHistoryStore(container.chatSessionDataStore, container.json),
+                historyStore = ChatHistoryStore(
+                    fileStore = container.chatSessionFileStore,
+                    json = container.json,
+                    legacyRawProvider = { container.chatSessionDataStore.read() },
+                    clearLegacy = { container.chatSessionDataStore.clear() },
+                ),
                 actionHandler = actionHandler,
                 appScope = container.appScope,
                 operationScope = container.operationScope,

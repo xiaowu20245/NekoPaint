@@ -1354,7 +1354,7 @@ git diff --check
   - `TaskManager.setForeground` 转发到 WS 管理器；`MainActivity.onStart/onStop` 接入。
   - 新增 `WebSocketLifecycleGateTest` 3 项：前台立即返回、后台挂起/恢复、再次后台挂起。
 - **验证**
-  - JVM：**165 suites / 919 tests / 0 failures / 0 errors / 0 skipped**（新增 1 suite / 3 tests）。
+  - JVM：**165 suites / 919 tests / 0 failures / 0 errors / 0 skipped**（新增 1 suite / 5 tests）。
   - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
   - API37 本机 TCP 探针（`127.0.0.1:18188`）：
     - 前台 15s 内观察到 WebSocket `GET /ws?clientId=...` 重连尝试；
@@ -1565,3 +1565,26 @@ git diff --check
 - **未覆盖**：4K 大图、超大字体、横屏与真实缺图/超时路径，建议发布前补一轮。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 压缩蒙版编辑器工具栏`。非阻塞：未覆盖 4K/超大字体/横屏；新工具栏未逐项 uiautomator 测量。
 - **提交**：本批提交为 `fix: 压缩蒙版编辑器工具栏`。
+
+## 71. 第四轮 R4-27：原子写入与按会话存储（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `135ea71`；未提交。
+- **聊天图片**
+  - `ChatImageStore.save()` 从 `File.writeText()` 改为 `AtomicFileWriter.writeText()`，保留 50 张上限与读/删/清理逻辑。
+- **会话历史**
+  - 新增 `data/repository/chat/ChatSessionFileStore`：按 `sha256(sessionId)` 每个会话一个 JSON 文件，使用 `AtomicFileWriter` 原子替换；支持按 id 读、全量读、写、删、空判断。
+  - `ChatHistoryStore` 改为按会话文件读写：保存只重写当前会话；保留 revision、墓碑、30 会话/30 墓碑上限；`maxRevision()` 与 `saveSessionWithNextRevision` 扫全量文件取全局最大值。
+  - 旧单键 DataStore 在首次读取时迁移：`ChatHistoryCodec.splitSessions` 拆分后逐会话写入文件，并清理旧 key；`ChatSessionDataStore` 仅保留为迁移来源。
+  - `ChatHistoryCodec` 增加 `splitSessions`/`singleSessionId`/`isTombstone`，常量大写为 `MAX_STORED_SESSIONS`/`MAX_STORED_TOMBSTONES`。
+- **接线**
+  - `AppContainer` 新增 `chatSessionFileStore`，保留 `chatSessionDataStore` 作为迁移源。
+  - `ChatViewModelFactory` 构造 `ChatHistoryStore(fileStore, json, legacyRawProvider, clearLegacy)`。
+  - `ChatHistoryStoreInstrumentedTest` 改用文件存储，并新增 DataStore 迁移用例。
+- **验证**
+  - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**（新增 1 suite / 5 tests）。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API28 `connectedDebugAndroidTest`：**14/14**（含 DataStore→按会话文件迁移）。
+  - `assembleRelease` 通过（R8），APK **3,527,020 bytes**，`apksigner` v2 true。
+- **未覆盖**：真实 AI 多轮会话发送→重启→恢复；发布前建议配置 AI 后补一轮。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 原子化会话文件存储并保证迁移幂等`。非阻塞建议：并发测试可进一步断言 revision 1..10；迁移后可立即 `pruneLocked()`。真实 AI 多轮会话恢复仍未手工覆盖。
+- **提交**：本批提交为 `fix: 原子化会话文件存储并保证迁移幂等`。

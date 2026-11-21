@@ -52,6 +52,14 @@ class ChatSessionDataStore(context: Context) {
         return value as T
     }
 
+    suspend fun clear() {
+        mutex.withLock {
+            dataStore.edit { preferences ->
+                preferences.remove(SessionsKey)
+            }
+        }
+    }
+
     private companion object {
         val SessionsKey = stringPreferencesKey("conversation_json")
     }

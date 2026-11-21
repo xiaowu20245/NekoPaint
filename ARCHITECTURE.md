@@ -451,6 +451,7 @@ Room 仍未引入；历史列表优先使用服务器数据，本地文件和 Co
 - 任务：`filesDir/servers/<serverId>/tasks/<promptId>.json`。
 - 历史：`filesDir/servers/<serverId>/history/history.json`。
 - 模型目录：`filesDir/servers/<serverId>/models/catalog.json`。
+- Neko I 会话：`filesDir/chat_sessions/<sha256(sessionId)>.json`，每个会话独立文件；旧的单键 DataStore 数据在首次读取时迁移并清理。聊天图片 data URL：`filesDir/chat_images/<id>.txt`，同样使用 `AtomicFileWriter`。
 - 图片缓存由 Coil 管理（`cacheDir/image_cache`）；分享临时文件在 `cacheDir/share`；保存到相册时走 MediaStore。
 
 若后续需要跨表事务或复杂查询，再评估 Room；当前不为未实施 schema 维护文档。

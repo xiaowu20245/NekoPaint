@@ -1,6 +1,8 @@
 package io.github.xiaowu20245.nekopaint.feature.chat
 
-import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionDataStore
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionFileStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -41,25 +43,47 @@ data class ChatSessionSaveOutcome(
  * 兼容早期的「单会话」和「全局 + 按任务」两种存储格式。
  */
 class ChatHistoryStore(
-    private val dataStore: ChatSessionDataStore,
+    private val fileStore: ChatSessionFileStore,
     private val json: Json,
+    private val legacyRawProvider: (suspend () -> String?)? = null,
+    private val clearLegacy: (suspend () -> Unit)? = null,
 ) : ChatSessionStore {
 
-    override suspend fun listSessions(): List<ChatSessionSummary> {
-        val raw = dataStore.read()
-        return ChatHistoryCodec.listSessions(json, raw)
+    private var migrated = false
+
+    override suspend fun listSessions(): List<ChatSessionSummary> = withContext(Dispatchers.IO) {
+        fileStore.withLock {
+            ensureMigrated()
+            fileStore.readAll()
+                .flatMap { raw -> ChatHistoryCodec.listSessions(json, raw) }
+                .sortedWith(
+                    compareByDescending<ChatSessionSummary> { it.pinned }
+                        .thenByDescending { it.updatedAt },
+                )
+        }
     }
 
     override suspend fun loadSession(
         sessionId: String,
         activeProposalIds: Set<String>,
-    ): List<ChatUiMessage> {
-        val raw = dataStore.read()
-        return ChatHistoryCodec.loadSession(json, raw, sessionId, activeProposalIds)
+    ): List<ChatUiMessage> = withContext(Dispatchers.IO) {
+        fileStore.withLock {
+            ensureMigrated()
+            ChatHistoryCodec.loadSession(
+                json = json,
+                raw = fileStore.read(sessionId),
+                sessionId = sessionId,
+                activeProposalIds = activeProposalIds,
+            )
+        }
     }
 
-    override suspend fun maxRevision(): Long =
-        ChatHistoryCodec.maxRevision(json, dataStore.read())
+    override suspend fun maxRevision(): Long = withContext(Dispatchers.IO) {
+        fileStore.withLock {
+            ensureMigrated()
+            maxRevisionLocked()
+        }
+    }
 
     override suspend fun saveSession(
         sessionId: String,
@@ -99,64 +123,154 @@ class ChatHistoryStore(
         mode: ChatMode,
         messages: List<ChatUiMessage>,
         revision: Long?,
-    ): ChatSessionSaveResult = runCatching {
-        dataStore.update { existingRaw ->
-            // 由写锁内分配 revision，避免旧 ViewModel 的本地计数器过期。
-            val effectiveRevision = revision
-                ?: (ChatHistoryCodec.maxRevision(json, existingRaw) + 1L)
-            val outcome = ChatHistoryCodec.saveSessionWithResult(
-                json = json,
-                existingRaw = existingRaw,
-                sessionId = sessionId,
-                promptId = promptId,
-                title = title,
-                mode = mode,
-                messages = messages,
-                revision = effectiveRevision,
-            )
-            outcome.encoded to outcome.result
+    ): ChatSessionSaveResult = withContext(Dispatchers.IO) {
+        try {
+            fileStore.withLock {
+                ensureMigrated()
+                val existingRaw = fileStore.read(sessionId)
+                // 由写锁内分配 revision，避免旧 ViewModel 的本地计数器过期。
+                val effectiveRevision = revision ?: (maxRevisionLocked() + 1L)
+                val outcome = ChatHistoryCodec.saveSessionWithResult(
+                    json = json,
+                    existingRaw = existingRaw,
+                    sessionId = sessionId,
+                    promptId = promptId,
+                    title = title,
+                    mode = mode,
+                    messages = messages,
+                    revision = effectiveRevision,
+                )
+                if (outcome.encoded != null && outcome.result is ChatSessionSaveResult.Saved) {
+                    fileStore.write(sessionId, outcome.encoded)
+                    runCatching { pruneLocked() }
+                }
+                outcome.result
+            }
+        } catch (throwable: Throwable) {
+            ChatSessionSaveResult.Failed(throwable.message ?: "会话保存失败")
         }
-    }.getOrElse { throwable ->
-        ChatSessionSaveResult.Failed(throwable.message ?: "会话保存失败")
     }
 
-    override suspend fun deleteSession(sessionId: String): ChatSessionSaveResult = runCatching {
-        dataStore.update { existingRaw ->
-            val outcome = ChatHistoryCodec.deleteSessionWithResult(
-                json = json,
-                existingRaw = existingRaw,
-                sessionId = sessionId,
-            )
-            outcome.encoded to outcome.result
+    override suspend fun deleteSession(sessionId: String): ChatSessionSaveResult =
+        withContext(Dispatchers.IO) {
+            try {
+                fileStore.withLock {
+                    ensureMigrated()
+                    val existingRaw = fileStore.read(sessionId)
+                    val outcome = ChatHistoryCodec.deleteSessionWithResult(
+                        json = json,
+                        existingRaw = existingRaw,
+                        sessionId = sessionId,
+                    )
+                    if (outcome.encoded != null && outcome.result is ChatSessionSaveResult.Saved) {
+                        fileStore.write(sessionId, outcome.encoded)
+                        runCatching { pruneLocked() }
+                    }
+                    outcome.result
+                }
+            } catch (throwable: Throwable) {
+                ChatSessionSaveResult.Failed(throwable.message ?: "会话删除失败")
+            }
         }
-    }.getOrElse { throwable ->
-        ChatSessionSaveResult.Failed(throwable.message ?: "会话删除失败")
-    }
 
     override suspend fun renameSession(sessionId: String, title: String) {
-        dataStore.update { existingRaw ->
-            ChatHistoryCodec.renameSession(
-                json = json,
-                existingRaw = existingRaw,
-                sessionId = sessionId,
-                title = title,
-            ) to Unit
+        withContext(Dispatchers.IO) {
+            fileStore.withLock {
+                ensureMigrated()
+                val existingRaw = fileStore.read(sessionId)
+                val encoded = ChatHistoryCodec.renameSession(
+                    json = json,
+                    existingRaw = existingRaw,
+                    sessionId = sessionId,
+                    title = title,
+                )
+                if (encoded != null && encoded != existingRaw) {
+                    fileStore.write(sessionId, encoded)
+                }
+            }
         }
     }
 
     override suspend fun setPinned(sessionId: String, pinned: Boolean) {
-        dataStore.update { existingRaw ->
-            ChatHistoryCodec.setPinned(
-                json = json,
-                existingRaw = existingRaw,
-                sessionId = sessionId,
-                pinned = pinned,
-            ) to Unit
+        withContext(Dispatchers.IO) {
+            fileStore.withLock {
+                ensureMigrated()
+                val existingRaw = fileStore.read(sessionId)
+                val encoded = ChatHistoryCodec.setPinned(
+                    json = json,
+                    existingRaw = existingRaw,
+                    sessionId = sessionId,
+                    pinned = pinned,
+                )
+                if (encoded != null && encoded != existingRaw) {
+                    fileStore.write(sessionId, encoded)
+                }
+            }
+        }
+    }
+
+    private suspend fun ensureMigrated() {
+        if (migrated) return
+        if (fileStore.isMigrated()) {
+            migrated = true
+            return
+        }
+        val legacy = legacyRawProvider?.invoke()
+        if (!legacy.isNullOrBlank()) {
+            // 先写完全部会话，再清理旧 key，最后落迁移标记；
+            // 中途失败时标记不存在，下次会重试而不是永久漏掉剩余会话。
+            ChatHistoryCodec.splitSessions(json, legacy).forEach { (id, raw) ->
+                fileStore.write(id, raw)
+            }
+            clearLegacy?.invoke()
+        }
+        fileStore.markMigrated()
+        migrated = true
+    }
+
+    private suspend fun maxRevisionLocked(): Long =
+        fileStore.readAll().maxOfOrNull { raw ->
+            ChatHistoryCodec.maxRevision(json, raw)
+        } ?: 0L
+
+    private suspend fun pruneLocked() {
+        val raws = fileStore.readAll()
+        val active = raws
+            .flatMap { raw -> ChatHistoryCodec.listSessions(json, raw) }
+            .sortedWith(
+                compareByDescending<ChatSessionSummary> { it.pinned }
+                    .thenByDescending { it.updatedAt },
+            )
+        if (active.size > ChatHistoryCodec.MAX_STORED_SESSIONS) {
+            active.drop(ChatHistoryCodec.MAX_STORED_SESSIONS)
+                .forEach { session -> fileStore.delete(session.id) }
+        }
+        val tombstones = raws.mapNotNull { raw ->
+            val id = ChatHistoryCodec.singleSessionId(json, raw) ?: return@mapNotNull null
+            if (!ChatHistoryCodec.isTombstone(json, raw)) return@mapNotNull null
+            id to ChatHistoryCodec.maxRevision(json, raw)
+        }.sortedByDescending { it.second }
+        if (tombstones.size > ChatHistoryCodec.MAX_STORED_TOMBSTONES) {
+            tombstones.drop(ChatHistoryCodec.MAX_STORED_TOMBSTONES)
+                .forEach { (id, _) -> fileStore.delete(id) }
         }
     }
 }
 
 internal object ChatHistoryCodec {
+
+    internal fun splitSessions(json: Json, raw: String?): List<Pair<String, String>> =
+        decodeSessions(json, raw).mapNotNull { session ->
+            encodeSessions(json, listOf(session))?.let { encoded -> session.id to encoded }
+        }
+
+    internal fun singleSessionId(json: Json, raw: String?): String? =
+        decodeSessions(json, raw).singleOrNull()?.id
+
+    internal fun isTombstone(json: Json, raw: String?): Boolean {
+        val sessions = decodeSessions(json, raw)
+        return sessions.isNotEmpty() && sessions.all { it.deleted }
+    }
 
     fun listSessions(json: Json, raw: String?): List<ChatSessionSummary> =
         decodeSessions(json, raw)
@@ -517,8 +631,8 @@ internal object ChatHistoryCodec {
 
     private const val LEGACY_GLOBAL_KEY = "__global__"
     private const val MAX_STORED_MESSAGES = 100
-    private const val MAX_STORED_SESSIONS = 30
-    private const val MAX_STORED_TOMBSTONES = 30
+    internal const val MAX_STORED_SESSIONS = 30
+    internal const val MAX_STORED_TOMBSTONES = 30
 }
 
 @Serializable

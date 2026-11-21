@@ -1,6 +1,7 @@
 package io.github.xiaowu20245.nekopaint.data.repository
 
 import android.content.Context
+import io.github.xiaowu20245.nekopaint.core.common.AtomicFileWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,8 +21,7 @@ class ChatImageStore(context: Context) : ChatImageStorage {
     override suspend fun save(id: String, dataUrl: String) = withContext(Dispatchers.IO) {
         mutex.withLock {
             dir.mkdirs()
-            val file = fileFor(id)
-            file.writeText(dataUrl)
+            AtomicFileWriter.writeText(fileFor(id), dataUrl)
             prune()
         }
     }

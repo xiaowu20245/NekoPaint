@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionDataStore
+import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionFileStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ChatHistoryStoreInstrumentedTest {
@@ -21,7 +24,12 @@ class ChatHistoryStoreInstrumentedTest {
         explicitNulls = false
         encodeDefaults = true
     }
-    private val store = ChatHistoryStore(ChatSessionDataStore(context), json)
+    private val store = ChatHistoryStore(
+        fileStore = ChatSessionFileStore(context),
+        json = json,
+        legacyRawProvider = { ChatSessionDataStore(context).read() },
+        clearLegacy = { ChatSessionDataStore(context).clear() },
+    )
 
     @Test
     fun revisionAndTombstoneRoundTripThroughDataStore() = runBlocking {
@@ -98,6 +106,41 @@ class ChatHistoryStoreInstrumentedTest {
         assertTrue(saved is ChatSessionSaveResult.Saved)
         assertEquals("action-result", store.loadSession(sessionId).single().text)
         assertTrue(store.listSessions().first { it.id == sessionId }.revision > 2L)
+    }
+
+    @Test
+    fun legacyDataStoreMigratesToPerSessionFiles() = runBlocking {
+        val sessionId = "instrumented-legacy-${System.nanoTime()}"
+        val legacyStore = ChatSessionDataStore(context)
+        val legacyRaw = ChatHistoryCodec.saveSession(
+            json = json,
+            existingRaw = null,
+            sessionId = sessionId,
+            promptId = null,
+            title = "Legacy",
+            mode = ChatMode.CHAT,
+            messages = listOf(message("legacy-message")),
+            revision = 1L,
+        )
+        legacyStore.update { legacyRaw to Unit }
+        val dir = File(context.cacheDir, "chat-sessions-${System.nanoTime()}")
+        try {
+            val fileStore = ChatSessionFileStore(dir)
+            val store = ChatHistoryStore(
+                fileStore = fileStore,
+                json = json,
+                legacyRawProvider = { legacyStore.read() },
+                clearLegacy = { legacyStore.clear() },
+            )
+
+            assertEquals("legacy-message", store.loadSession(sessionId).single().text)
+            assertTrue(fileStore.read(sessionId) != null)
+            assertTrue(fileStore.isMigrated())
+            assertNull(legacyStore.read())
+        } finally {
+            legacyStore.clear()
+            dir.deleteRecursively()
+        }
     }
 
     private fun message(text: String) = ChatUiMessage(
