@@ -728,7 +728,7 @@ internal fun PromptEditorDialog(
                                 Text(
                                     text = stringResource(R.string.prompt_editor_expand_hint),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             FlowRow(

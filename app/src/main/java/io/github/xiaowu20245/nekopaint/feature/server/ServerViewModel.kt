@@ -64,12 +64,13 @@ class ServerViewModel(
         }
     }
 
-    fun refreshActive() {
-        val card = _uiState.value.activeCard ?: return
-        if (card.isTesting) return
+    fun refreshActive(silent: Boolean = true): Boolean {
+        val card = _uiState.value.activeCard ?: return false
+        if (card.isTesting) return false
         // InvalidConfig 不自动重试，避免无效地址每 5 秒发一次请求。
-        if (card.error == ServerError.InvalidConfig) return
-        refreshCard(card.profile.id, silent = true)
+        if (card.error == ServerError.InvalidConfig) return false
+        refreshCard(card.profile.id, silent = silent)
+        return true
     }
 
     fun refreshCard(id: String, silent: Boolean = false) {

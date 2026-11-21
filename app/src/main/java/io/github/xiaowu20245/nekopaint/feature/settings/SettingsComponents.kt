@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -187,6 +188,7 @@ internal fun SettingsActionRow(
     onAction: () -> Unit,
     enabled: Boolean = true,
     loading: Boolean = false,
+    isDestructive: Boolean = false,
 ) {
     ListItem(
         headlineContent = {
@@ -220,7 +222,15 @@ internal fun SettingsActionRow(
                     strokeWidth = 2.dp,
                 )
             } else {
-                TextButton(onClick = onAction, enabled = enabled) {
+                TextButton(
+                    onClick = onAction,
+                    enabled = enabled,
+                    colors = if (isDestructive) {
+                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    } else {
+                        ButtonDefaults.textButtonColors()
+                    },
+                ) {
                     Text(text = actionLabel)
                 }
             }

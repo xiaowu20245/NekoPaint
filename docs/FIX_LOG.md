@@ -1486,3 +1486,19 @@ git diff --check
   - 未做 R8 全量功能回归（聊天流式、历史大图、蒙版导出等），建议发布前补一轮 release 包手工回归。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `build: 开启 Release R8 与签名门禁`。非阻塞边界：未做 R8 全量功能回归，生产发布需替换正式 keystore。
 - **提交**：本批提交为 `build: 开启 Release R8 与签名门禁`。
+
+## 67. 第四轮 P2/P3 第一批：R4-18/23/30/31/33（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `73527d1`；未提交。
+- **R4-18**：`SettingsActionRow` 增加 `isDestructive`；存储页两个清理按钮显式传 `isDestructive = true`，使用 `error` 危险色。
+- **R4-23**：Neko I 未配置空态增加说明“可以直接使用画布、工作流和 ComfyUI；不配置 AI 不影响这些功能。”
+- **R4-30**：“提交时自动展开标签组”提示色从 `primary` 改为 `onSurfaceVariant`。
+- **R4-31**：历史多选模式下“回填工作流”按钮添加 `!selectionMode` 禁用条件。
+- **R4-33**：`ServerViewModel.refreshActive(silent: Boolean = true)`；手动下拉传 `silent = false` 并配合 `manualRefreshing` 显示 `PullToRefreshBox` 转圈，后台 5s 轮询保持 `silent = true`，不再触发顶部指示器。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37：Neko I 未配置空态已显示新增说明。
+  - R4-18/30/33 以代码 + 编译验证；R4-31 因当前历史为空未做多选手工验证。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口 P2/P3 体验问题`。非阻塞：R4-33 在 `refreshProfile` 因解析失败/probe 竞争早退时 `manualRefreshing` 可能残留，常规服务器路径不受影响；R4-31 未做多选手工验证。
+- **提交**：本批提交为 `fix: 收口 P2/P3 体验问题`。

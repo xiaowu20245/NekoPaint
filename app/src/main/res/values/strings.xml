@@ -842,6 +842,7 @@
     <string name="chat_status_diagnose">正在分析失败原因…</string>
     <string name="chat_status_finalize">正在整理结果…</string>
     <string name="chat_unconfigured_action">未配置 · 去设置</string>
+    <string name="chat_unconfigured_hint">可以直接使用画布、工作流和 ComfyUI；不配置 AI 不影响这些功能。</string>
     <string name="chat_context_label">已关联任务</string>
     <string name="chat_context_task_fallback">任务 %1$s</string>
     <string name="chat_context_detach">取消关联</string>

@@ -380,7 +380,9 @@ private fun TimelineBatchCard(
                 // Prominent refill button: [回填工作流]
                 FilledTonalButton(
                     onClick = onRefillWorkflow,
-                    enabled = isActiveHost && task?.values?.isNotEmpty() == true,
+                    enabled = isActiveHost &&
+                        !selectionMode &&
+                        task?.values?.isNotEmpty() == true,
                     shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.height(34.dp),

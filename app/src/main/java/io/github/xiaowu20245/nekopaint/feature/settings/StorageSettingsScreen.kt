@@ -210,6 +210,7 @@ fun StorageSettingsScreen() {
                         actionLabel = stringResource(R.string.settings_clear_cache),
                         enabled = state.cacheBytes > 0 && !state.clearing,
                         loading = state.clearing,
+                        isDestructive = true,
                         onAction = { showClearImageCacheConfirm = true },
                     )
                     SettingsRowDivider()
@@ -220,6 +221,7 @@ fun StorageSettingsScreen() {
                         actionLabel = stringResource(R.string.settings_chat_images_clear),
                         enabled = state.chatImageCount > 0 && !state.chatImagesClearing,
                         loading = state.chatImagesClearing,
+                        isDestructive = true,
                         onAction = { showClearChatImagesConfirm = true },
                     )
                 }

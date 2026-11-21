@@ -144,6 +144,12 @@ fun ServerScreen() {
         }
     }
 
+    var manualRefreshing by remember { mutableStateOf(false) }
+    val anyTesting = state.cards.any { it.isTesting }
+    LaunchedEffect(anyTesting) {
+        if (!anyTesting) manualRefreshing = false
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         if (state.isLoading) {
             Box(
@@ -154,8 +160,12 @@ fun ServerScreen() {
             }
         } else {
             PullToRefreshBox(
-                isRefreshing = state.cards.any { it.isTesting },
-                onRefresh = viewModel::refreshActive,
+                isRefreshing = manualRefreshing && anyTesting,
+                onRefresh = {
+                    if (viewModel.refreshActive(silent = false)) {
+                        manualRefreshing = true
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             ) {
             LazyColumn(

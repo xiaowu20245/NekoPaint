@@ -107,7 +107,14 @@ internal fun ChatEmptyState(
             }
         }
         if (onOpenSettings != null) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.chat_unconfigured_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(18.dp))
             FilledTonalButton(
                 onClick = onOpenSettings,
                 shape = RoundedCornerShape(50),
