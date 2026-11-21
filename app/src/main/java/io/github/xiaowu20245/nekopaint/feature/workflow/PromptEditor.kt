@@ -307,13 +307,13 @@ internal fun PromptEditorDialog(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .height(34.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { managerOpen = !managerOpen },
                     ) {
                         Box(
                             modifier = Modifier
-                                .height(34.dp)
+                                .height(48.dp)
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -336,13 +336,13 @@ internal fun PromptEditorDialog(
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
-                            .height(34.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { finish() },
                     ) {
                         Box(
                             modifier = Modifier
-                                .height(34.dp)
+                                .height(48.dp)
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -520,8 +520,7 @@ internal fun PromptEditorDialog(
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .height(42.dp),
+                                        .weight(1f),
                                 ) {
                                     Box(
                                         modifier = Modifier

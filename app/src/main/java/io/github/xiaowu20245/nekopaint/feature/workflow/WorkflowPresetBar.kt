@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,6 +153,7 @@ internal fun WorkflowPresetSection(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onRequestAddPreset),
                     ) {
@@ -351,6 +353,7 @@ private fun SegmentedTabItem(
             MaterialTheme.colorScheme.onSurfaceVariant
         },
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(9.dp))
             .clickable(onClick = onClick),
     ) {
@@ -538,4 +541,3 @@ internal fun RawJsonDialog(
         },
     )
 }
-

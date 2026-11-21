@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,6 +154,7 @@ private fun BottomBarAuxControls(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
             modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(enabled = !saving && !submitting, onClick = onSave),
         ) {
@@ -184,6 +186,7 @@ private fun BottomBarAuxControls(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onCycleSeedStrategy),
             ) {
@@ -240,6 +243,7 @@ private fun BatchSubmitCapsule(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clickable(
                         enabled = !submitting && batchCount > 1,
                         onClick = { onStepBatch(-1) },
@@ -270,6 +274,7 @@ private fun BatchSubmitCapsule(
 
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clickable(
                         enabled = !submitting && batchCount < 16,
                         onClick = { onStepBatch(1) },
@@ -296,6 +301,7 @@ private fun BatchSubmitCapsule(
 
             Row(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clickable(enabled = submitEnabled, onClick = onSubmit)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

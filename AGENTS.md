@@ -13,7 +13,7 @@
 
 NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 电脑上的 **ComfyUI**，让用户用手机查看服务器状态、管理工作流模板、提交生成任务、监控队列与历史，并保存生成图片。
 
-当前阶段是 **V0.5c 工作流兼容性分析已完成**（运行类型、图片/蒙版槽、缺失必需输入、UI 占位值、D站外部提示词接入；高级模式搜索/类型筛选；临时预览图过滤；图片/蒙版文件上传与槽位写回；单图蒙版画布；真实 inpaint 验收；只读分析，不改节点逻辑）；V0.5a 模型下拉、V0.5b 多服务器、真实飞行模式断网测试、模板管理、历史分页与清理、主题切换与诊断导出也已完成。视觉设计 Batch 1（Token/公共组件）和 Batch 2（服务器页，含任务数、启动参数、弹窗表单、测试反馈、头像裁剪、自定义图标）已完成，工作流 Batch 3（方案 B 双列卡片、参数预设、连发抽屉、单行步进底栏）也已完成，提示词简略卡与弹窗式标签组编辑器（下半区滑动切模式、本地中英词条翻译、标签组管理、7 项 UI 细节返工）已完成，设置方案 A（二级入口、外部词库管理、AI 助手配置与提示词真实翻译/润色联动）也已完成，工作流外层去边框、未保存返回拦截、设置缓存静默刷新与提示词中文逗号纠偏也已补齐，队列与历史页视觉重构（三视图、参数抽屉、长按多选、回填闭环）也已完成，其余页面视觉打磨和 V1.0 发布准备待补。Android 工程已创建；新增依赖、删除文件、修改重要配置仍需先说明并确认。
+当前阶段是 **V1.0 发布准备**：核心生成编排、模型/参数、单图蒙版重绘、队列/历史/图片、多服务器、提示词标签组、设置方案 A、Neko I（Chat/Agent、只读工具、视觉分析、会话本地保存、第三方数据披露）均已完成；第四轮审计的 P0/P1 已全部关闭，全仓源文件均低于 800 行，Release 已开启 R8/资源压缩与签名门禁（本地 `keystore.properties` 缺失时构建 unsigned）。Android 工程已创建；新增依赖、删除文件、修改重要配置仍需先说明并确认。
 
 ---
 
@@ -91,21 +91,22 @@ NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 
 
 ### 分层
 
-- `feature`（Compose UI + ViewModel）→ `domain`（模型、仓库接口、用例）→ `data`（Repository 实现、DTO、数据库、网络）。
+- `feature`（Compose UI + ViewModel）→ `data`（Repository、存储、网络实现）→ `core`（模型、通用工具、网络契约）。
+- 当前没有独立 `domain` 包；Repository 多为具体类，跨层模型放 `core/model`。
+- `core`/`data` 不得反向 import `feature`；`feature` 不得直接 import `retrofit2`/`okhttp3`，异常分类与 URL 处理由 `data`/`core` 收口。
 - UI 层不得直接调用 Retrofit/OkHttp；ViewModel 不得持有 `Activity`/`Context`。
 - DTO 与领域模型分离；JSON 解析失败要可诊断。
-- Repository 接口放在 `domain`，实现放在 `data`。
-- 依赖方向只能向内：`data` 可以依赖 `domain`，反过来不行。
+- 依赖方向只能向内：`feature` 可以依赖 `data`/`core`，`data` 可以依赖 `core`，反过来不行。
 
 ### Kotlin / Compose
 
 - 使用 Kotlin Coroutines + `Flow`/`StateFlow`，禁止 `GlobalScope` 和主线程阻塞。
-- UI State 使用不可变 `data class`；一次性事件用 `Channel`/`SharedFlow`，不要塞进 State。
+- UI State 使用不可变 `data class`；一次性 UI 提示优先用 State 字段 + `consume` 回调，长生命周期数据流（如 WebSocket 事件）使用 `SharedFlow`。
 - Compose 遵循单向数据流：事件向上、状态向下。
 - 用户可见字符串放 `strings.xml`；尺寸、颜色、间距使用主题 token。
 - 屏幕要提供 `@Preview`（至少主要状态）。
-- 可访问性：图片有 `contentDescription`，触控目标不小于 48dp。
-- 不做过度抽象：只有出现第二个使用方时再抽公共组件。
+- 可访问性：图片有 `contentDescription`，触控目标不小于 48dp（视觉紧凑控件可用 `minimumInteractiveComponentSize()` 扩大热区）。
+- 不做过度抽象：只有出现第二个使用方时再抽公共组件。单文件保持 <800 行。
 
 ### 错误与日志
 
@@ -118,7 +119,7 @@ NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 
 
 - 服务器地址来自用户配置，必须校验并规范化，禁止硬编码。
 - 连接超时 5s；普通请求读取超时 15s；图片下载 30s；WebSocket 心跳 20s。
-- WebSocket 断线使用指数退避（1s → 30s，带抖动），页面不可见时降低频率。
+- WebSocket 断线使用指数退避（1s → 30s，带抖动）；退后台暂停发起新连接/重连，已在线连接保留以接收任务完成通知，回前台立即恢复。
 - 提交任务使用的 `client_id` 必须与 WebSocket 的 `clientId` 一致，否则收不到该任务的执行事件。
 - 所有协程请求可取消；离开页面时取消订阅。
 

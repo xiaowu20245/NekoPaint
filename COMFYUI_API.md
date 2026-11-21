@@ -154,11 +154,11 @@ http://10.0.2.2:8188
 | POST | `/interrupt` | 中断当前任务 | 核心 | ✅ 200（带 prompt_id） | V0.3 |
 | GET | `/view` | 获取图片 | 核心 | ✅ 200（PNG） | V0.4 |
 | POST | `/upload/image` | 上传输入图片 | 核心 | ✅ 已测（含 App 实测） | V0.5 |
-| POST | `/upload/mask` | 上传蒙版 | 核心 | ⚠️ 未测 | V0.5 |
+| POST | `/upload/mask` | 上传蒙版 | 核心 | ✅ 已测（含 App 实测） | V0.5 |
 | GET | `/object_info` | 所有节点定义 | 核心 | ⚠️ 未测（单节点已测） | V0.2（可选） |
 | GET | `/object_info/{class}` | 单节点定义 | 核心 | ✅ 200 | 可选 |
 | GET | `/models` | 模型目录类型 | 较新 | ✅ 200 | V0.5 |
-| GET | `/models/{folder}` | 目录下模型文件 | 较新 | ⚠️ 未测 | V0.5 |
+| GET | `/models/{folder}` | 目录下模型文件 | 较新 | ✅ 已测（模型下拉） | V0.5 |
 | GET | `/embeddings` | Embedding 名称 | 核心 | ⚠️ 未测 | 可选 |
 | GET | `/extensions` | 前端扩展列表 | 核心 | ⚠️ 未测 | 不用 |
 | GET | `/features` | 服务器能力开关 | 较新 | ✅ 200 | 可选 |

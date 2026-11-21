@@ -25,12 +25,12 @@
 | --- | --- | --- | --- |
 | 规划 | 文档与决策 | 7 份文档、已确认范围与默认值 | 已完成（核心范围已确认） |
 | V0.0 | 技术验证 + 脚手架 | 可构建的空 App、真实接口样本、工程规范 | 已完成 |
-| V0.1 | 连接与状态 | 配置服务器、测试连接、GPU/显存面板 | 进行中（核心完成） |
+| V0.1 | 连接与状态 | 配置服务器、测试连接、GPU/显存面板 | 已完成 |
 | V0.2 | 工作流控制 | 导入 API 工作流、参数编辑、提交生成 | 已完成 |
-| V0.3 | 任务管理 | WebSocket 进度、队列、中断、历史 | 进行中（核心完成） |
-| V0.4 | 图片管理 | 结果网格、大图预览、保存、分享 | 验收完成（真实飞行模式待补） |
-| V0.5 | 进阶能力 | 多服务器、模型列表、蒙版重绘、体验优化 | 核心完成（第二轮可靠性修复已提交） |
-| V1.0 | 稳定与发布 | 测试补齐、性能、无障碍、签名、文档 | 进行中（可靠性修复完成，待手工/release 验收） |
+| V0.3 | 任务管理 | WebSocket 进度、队列、中断、历史 | 已完成 |
+| V0.4 | 图片管理 | 结果网格、大图预览、保存、分享 | 已完成（真实飞行模式回归列入发布前清单） |
+| V0.5 | 进阶能力 | 多服务器、模型列表、蒙版重绘、体验优化 | 已完成 |
+| V1.0 | 稳定与发布 | 测试补齐、性能、无障碍、签名、文档 | 进行中（R4 P0/P1 已关闭，剩 P2/P3 与真实服务器回归） |
 
 > 阶段顺序可按反馈调整，但 V0.0 的接口验证不能跳过。
 
@@ -586,6 +586,7 @@
 | 2026-11-21 | V1.0 | R4-12 Release 门禁 | 已完成 | Release 开启 R8/资源压缩并补 kotlinx.serialization/Retrofit/OkHttp/Coil 规则；新增 `keystore.properties` 签名配置与 `.example`；版本号 1.0.0（versionCode 2）；签名 release APK 3,509,260 bytes，apksigner v2 通过；API37 release 包连接真实 ComfyUI、导入工作流并打开详情；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过 |
 | 2026-11-21 | V1.0 | P2/P3 第一批（R4-18/23/30/31/33） | 已完成 | 存储清理按钮显式危险色；Neko I 未配置空态说明；自动展开标签组提示改 onSurfaceVariant；历史多选禁用回填；refreshActive(silent) 区分手动下拉与后台轮询，后台不再触发下拉转圈；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 空态说明已验，其余以代码/编译验证 |
 | 2026-11-21 | V1.0 | P2/P3 第二批（R4-21/29） | 已完成 | AI 披露禁用原因 + 预设尾部 spacer + `OutlinedTextField`；详情顶栏显示模板名/“历史详情” + 轻分割线；概览同名去重；“存为新预设”降为 secondaryContainer；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 顶栏标题 `api_batch_f` 与 AI 表单样式已验，披露原因仅代码核对 |
+| 2026-11-21 | V1.0 | P2/P3 第三批（R4-22/36） | 已完成 | 提示词编辑/词条 ×、历史回填、连发 ×1/×2、高级、底栏加减/提交/保存、存为新预设补齐 ≥48dp 热区；移除 okhttp-logging；AGENTS/DECISIONS/PRODUCT/REQUIREMENTS/ARCHITECTURE/README/COMFYUI_API 等根文档同步（含 D-038～D-061 索引与 FR-AI-01～06）；166 suites / 921 tests、Lint 0 errors / 19 warnings / 3 hints、assemble/diff 通过；API37 uiautomator 验证主要热区为 48dp |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

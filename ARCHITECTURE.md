@@ -397,9 +397,9 @@ sealed interface ServerEvent {
 }
 ```
 
-- ViewModel 暴露 `StateFlow<UiState>` 与 `SharedFlow<Event>`。
+- ViewModel 暴露 `StateFlow<UiState>`；一次性提示以可空字段 + `consume` 回调建模，长生命周期数据流（如 WebSocket 事件）用 `SharedFlow`。
 - Composable 只渲染状态、发送意图，不直接调用 Repository。
-- 一次性提示（Snackbar、跳转）用事件，避免旋转屏幕重复弹出。
+- 一次性提示消费后清空，避免旋转屏幕重复弹出。
 
 ### 8.2 共享状态
 
@@ -581,7 +581,7 @@ templateJson (只读)
 | UI | Compose UI Test（API28） | 返回门禁、触控目标、4K 蒙版导出；当前 instrumentation 13 项 |
 | 手工 | API37 + 真实 ComfyUI | 页面导航、未保存返回、下拉刷新、蒙版手势、4K、断网恢复 |
 
-截至第三轮 3H：JVM **161 suites / 897 tests**，API28 instrumentation **13/13**；真实 ComfyUI、历史多选和蒙版手势仍按 3H 手工清单补验。
+截至第四轮：JVM **166 suites / 921 tests**，lint **0 errors / 19 warnings / 3 hints**，API28 instrumentation **13/13**；真实 ComfyUI、历史多选和蒙版手势仍按发布前手工清单补验。
 
 ### 必须保留的测试样本
 
@@ -603,10 +603,10 @@ templateJson (只读)
 ## 15. 构建与质量
 
 - Gradle Kotlin DSL + Version Catalog。
-- `debug` 与 `release` 两个构建类型；当前 release `isMinifyEnabled=false` 且未签名，只用于构建烟测。R8、签名与版本发布仍属 CR-016，未闭环。
+- `debug` 与 `release` 两个构建类型；release 已开启 R8/资源压缩，存在本地 `keystore.properties` 时签名，否则构建 unsigned。`versionName = "1.0.0"`、`versionCode = 2`，CR-016 已闭环（R4-12）。
 - `compileSdk = 37`、`targetSdk = 37`、`minSdk = 26`。
 - 开启 Compose compiler metrics（可选，仅本地）。
-- Lint：`abortOnError` 保持默认；第三轮基线为 0 errors / 10 warnings / 3 hints。
+- Lint：`abortOnError` 保持默认；当前基线为 0 errors / 19 warnings / 3 hints。
 - 依赖版本集中在 `libs.versions.toml`；新增依赖需说明理由。
 - 签名文件不入库；使用本机 `keystore.properties`（加入 `.gitignore`）。
 

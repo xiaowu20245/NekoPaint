@@ -1522,3 +1522,28 @@ git diff --check
   - R4-21 披露禁用原因未能在 API37 重新触发（当前设备已确认过披露），仅代码核对。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口 AI 表单与详情顶栏`。无必须修改项。
 - **提交**：本批提交为 `fix: 收口 AI 表单与详情顶栏`。
+
+## 69. 第四轮 P2/P3 第三批：R4-22/36（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `77b6158`；未提交。
+- **R4-22（触控热区 ≥48dp）**
+  - `PromptEditorComponents`：提示词“编辑”与词条 `×` 加 `minimumInteractiveComponentSize()`。
+  - `PromptEditor`：标签组管理/完成改为 `heightIn(min = 48.dp)`；AI 输入栏移除 42dp 固定高度。
+  - `HistoryList`：“回填工作流”改为 `heightIn(min = 48.dp)`。
+  - `WorkflowCard`：连发 `×1/×2` 加 `minimumInteractiveComponentSize()`。
+  - `WorkflowPresetBar`：“高级”分段标签与“+ 存为新预设”加 `minimumInteractiveComponentSize()`。
+  - `WorkflowBatchBottomBar`：保存/种子/批次加减/提交加 `minimumInteractiveComponentSize()`。
+- **R4-36（无用依赖 + 文档同步）**
+  - 移除 `okhttp-logging` 依赖与 `libs.versions.toml` 对应项。
+  - `AGENTS.md`：分层改为 `feature → data → core`；一次性提示改为 State+consume；后台 WS 行为；单文件 <800；项目状态更新到 V1.0。
+  - `DECISIONS.md`：补全 D-038～D-061 索引；更新 D-005（事件通道）与 D-024（清空历史已提供）。
+  - `PRODUCT.md`：Neko I 定为正式能力；多服务器与历史清空边界更新。
+  - `REQUIREMENTS.md`：新增 FR-AI-01～06；多服务器已确认；WS 后台暂停说明。
+  - `ARCHITECTURE.md`、`README.md`、`COMFYUI_API.md`、`docs/HANDOFF_QUEUE_HISTORY.md`、`design/CURRENT_STATE.md` 状态与实现同步。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 uiautomator：提示词“编辑”48dp、词条 `×` 48dp、底栏保存/加减/提交 48dp；工作流详情底栏布局正常。
+  - 历史“回填工作流”、连发 `×1/×2` 以代码/编译验证，未逐项手工测量。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 补齐触控热区并同步项目文档`。无非阻塞代码问题；已顺手补齐 3 个文件末尾换行。
+- **提交**：本批提交为 `fix: 补齐触控热区并同步项目文档`。
