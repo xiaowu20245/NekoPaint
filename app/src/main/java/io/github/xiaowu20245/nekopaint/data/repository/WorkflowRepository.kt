@@ -20,6 +20,7 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.UploadedImageRef
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.network.ComfyApiFactory
+import io.github.xiaowu20245.nekopaint.core.network.ComfyImageUrlBuilder
 import io.github.xiaowu20245.nekopaint.core.network.ContentUriRequestBody
 import io.github.xiaowu20245.nekopaint.core.network.PromptErrorResponseDto
 import io.github.xiaowu20245.nekopaint.core.network.PromptRequestDto
@@ -303,6 +304,13 @@ class WorkflowRepository private constructor(
                     "${response.subfolder}/${response.name}"
                 },
                 fileName = response.name,
+                subfolder = response.subfolder,
+                url = ComfyImageUrlBuilder.build(
+                    baseUrl = config.baseUrl,
+                    filename = response.name,
+                    subfolder = response.subfolder,
+                    type = response.type.ifBlank { "input" },
+                ),
             )
         }
     }

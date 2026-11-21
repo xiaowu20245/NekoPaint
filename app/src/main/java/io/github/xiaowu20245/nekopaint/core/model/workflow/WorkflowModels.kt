@@ -243,4 +243,6 @@ data class WorkflowDetection(
 data class UploadedImageRef(
     val reference: String,
     val fileName: String,
+    val subfolder: String = "",
+    val url: String? = null,
 )

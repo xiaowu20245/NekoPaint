@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -101,6 +102,7 @@ data class WorkflowDetailUiState(
     val submission: WorkflowSubmitResult.Success? = null,
     val uploadingCandidateId: String? = null,
     val uploadedImageName: String? = null,
+    val uploadedImageSources: List<HistoryImage> = emptyList(),
     val imageUploadError: NekoMessage? = null,
     val rawJsonVisible: Boolean = false,
     val rawJson: String? = null,
@@ -167,13 +169,14 @@ class WorkflowDetailViewModel(
 
     /**
      * 蒙版来源图只在打开蒙版编辑器时订阅，避免历史刷新触发表单整页重组。
+     * 本次刚上传的 LoadImage 原图优先于历史输出图。
      */
-    val maskSourceImages: StateFlow<List<HistoryImage>> = taskManager.history
-        .map { entries ->
-            entries
-                .flatMap { entry -> entry.images.filter { it.type == "output" } }
-                .take(60)
-        }
+    val maskSourceImages: StateFlow<List<HistoryImage>> = combine(
+        _uiState.map { it.uploadedImageSources }.distinctUntilChanged(),
+        taskManager.history,
+    ) { uploaded, entries ->
+        mergeMaskSourceImages(uploaded, entries)
+    }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -569,6 +572,12 @@ class WorkflowDetailViewModel(
                             ),
                             uploadingCandidateId = null,
                             uploadedImageName = uploaded.fileName,
+                            uploadedImageSources = uploaded.toMaskSource()?.let { source ->
+                                mergeMaskSourceImages(
+                                    uploaded = listOf(source) + state.uploadedImageSources,
+                                    history = emptyList(),
+                                )
+                            } ?: state.uploadedImageSources,
                             dirty = true,
                             saved = false,
                             fieldErrors = state.fieldErrors - candidateId,

@@ -1326,3 +1326,20 @@ git diff --check
   - API37 深色模式（`cmd uimode night yes`）打开同一编辑器：Dialog 窗口 `apr=` 不含 `LIGHT_*`，浅色图标。
 - **复审**：审核会话 **APPROVED**（代码/验证层面），建议提交信息 `fix: 修复蒙版全屏导航栏图标对比度`。
 - **提交**：本批提交为 `fix: 修复蒙版全屏导航栏图标对比度`。
+
+## 59. 第四轮 R4-08：当前 LoadImage 原图加入蒙版来源（2026-11-21）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `31e4b38`；未提交。
+- **改动**
+  - `UploadedImageRef` 增加 `subfolder`、`url`（默认值兼容旧用法）。
+  - `WorkflowRepository.uploadPart` 用 `ComfyImageUrlBuilder` 为 input 图片构造 `/view` URL。
+  - 新增 `MaskSourcePolicy`：上传图转 input 来源、无 URL 拒绝、上传优先、历史只取 output、按 URL/fallback key 去重、上限 60。
+  - `WorkflowDetailViewModel` 增加 `uploadedImageSources`，`maskSourceImages = combine(uploadedImageSources, taskManager.history)`；上传成功立即加入来源。
+  - 新增 `MaskSourcePolicyTest` 7 项。
+- **验证**
+  - JVM：**164 suites / 916 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 + 真实 ComfyUI：上传 `nekopaint_1795250778583_769.png` 后立即打开手绘蒙版，选图页第一项为该上传图，第二项为历史输出图，相册入口保留。
+- **复审**：审核会话第 122 节 **APPROVED**（代码/验证层面），允许提交；建议提交信息 `feat: 将当前 LoadImage 原图加入蒙版来源`。
+- **非阻塞**：`uploadedImageSources` 收集工作流内全部图片上传，未严格按 `LoadImage` candidate 过滤；多图输入工作流后续收紧。测试图片留在 ComfyUI input 目录。
+- **提交**：本批提交为 `feat: 将当前 LoadImage 原图加入蒙版来源`。
