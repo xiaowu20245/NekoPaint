@@ -1409,3 +1409,24 @@ git diff --check
   - 清单外仍 >800 的文件：`QueueScreen` 1232、`ChatTaskAction` 1139、`WorkflowsScreen` 995、`HistoryDetailScreen` 980、`WorkflowPresetBar` 852；若 R4-11 最终口径为“全仓单文件 <800”，下一批需一并登记处理。
 - **复审**：审核会话 **APPROVED**（代码/行为等价层面），允许提交；建议提交信息 `refactor: 拆分首批超大文件`。非阻塞项：`TaskProgressController` 的 tasks/persist 顺序已按 HEAD 调整为 tasks 先写；剩余大文件与 reducer/controller 单测留待下一批。
 - **提交**：本批提交为 `refactor: 拆分首批超大文件`。
+
+## 63. 第四轮 R4-11：超大文件拆分（2026-11-21，第二批）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `e2731bf`；未提交。行为等价拆分。
+- **QueueScreen（1232 → 614）**
+  - 新增 `QueueCards.kt`：运行/本地等待/服务端等待卡片、队列空态、短 ID 与耗时格式化。
+- **ChatTaskAction（1139 → 427）**
+  - 新增 `ChatTaskActionHandler.kt`（721 行）：动作提案与执行、参数覆盖校验/应用、模板/预设/安装节点动作；`sourceFor`、批量/预设常量改为 internal。
+- **WorkflowsScreen（995 → 547）**
+  - 新增 `WorkflowCard.kt`（471 行）：工作流卡片、连发按钮、时间格式。
+- **HistoryDetailScreen（980 → 601）**
+  - 新增 `HistoryDetailCards.kt`：头部、错误、输出图、图片标签。
+- **WorkflowPresetBar（852 → 541）**
+  - 新增 `WorkflowBatchBottomBar.kt`（334 行）：底部提交栏、保存/种子策略、批次步进与主按钮。
+- **验证**
+  - JVM：**166 suites / 921 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 19 warnings / 3 hints**；`assembleDebug` 通过；`git diff --check` 通过。
+  - API37 手工：工作流列表、任务队列/历史、历史详情、提示词编辑器/底部提交栏均正常，无崩溃。
+  - 全仓 >800 文件只剩 `ChatViewModel` 2099、`WorkflowDetailViewModel` 1278。
+- **复审**：审核会话 **CONDITIONAL**（代码通过，要求修正 AUDIT 4/6 口径、两处行数和补全 staging）；3 项已修正，代码无需再复审；建议提交信息 `refactor: 拆分第二批超大文件`。
+- **提交**：本批提交为 `refactor: 拆分第二批超大文件`。
