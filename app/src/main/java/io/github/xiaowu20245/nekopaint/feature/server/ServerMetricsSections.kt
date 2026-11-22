@@ -1,6 +1,8 @@
 package io.github.xiaowu20245.nekopaint.feature.server
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -135,11 +137,13 @@ internal fun ConnectionTestFailureBanner(error: ServerError) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CollapsedMetrics(snapshot: ConnectionSnapshot) {
     val gpu = snapshot.stats.devices.firstOrNull()
+    val stacked = LocalDensity.current.fontScale >= 1.5f
     BoxWithConstraints {
-        // 列宽不足时只缩小字号与图标，仍保持三项单行，避免撑高卡片。
+        // 列宽不足时缩小字号与图标；1.0x 保持三项单行，大字体允许 FlowRow 换行。
         val compact = maxWidth < 160.dp
         val style = if (compact) {
             MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp)
@@ -149,8 +153,8 @@ internal fun CollapsedMetrics(snapshot: ConnectionSnapshot) {
         val iconSize = if (compact) 12.dp else NekoIconSize.xs
         val itemGap = if (compact) 1.dp else 2.dp
         val rowSpacing = if (compact) 2.dp else 4.dp
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            verticalArrangement = Arrangement.spacedBy(1.dp),
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
         ) {
             gpu?.let {
@@ -162,6 +166,7 @@ internal fun CollapsedMetrics(snapshot: ConnectionSnapshot) {
                     style = style,
                     iconSize = iconSize,
                     itemGap = itemGap,
+                    maxLines = if (stacked) 2 else 1,
                 )
                 MetricIconText(
                     icon = NekoIcons.MemoryStick,
@@ -173,6 +178,7 @@ internal fun CollapsedMetrics(snapshot: ConnectionSnapshot) {
                     style = style,
                     iconSize = iconSize,
                     itemGap = itemGap,
+                    maxLines = if (stacked) 2 else 1,
                 )
             }
             MetricIconText(
@@ -181,6 +187,7 @@ internal fun CollapsedMetrics(snapshot: ConnectionSnapshot) {
                 style = style,
                 iconSize = iconSize,
                 itemGap = itemGap,
+                maxLines = if (stacked) 2 else 1,
             )
         }
     }
@@ -194,6 +201,7 @@ private fun MetricIconText(
     style: TextStyle,
     iconSize: Dp,
     itemGap: Dp,
+    maxLines: Int = 1,
 ) {
     Row(
         modifier = Modifier.wrapContentWidth(),
@@ -210,7 +218,8 @@ private fun MetricIconText(
             text = text,
             style = style,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -398,6 +399,7 @@ private fun ServerListCard(
     onDelete: () -> Unit,
     onShowLaunchArgs: (List<String>) -> Unit,
 ) {
+    val stacked = LocalDensity.current.fontScale >= 1.5f
     Card(
         onClick = onToggle,
         modifier = Modifier.fillMaxWidth(),
@@ -448,7 +450,7 @@ private fun ServerListCard(
                                 fontWeight = FontWeight.Medium,
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = if (stacked) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -465,7 +467,7 @@ private fun ServerListCard(
                         text = card.profile.toConfig().baseUrl,
                         style = NekoMonoSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = if (stacked) 3 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     card.snapshot?.let { snapshot ->
@@ -581,6 +583,7 @@ private fun ServerListCard(
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CardActions(
     isActive: Boolean,
@@ -593,9 +596,10 @@ private fun CardActions(
     onSetActive: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!isActive) {
             TextButton(

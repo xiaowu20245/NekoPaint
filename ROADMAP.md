@@ -597,6 +597,7 @@
 | 2026-11-22 | V1.0 | 对话框与 FAB 一致性 | 已完成 | 服务器/工作流 FAB 统一 primary/onPrimary；工作流重命名确认按钮改为中文“重命名”；首次添加服务器也显示“取消”；HTTP 安全提示只在首次添加弹出；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 两页 FAB、二次添加与重命名弹窗验证 |
 | 2026-11-22 | V1.0 | 历史图片 key 与大字体可访问性 | 已完成 | HistoryList 横向图片改用稳定 key；设置开关整行唯一 toggleable，Switch 不再重复可点击；提示词词条 × 增加“删除标签 <名称>”语义；服务器系统指标在 ≥1.5x 上下排布，PyTorch/GPU/VRAM 允许多行；R4-34 仍留服务器标题/URL 等 2.0x 收口；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过 |
 | 2026-11-22 | V1.0 | R4-26 协程异常与原子令牌 | 已完成 | 5 个应用级 scope 补 CoroutineExceptionHandler；WebSocket 令牌改 AtomicLong，退避/超时收拢到 NetworkConfig；ServerConfigStore/Planner 改类型化错误，ServerViewModel 按 failure 映射；静默 catch 补 AppLog；167 suites / 927 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 冷启动在线 |
+| 2026-11-22 | V1.0 | R4-34 服务器卡 2.0x 布局 | 已完成 | ≥1.5x 时服务器名称/URL 三行、操作栏 FlowRow、折叠指标 FlowRow + 两行；系统指标上下排布、GPU/VRAM 多行；1.0x 视觉不变；167 suites / 927 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 2.0x 验证 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

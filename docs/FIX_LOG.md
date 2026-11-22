@@ -1742,3 +1742,23 @@ git diff --check
   - API37：冷启动后服务器卡恢复“在线”（22 ms），WebSocket 重连与 UI 状态正常。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口 R4-26 协程异常与类型化存储错误`。
 - **提交**：本批提交为 `fix: 收口 R4-26 协程异常与类型化存储错误`。
+
+## 80. R4-34 服务器卡 2.0x 布局收口（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `55f8416`；未提交。
+- **服务器卡头部**
+  - `fontScale >= 1.5` 时服务器名称与 URL 允许 3 行，不再截成“我的 …”“http://12…”。
+  - 1.0x 仍保持单行省略，视觉不变。
+- **操作栏**
+  - `CardActions` 由 `Row` 改为 `FlowRow`；“释放显存”与“删除”在大字体下换行，删除按钮不再被裁掉。
+  - 1.0x 下 FlowRow 内 `Spacer(weight(1f))` 仍把“删除”推到最右。
+- **折叠指标**
+  - `CollapsedMetrics` 改为 `FlowRow`；`fontScale >= 1.5` 时 GPU 型号/显存百分比等指标允许 2 行并自动换行，不再三个指标挤在一行。
+- **系统环境 / GPU 卡**
+  - 延续上一批：`SystemMetric` 上下排布、GPU 名称 2 行、VRAM 详情 3 行。
+- **验证**
+  - JVM：**167 suites / 927 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37 2.0x：服务器名称“我的 ComfyUI”与完整 URL 三行显示；刷新/编辑/释放显存与删除分两行；GPU/VRAM/PyTorch 完整；1.0x 折叠与展开卡视觉不变。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口服务器卡 2.0x 大字体布局`。
+- **提交**：本批提交为 `fix: 收口服务器卡 2.0x 大字体布局`。
