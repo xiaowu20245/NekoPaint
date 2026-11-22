@@ -591,6 +591,7 @@
 | 2026-11-21 | V1.0 | R4-27 原子写入与会话文件存储 | 已完成 | `ChatImageStore` 改用 `AtomicFileWriter`；新增 `ChatSessionFileStore`，按会话 JSON 文件存储并保留 revision/墓碑/30 上限；旧单键 DataStore 首次读取迁移并清理；新增 5 项 JVM 文件测试 + 1 项 API28 迁移测试（167 suites / 926 tests）；API28 14/14、Lint 0 errors / 19 warnings / 3 hints、assembleDebug/diff 通过；release 3,527,020 bytes 且 v2 验签通过；真实 AI 多轮会话手工回归未覆盖 |
 | 2026-11-21 | V1.0 | R4-22 视觉回归修复 | 已完成 | “编辑”、头部“标签组管理/完成”、提示词词条 `×` 改为外层 48dp 点击层 + 内层紧凑视觉；词条 Chip 约 32dp；翻译输入框与“翻译/润色”同高 42dp；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 弹窗与工作流详情截图验证 |
 | 2026-11-21 | V1.0 | 分段控件内边距 | 已完成 | 简单/高级分段控件对齐“管理常用项”字号（labelSmall）；可见外框 44dp、胶囊 32dp；点击层 48dp，按压深色仅覆盖胶囊；surfaceContainer/primaryContainer、16/8dp 圆角；整体最大 184dp；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 截图验证 |
+| 2026-11-22 | V1.0 | 恢复分段控件按压扩散动画 | 已完成 | 任务页 SegmentPill 与工作流 SegmentedTabItem 保留 48dp 点击层；外层 indication=null，内层胶囊挂 bounded ripple，共用 interactionSource，按压深色只在胶囊内扩散；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 按压验证 |
 | 2026-11-22 | V1.0 | 触控热区收口与任务页滑动切换 | 已完成 | 任务页 SegmentPill 点击层 38→48dp，按压深色仅覆盖胶囊；工作流“管理常用项”外层 48dp 点击层、内层 32dp 视觉；任务页改用 HorizontalPager，支持左右滑动队列/历史，顶栏选中态与操作同步；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 滑动与点击验证 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |

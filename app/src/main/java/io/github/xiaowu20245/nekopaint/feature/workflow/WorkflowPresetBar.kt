@@ -2,7 +2,7 @@ package io.github.xiaowu20245.nekopaint.feature.workflow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -378,7 +379,6 @@ private fun SegmentedTabItem(
 ) {
     val shape = RoundedCornerShape(8.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -403,14 +403,9 @@ private fun SegmentedTabItem(
                         Color.Transparent
                     },
                 )
-                .then(
-                    if (pressed) {
-                        Modifier.background(
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                        )
-                    } else {
-                        Modifier
-                    },
+                .indication(
+                    interactionSource = interactionSource,
+                    indication = ripple(color = MaterialTheme.colorScheme.onSurface),
                 ),
             contentAlignment = Alignment.Center,
         ) {

@@ -1639,3 +1639,18 @@ git diff --check
   - API37：任务页左右滑动可切换队列/历史，顶部选中态与内容同步；两段点击区约 180×48dp；返回队列正常。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `feat: 任务页支持左右滑动并补齐触控热区`。
 - **提交**：本批提交为 `feat: 任务页支持左右滑动并补齐触控热区`。
+
+## 75. 恢复分段控件按压扩散动画（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `be00bbf`；未提交。
+- **问题**：为把按压深色限制在胶囊内，之前使用 `indication = null` + 静态 10% 深色叠加，导致按住时原来的 ripple 扩散动画消失。
+- **改动**
+  - 任务页 `SegmentPill` 与工作流 `SegmentedTabItem` 保留 48dp 点击层。
+  - 外层点击层 `indication = null`，但共用 `MutableInteractionSource`；内层胶囊挂载 `Modifier.indication(interactionSource, ripple(color = onSurface))`。
+  - ripple 被 `clip(shape)` 裁剪在 38dp/32dp 胶囊内，范围仍只覆盖胶囊，同时恢复按住扩散动画。
+- **验证**
+  - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：按住任务页/工作流分段，深色只在胶囊内扩散，外框 padding 不变色。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 恢复分段控件胶囊内按压扩散动画`。
+- **提交**：本批提交为 `fix: 恢复分段控件胶囊内按压扩散动画`。
