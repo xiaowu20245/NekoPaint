@@ -59,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.createBitmap
 import io.github.xiaowu20245.nekopaint.R
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoEditorCanvas
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
@@ -101,7 +102,7 @@ fun AvatarCropDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(NekoRadius.xl),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -129,7 +130,7 @@ fun AvatarCropDialog(
                         .fillMaxWidth()
                         .height(280.dp)
                         .clip(RoundedCornerShape(NekoRadius.md))
-                        .background(Color(0xFF121318)),
+                        .background(NekoEditorCanvas),
                     contentAlignment = Alignment.Center,
                 ) {
                     val source = bitmap

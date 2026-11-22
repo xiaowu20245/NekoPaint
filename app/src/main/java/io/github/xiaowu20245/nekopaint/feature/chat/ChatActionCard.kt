@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 internal fun ChatActionProposalCard(
@@ -103,7 +105,7 @@ internal fun ChatActionProposalCard(
         },
     )
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(NekoRadius.md),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -294,7 +296,7 @@ internal fun ChatActionProposalCard(
 
             if (isSubmit && !proposal.promptText.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NekoRadius.sm),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -424,7 +426,7 @@ internal fun ChatActionProposalCard(
                                     onConfirm()
                                 }
                             },
-                            shape = RoundedCornerShape(50),
+                            shape = NekoShape.pill,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             modifier = Modifier.height(34.dp),
                         ) {
@@ -638,7 +640,7 @@ internal fun ChatMarkdownText(text: String, color: Color) {
                         modifier = Modifier
                             .width(3.dp)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(NekoRadius.xxs))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     )
                     Spacer(Modifier.width(8.dp))
@@ -650,7 +652,7 @@ internal fun ChatMarkdownText(text: String, color: Color) {
                 }
 
                 is ChatMarkdownBlock.CodeBlock -> Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NekoRadius.sm),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

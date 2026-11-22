@@ -77,6 +77,8 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.ui.component.icon
 import io.github.xiaowu20245.nekopaint.core.ui.component.label
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +93,7 @@ internal fun HistoryImageActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RoundedCornerShape(topStart = NekoShape.largeRadius, topEnd = NekoShape.largeRadius),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -316,7 +318,7 @@ private fun LightboxBottomAction(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(NekoRadius.md))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
@@ -499,7 +501,7 @@ internal fun HistoryDetailDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 180.dp, max = 340.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(NekoRadius.md))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .clipToBounds()
                     .transformable(transformableState)
@@ -530,7 +532,7 @@ internal fun HistoryDetailDrawerContent(
         // Prompt Card (Pure White)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(NekoRadius.md),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             ),
@@ -581,7 +583,7 @@ internal fun HistoryDetailDrawerContent(
         // Sampling Parameters Card (Pure White)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(NekoRadius.md),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             ),
@@ -634,7 +636,7 @@ internal fun HistoryDetailDrawerContent(
         OutlinedButton(
             onClick = onAskNekoI,
             enabled = isActiveHost,
-            shape = RoundedCornerShape(50),
+            shape = NekoShape.pill,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -662,7 +664,7 @@ internal fun HistoryDetailDrawerContent(
             if (image != null) {
                 OutlinedButton(
                     onClick = { onSaveImage(image) },
-                    shape = RoundedCornerShape(50),
+                    shape = NekoShape.pill,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -683,7 +685,7 @@ internal fun HistoryDetailDrawerContent(
             Button(
                 onClick = { task?.let(onRefillWorkflow) },
                 enabled = isActiveHost && task?.values?.isNotEmpty() == true,
-                shape = RoundedCornerShape(50),
+                shape = NekoShape.pill,
                 modifier = Modifier.weight(1.3f),
             ) {
                 Icon(

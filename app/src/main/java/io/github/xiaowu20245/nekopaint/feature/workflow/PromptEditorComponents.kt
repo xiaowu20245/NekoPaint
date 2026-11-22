@@ -63,7 +63,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +78,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import kotlinx.coroutines.launch
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 private data class PromptSummaryStats(
     val referencedGroups: List<PromptTagGroup>,
@@ -112,11 +113,11 @@ internal fun PromptSummaryCard(
     val tokenCount = promptStats.tokenCount
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(NekoRadius.md),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(NekoRadius.md))
             .clickable(onClick = onOpen),
     ) {
         Column(
@@ -139,7 +140,7 @@ internal fun PromptSummaryCard(
                 )
                 if (isPrimary) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(NekoRadius.xs),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ) {
@@ -170,18 +171,18 @@ internal fun PromptSummaryCard(
                 }
                 Text(
                     text = "#${candidate.nodeId}",
-                    style = NekoMonoSmall.copy(fontSize = 11.sp),
+                    style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(NekoRadius.sm))
                         .clickable(onClick = onOpen),
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(7.dp),
+                        shape = RoundedCornerShape(NekoRadius.sm),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
@@ -214,7 +215,7 @@ internal fun PromptSummaryCard(
                 ) {
                     if (referencedGroups.isNotEmpty()) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(NekoRadius.xs),
                             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ) {
@@ -240,7 +241,7 @@ internal fun PromptSummaryCard(
                             tokenCount,
                             tokenCount,
                         ),
-                        style = NekoMonoSmall.copy(fontSize = 11.sp),
+                        style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -311,12 +312,12 @@ internal fun CompactActionButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(NekoRadius.smPlus),
         color = containerColor,
         contentColor = contentColor.copy(alpha = if (enabled) 1f else 0.5f),
         modifier = Modifier
             .height(height)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(NekoRadius.smPlus))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
@@ -365,7 +366,7 @@ internal fun PromptPartChip(
     }
     Box {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(NekoRadius.smPlus),
             color = backgroundColor,
             contentColor = contentColor,
             modifier = Modifier.align(Alignment.TopStart),
@@ -376,7 +377,7 @@ internal fun PromptPartChip(
             ) {
                 Text(
                     text = part,
-                    style = NekoMonoSmall.copy(fontSize = 11.sp),
+                    style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -386,7 +387,7 @@ internal fun PromptPartChip(
                     } else {
                         zh ?: stringResource(R.string.prompt_editor_custom_tag)
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = NekoFontSize.micro),
                     color = when {
                         isGroup -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
                         matched -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
@@ -401,7 +402,7 @@ internal fun PromptPartChip(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(NekoRadius.xs))
                 .clickable(role = Role.Button, onClick = onRemove)
                 .semantics { contentDescription = removeDescription },
             contentAlignment = Alignment.TopCenter,

@@ -55,6 +55,7 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowSubmitResult
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 internal fun WorkflowPresetSection(
@@ -69,7 +70,7 @@ internal fun WorkflowPresetSection(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -104,7 +105,7 @@ internal fun WorkflowPresetSection(
                     )
                     if (dirty) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(NekoRadius.xs),
                             color = NekoTheme.colors.warningContainer,
                             contentColor = NekoTheme.colors.onWarningContainer,
                         ) {
@@ -123,11 +124,11 @@ internal fun WorkflowPresetSection(
                 ) {
                     if (activePreset != null) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(NekoRadius.sm),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(NekoRadius.sm))
                                 .clickable { onRequestRenamePreset(activePreset.name) },
                         ) {
                             Row(
@@ -148,11 +149,11 @@ internal fun WorkflowPresetSection(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(NekoRadius.sm),
                             color = NekoTheme.colors.dangerContainer.copy(alpha = 0.7f),
                             contentColor = NekoTheme.colors.onDangerContainer,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(NekoRadius.sm))
                                 .clickable(onClick = onDeleteActivePreset),
                         ) {
                             Text(
@@ -164,12 +165,12 @@ internal fun WorkflowPresetSection(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(NekoRadius.sm),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(NekoRadius.sm))
                             .clickable(onClick = onRequestAddPreset),
                     ) {
                         Row(
@@ -223,7 +224,7 @@ private fun PresetChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(NekoRadius.smPlus),
         color = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -235,7 +236,7 @@ private fun PresetChip(
             MaterialTheme.colorScheme.onSurfaceVariant
         },
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(NekoRadius.smPlus))
             .clickable(onClick = onClick),
     ) {
         Text(
@@ -276,7 +277,7 @@ internal fun ModeControlRow(
                     .fillMaxWidth()
                     .height(44.dp)
                     .align(Alignment.Center),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(NekoRadius.lg),
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {}
             Row(
@@ -307,7 +308,7 @@ internal fun ModeControlRow(
         ) {
             if (compactPresetName != null) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NekoRadius.sm),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
@@ -327,14 +328,14 @@ internal fun ModeControlRow(
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(NekoRadius.smPlus))
                         .clickable(
                             onClick = if (editing) onFinishEditing else onStartEditing,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(NekoRadius.smPlus),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.primary,
                     ) {
@@ -377,7 +378,7 @@ private fun SegmentedTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(NekoRadius.sm)
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier

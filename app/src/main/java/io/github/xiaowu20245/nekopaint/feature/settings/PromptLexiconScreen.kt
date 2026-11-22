@@ -55,6 +55,7 @@ import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoIconButton
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -179,7 +180,7 @@ fun PromptLexiconScreen() {
                                 showAddTag = true
                             },
                             enabled = !state.addingCustom,
-                            shape = RoundedCornerShape(50),
+                            shape = NekoShape.pill,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
@@ -210,7 +211,7 @@ fun PromptLexiconScreen() {
                         Button(
                             onClick = { importLauncher.launch("*/*") },
                             enabled = !state.importing && !state.clearing,
-                            shape = RoundedCornerShape(50),
+                            shape = NekoShape.pill,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp),
@@ -232,7 +233,7 @@ fun PromptLexiconScreen() {
                             OutlinedButton(
                                 onClick = { exportLauncher.launch(exportFileName) },
                                 enabled = !state.exporting && !state.importing,
-                                shape = RoundedCornerShape(50),
+                                shape = NekoShape.pill,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp),
@@ -254,7 +255,7 @@ fun PromptLexiconScreen() {
                                 onClick = { showClearConfirm = true },
                                 enabled = !state.clearing && !state.importing &&
                                     state.externalCount > 0,
-                                shape = RoundedCornerShape(50),
+                                shape = NekoShape.pill,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp),
@@ -380,7 +381,7 @@ private fun LexiconStatsCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = NekoShape.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -454,7 +455,7 @@ private fun CustomTagChip(
     onRemove: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = NekoShape.pill,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.widthIn(max = 220.dp),

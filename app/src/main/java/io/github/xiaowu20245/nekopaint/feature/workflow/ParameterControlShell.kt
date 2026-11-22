@@ -90,7 +90,7 @@ internal fun ParameterControlShell(
                         )
                     } else {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(NekoRadius.xs),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {

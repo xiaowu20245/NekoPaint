@@ -26,9 +26,12 @@ object NekoSpacing {
 }
 
 object NekoRadius {
+    val xxs = 4.dp
     val xs = 6.dp
     val sm = 8.dp
+    val smPlus = 10.dp
     val md = 12.dp
+    val mdPlus = 14.dp
     val lg = 16.dp
     val xl = 24.dp
     val pill = 999.dp
@@ -45,6 +48,7 @@ object NekoShape {
     val small = RoundedCornerShape(smallRadius)
     val medium = RoundedCornerShape(mediumRadius)
     val large = RoundedCornerShape(largeRadius)
+    val pill = RoundedCornerShape(50)
 }
 
 object NekoElevation {

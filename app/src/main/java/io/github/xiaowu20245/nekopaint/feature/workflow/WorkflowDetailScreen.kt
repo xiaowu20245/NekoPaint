@@ -68,6 +68,7 @@ import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarAction
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 fun WorkflowDetailScreen(
@@ -294,7 +295,7 @@ fun WorkflowDetailScreen(
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(NekoRadius.md),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 4.dp),

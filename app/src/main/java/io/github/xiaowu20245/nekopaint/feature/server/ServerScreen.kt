@@ -69,7 +69,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -96,6 +95,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 fun ServerScreen() {
@@ -227,7 +228,7 @@ fun ServerScreen() {
         Dialog(onDismissRequest = viewModel::cancelForm) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(NekoRadius.xl),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
@@ -446,7 +447,7 @@ private fun ServerListCard(
                                 stringResource(R.string.server_unknown)
                             },
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 17.sp,
+                                fontSize = NekoFontSize.titleLarge,
                                 fontWeight = FontWeight.Medium,
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -605,7 +606,7 @@ private fun CardActions(
             TextButton(
                 onClick = onSetActive,
                 enabled = !isTesting,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(NekoRadius.sm),
                 colors = ButtonDefaults.textButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

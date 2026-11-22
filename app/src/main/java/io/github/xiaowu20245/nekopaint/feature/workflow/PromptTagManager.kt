@@ -24,10 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 internal fun PromptTagManager(
@@ -40,7 +41,7 @@ internal fun PromptTagManager(
     onDelete: (String) -> Unit,
 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(NekoRadius.md),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Column(
@@ -103,7 +104,7 @@ internal fun PromptTagManager(
                     } else {
                         groups.forEach { group ->
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(NekoRadius.md),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                             ) {
                                 Row(
@@ -123,7 +124,7 @@ internal fun PromptTagManager(
                                             text = group.tags.joinToString(", ").ifBlank {
                                                 stringResource(R.string.prompt_editor_group_tags_empty)
                                             },
-                                            style = NekoMonoSmall.copy(fontSize = 11.sp),
+                                            style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }

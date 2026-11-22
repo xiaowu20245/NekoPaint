@@ -35,6 +35,7 @@ import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 internal data class ChatTagDetail(
     val tags: String,
@@ -69,7 +70,7 @@ internal fun TagDetailDialog(
                     )
                 }
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(NekoRadius.md),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

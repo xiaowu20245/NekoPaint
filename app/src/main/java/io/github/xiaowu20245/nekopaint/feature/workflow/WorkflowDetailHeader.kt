@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
@@ -52,6 +51,9 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowMode
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 internal fun ManualBindingDialog(
@@ -193,7 +195,7 @@ internal fun CompactOverviewStrip(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -214,7 +216,7 @@ internal fun CompactOverviewStrip(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(7.dp),
+                        shape = RoundedCornerShape(NekoRadius.sm),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
@@ -294,11 +296,11 @@ internal fun CompactOverviewStrip(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(NekoRadius.sm),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(NekoRadius.sm))
                             .clickable(onClick = onToggleExpanded),
                     ) {
                         Row(
@@ -325,11 +327,11 @@ internal fun CompactOverviewStrip(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(NekoRadius.sm),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(NekoRadius.sm))
                             .clickable(onClick = onShowRawJson),
                     ) {
                         Text(
@@ -421,7 +423,7 @@ private fun OverviewDetailPanel(
                 ) {
                     Text(
                         text = "#${node.id}",
-                        style = NekoMonoSmall.copy(fontSize = 11.sp),
+                        style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
@@ -458,7 +460,7 @@ private fun OverviewDetailPanel(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 capabilities.forEach { capability ->
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = NekoShape.pill,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {

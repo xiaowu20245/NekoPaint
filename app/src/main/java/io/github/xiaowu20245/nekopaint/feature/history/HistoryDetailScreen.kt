@@ -78,6 +78,8 @@ import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 fun HistoryDetailScreen(
@@ -429,7 +431,7 @@ private fun HistoryDetailContent(
         if (readOnly) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(NekoRadius.md),
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                 ) {
                     Text(
@@ -495,7 +497,7 @@ private fun HistoryDetailContent(
 private fun DetailParamsCard(task: TaskRecord?, metadata: ExtractedTaskMetadata) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -554,7 +556,7 @@ private fun DetailParamsCard(task: TaskRecord?, metadata: ExtractedTaskMetadata)
                 // 与三视图一致的纯白参数面板
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(NekoRadius.md),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                     ),
@@ -591,7 +593,7 @@ private fun DetailParamsCard(task: TaskRecord?, metadata: ExtractedTaskMetadata)
 @Composable
 private fun DetailParamPill(label: String, value: String) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = NekoShape.pill,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Text(

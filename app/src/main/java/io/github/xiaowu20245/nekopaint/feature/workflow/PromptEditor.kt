@@ -59,7 +59,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,6 +74,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import kotlinx.coroutines.launch
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 /**
  * 弹窗式提示词编辑器：本地联想、标签组展开、标签组管理。
@@ -260,7 +261,7 @@ internal fun PromptEditorDialog(
                 .fillMaxWidth()
                 .padding(12.dp)
                 .heightIn(max = 760.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(NekoRadius.xl),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -290,13 +291,13 @@ internal fun PromptEditorDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(NekoRadius.xs),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
                             Text(
                                 text = "#${candidate.nodeId} · ${candidate.classType}",
-                                style = NekoMonoSmall.copy(fontSize = 10.sp),
+                                style = NekoMonoSmall.copy(fontSize = NekoFontSize.micro),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -306,12 +307,12 @@ internal fun PromptEditorDialog(
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(NekoRadius.smPlus))
                             .clickable { managerOpen = !managerOpen },
                         contentAlignment = Alignment.Center,
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(NekoRadius.smPlus),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
@@ -339,12 +340,12 @@ internal fun PromptEditorDialog(
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(NekoRadius.smPlus))
                             .clickable { finish() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(NekoRadius.smPlus),
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                         ) {
@@ -367,7 +368,7 @@ internal fun PromptEditorDialog(
 
                 if (!managerOpen) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(NekoRadius.mdPlus),
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -385,7 +386,7 @@ internal fun PromptEditorDialog(
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .heightIn(min = 52.dp),
                                 textStyle = NekoMonoSmall.copy(
-                                    fontSize = 12.sp,
+                                    fontSize = NekoFontSize.label,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -395,7 +396,7 @@ internal fun PromptEditorDialog(
                                         if (value.isBlank()) {
                                             Text(
                                                 text = stringResource(R.string.prompt_editor_empty),
-                                                style = NekoMonoSmall.copy(fontSize = 12.sp),
+                                                style = NekoMonoSmall.copy(fontSize = NekoFontSize.label),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
@@ -410,7 +411,7 @@ internal fun PromptEditorDialog(
                                 horizontalArrangement = Arrangement.End,
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = RoundedCornerShape(NekoRadius.xs),
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 ) {
@@ -437,7 +438,7 @@ internal fun PromptEditorDialog(
                         (groupSuggestions.isNotEmpty() || tagSuggestions.isNotEmpty())
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(NekoRadius.md),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(
                                 1.dp,
@@ -514,7 +515,7 @@ internal fun PromptEditorDialog(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(NekoRadius.md),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
@@ -526,7 +527,7 @@ internal fun PromptEditorDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(NekoRadius.smPlus),
                                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                     modifier = Modifier
                                         .weight(1f)
@@ -600,7 +601,7 @@ internal fun PromptEditorDialog(
                             }
                             assistResult?.let { result ->
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(NekoRadius.sm),
                                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -622,7 +623,7 @@ internal fun PromptEditorDialog(
                                                     result,
                                                 )
                                             },
-                                            style = NekoMonoSmall.copy(fontSize = 11.sp),
+                                            style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
@@ -683,7 +684,7 @@ internal fun PromptEditorDialog(
                             }
                             if (assistFallback) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(NekoRadius.smPlus),
                                     color = NekoTheme.colors.warningContainer,
                                     contentColor = NekoTheme.colors.onWarningContainer,
                                     modifier = Modifier.fillMaxWidth(),
@@ -717,7 +718,7 @@ internal fun PromptEditorDialog(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(NekoRadius.md),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Column(

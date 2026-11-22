@@ -73,6 +73,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 fun QueueScreen(
@@ -432,7 +434,7 @@ private fun CompactQueueNoticeStrip(
     val status = NekoStatusMapper.connection(connection, hasError = errorText != null)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(NekoRadius.md),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
@@ -477,7 +479,7 @@ private fun QueueStatusHeader(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -518,7 +520,7 @@ private fun QueueStatusHeader(
 
                 FilledTonalButton(
                     onClick = onOpenHistory,
-                    shape = RoundedCornerShape(50),
+                    shape = NekoShape.pill,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(34.dp),
                 ) {

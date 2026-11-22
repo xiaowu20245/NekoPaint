@@ -78,6 +78,8 @@ import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 internal fun DetailHeaderCard(
@@ -93,7 +95,7 @@ internal fun DetailHeaderCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -150,7 +152,7 @@ internal fun DetailHeaderCard(
                 FilledTonalButton(
                     onClick = onResubmit,
                     enabled = !readOnly && !resubmitting && !task?.values.isNullOrEmpty(),
-                    shape = RoundedCornerShape(50),
+                    shape = NekoShape.pill,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -172,7 +174,7 @@ internal fun DetailHeaderCard(
                 Button(
                     onClick = onRefillWorkflow,
                     enabled = !readOnly && task?.values?.isNotEmpty() == true,
-                    shape = RoundedCornerShape(50),
+                    shape = NekoShape.pill,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1.3f)
@@ -196,7 +198,7 @@ internal fun DetailHeaderCard(
             OutlinedButton(
                 onClick = onAskNekoI,
                 enabled = !readOnly,
-                shape = RoundedCornerShape(50),
+                shape = NekoShape.pill,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -266,7 +268,7 @@ internal fun DetailHeaderCard(
 internal fun DetailErrorCard(message: String, errorNodeId: String?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -290,7 +292,7 @@ internal fun DetailErrorCard(message: String, errorNodeId: String?) {
             }
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(NekoRadius.md),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 ),
@@ -318,7 +320,7 @@ internal fun DetailOutputsCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -363,7 +365,7 @@ internal fun DetailOutputsCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(NekoRadius.smPlus))
                                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                         .clickable { onOpenImage(imageIndex) },
                                 ) {
@@ -443,7 +445,7 @@ internal fun DetailOutputsCard(
 private fun DetailImageTag(type: String?, modifier: Modifier = Modifier) {
     val isOutput = type == "output"
     Surface(
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(NekoRadius.xxs),
         color = if (isOutput) {
             Color.Black.copy(alpha = 0.65f)
         } else {

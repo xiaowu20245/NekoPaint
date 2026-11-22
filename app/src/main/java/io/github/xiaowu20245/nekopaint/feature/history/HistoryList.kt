@@ -63,6 +63,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.component.icon
 import io.github.xiaowu20245.nekopaint.core.ui.component.label
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import java.util.Date
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 internal fun TimelineBatchView(
@@ -158,7 +160,7 @@ internal fun TimelineBatchView(
                     OutlinedButton(
                         onClick = onLoadMore,
                         enabled = !loadingMore,
-                        shape = RoundedCornerShape(50),
+                        shape = NekoShape.pill,
                     ) {
                         if (loadingMore) {
                             CircularProgressIndicator(
@@ -198,7 +200,7 @@ private fun TimelineBatchCard(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
             else MaterialTheme.colorScheme.surfaceContainer,
@@ -280,7 +282,7 @@ private fun TimelineBatchCard(
                         Box(
                             modifier = Modifier
                                 .size(118.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(NekoRadius.smPlus))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                         ) {
                             HistorySubcomposeImage(
@@ -298,7 +300,7 @@ private fun TimelineBatchCard(
 
                             // Type tag: "成图" / "草稿"
                             Surface(
-                                shape = RoundedCornerShape(4.dp),
+                                shape = RoundedCornerShape(NekoRadius.xxs),
                                 color = if (image.type == "output") Color.Black.copy(alpha = 0.65f)
                                 else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
                                 modifier = Modifier
@@ -329,7 +331,7 @@ private fun TimelineBatchCard(
             if (hasParamContent) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(NekoRadius.md),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                     ),
@@ -392,7 +394,7 @@ private fun TimelineBatchCard(
                     enabled = isActiveHost &&
                         !selectionMode &&
                         task?.values?.isNotEmpty() == true,
-                    shape = RoundedCornerShape(50),
+                    shape = NekoShape.pill,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
@@ -416,7 +418,7 @@ private fun TimelineBatchCard(
 @Composable
 private fun ParamPill(label: String, value: String) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = NekoShape.pill,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Text(
@@ -501,7 +503,7 @@ internal fun GalleryGridView(
                     OutlinedButton(
                         onClick = onLoadMore,
                         enabled = !loadingMore,
-                        shape = RoundedCornerShape(50),
+                        shape = NekoShape.pill,
                     ) {
                         if (loadingMore) {
                             CircularProgressIndicator(
@@ -540,7 +542,7 @@ private fun GalleryGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(NekoRadius.mdPlus),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
             else MaterialTheme.colorScheme.surfaceContainer,
@@ -552,7 +554,7 @@ private fun GalleryGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                    .clip(RoundedCornerShape(topStart = NekoRadius.mdPlus, topEnd = NekoRadius.mdPlus))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .clickable(onClick = onImageClick),
             ) {
@@ -607,7 +609,7 @@ private fun GalleryGridCard(
                 // Bottom Right Tag: "成图" / "草稿"
                 if (image != null) {
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(NekoRadius.xxs),
                         color = if (image.type == "output") Color.Black.copy(alpha = 0.65f)
                         else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
                         modifier = Modifier
@@ -705,7 +707,7 @@ internal fun CompactAlbumView(
             Box(
                 modifier = Modifier
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(NekoRadius.xxs))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .combinedClickable(
                         onClick = {
@@ -764,7 +766,7 @@ internal fun CompactAlbumView(
                     OutlinedButton(
                         onClick = onLoadMore,
                         enabled = !loadingMore,
-                        shape = RoundedCornerShape(50),
+                        shape = NekoShape.pill,
                     ) {
                         if (loadingMore) {
                             CircularProgressIndicator(

@@ -59,6 +59,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.component.NekoIconButton
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -117,7 +119,7 @@ internal fun ChatEmptyState(
             Spacer(Modifier.height(18.dp))
             FilledTonalButton(
                 onClick = onOpenSettings,
-                shape = RoundedCornerShape(50),
+                shape = NekoShape.pill,
             ) {
                 Icon(
                     imageVector = NekoIcons.Tune,
@@ -135,7 +137,7 @@ internal fun ChatEmptyState(
             Spacer(Modifier.height(22.dp))
             FilledTonalButton(
                 onClick = onAskContext,
-                shape = RoundedCornerShape(50),
+                shape = NekoShape.pill,
             ) {
                 Icon(
                     imageVector = NekoIcons.Sparkles,
@@ -180,7 +182,7 @@ internal fun ChatTaskContextBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(NekoRadius.mdPlus),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
@@ -251,7 +253,7 @@ internal fun ChatMessageBubble(
             horizontalArrangement = Arrangement.End,
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(NekoRadius.xl),
                 color = if (message.isError) {
                     MaterialTheme.colorScheme.errorContainer
                 } else {
@@ -278,7 +280,7 @@ internal fun ChatMessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 80.dp, max = 220.dp)
-                                .clip(RoundedCornerShape(12.dp)),
+                                .clip(RoundedCornerShape(NekoRadius.md)),
                             loading = {
                                 Box(
                                     modifier = Modifier
@@ -310,7 +312,7 @@ internal fun ChatMessageBubble(
                         )
                     } else if (message.imageId != null) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(NekoRadius.smPlus),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -441,11 +443,11 @@ private fun ChatTagBlock(
         }
     }
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(NekoRadius.mdPlus),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(NekoRadius.mdPlus))
             .clickable(onClick = onClick),
     ) {
         Column(
@@ -560,7 +562,7 @@ private fun ChatHistoryImageTile(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(NekoRadius.smPlus))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClick = onClick),
     ) {
@@ -595,7 +597,7 @@ private fun ChatHistoryImageTile(
             },
         )
         Surface(
-            shape = RoundedCornerShape(4.dp),
+            shape = RoundedCornerShape(NekoRadius.xxs),
             color = Color.Black.copy(alpha = 0.65f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -622,11 +624,11 @@ private fun ChatToolActivityCard(activities: List<ChatToolActivity>) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val errorCount = activities.count { it.isError }
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(NekoRadius.smPlus),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(NekoRadius.smPlus))
             .clickable { expanded = !expanded },
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {

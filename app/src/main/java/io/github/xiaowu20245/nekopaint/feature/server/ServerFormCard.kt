@@ -32,12 +32,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.ConnectionSnapshot
 import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
 
 @Composable
 internal fun ServerFormCard(
@@ -71,7 +71,7 @@ internal fun ServerFormCard(
                 if (isEdit) R.string.server_edit_title else R.string.server_add,
             ),
             style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
+                fontSize = NekoFontSize.headline,
                 fontWeight = FontWeight.SemiBold,
             ),
         )

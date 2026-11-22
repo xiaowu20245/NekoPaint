@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessageKey
 import io.github.xiaowu20245.nekopaint.feature.common.asString
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 internal fun NodeInstallDialog(
@@ -104,7 +105,7 @@ internal fun NodeInstallDialog(
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(NekoRadius.smPlus),
                         color = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.fillMaxWidth(),
@@ -117,7 +118,7 @@ internal fun NodeInstallDialog(
                     }
                     plan.packages.forEach { pkg ->
                         Surface(
-                            shape = RoundedCornerShape(9.dp),
+                            shape = RoundedCornerShape(NekoRadius.smPlus),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             modifier = Modifier.fillMaxWidth(),
                         ) {

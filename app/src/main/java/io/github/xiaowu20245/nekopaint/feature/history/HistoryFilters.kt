@@ -51,6 +51,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 internal fun HistorySubHeader(
@@ -113,7 +114,7 @@ internal fun HistorySubHeader(
                         modifier = Modifier.size(15.dp),
                     )
                 },
-                shape = RoundedCornerShape(50),
+                shape = NekoShape.pill,
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Color.Transparent,
                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -233,7 +234,7 @@ internal fun HistorySubHeader(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 },
-                shape = RoundedCornerShape(50),
+                shape = NekoShape.pill,
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Color.Transparent,
                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -275,7 +276,7 @@ private fun HistoryFilterChip(
                 maxLines = 1,
             )
         },
-        shape = RoundedCornerShape(50),
+        shape = NekoShape.pill,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = Color.Transparent,
             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -336,7 +337,7 @@ internal fun HostBadge(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = NekoShape.pill,
         color = containerColor,
         contentColor = contentColor,
         modifier = modifier,

@@ -41,6 +41,24 @@ val NekoTypography = Typography(
     ),
 )
 
+/**
+ * 紧凑标签/等宽文本仍需要的精确字号 Token。
+ *
+ * 标准正文优先使用 [NekoTypography]；这里只覆盖 Chip、ID、Mono 覆写等
+ * 需要保持既有像素尺寸的场景。
+ */
+object NekoFontSize {
+    val micro = 10.sp
+    val caption = 11.sp
+    val label = 12.sp
+    val body = 13.sp
+    val bodyLarge = 14.sp
+    val title = 16.sp
+    val titleLarge = 17.sp
+    val headline = 18.sp
+    val display = 20.sp
+}
+
 /** 节点 ID、Prompt ID、URL、文件名和 JSON 源码使用的等宽样式。 */
 val NekoMonoSmall = TextStyle(
     fontFamily = FontFamily.Monospace,

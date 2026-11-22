@@ -33,6 +33,7 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.SeedStrategy
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 internal fun StickyBatchBottomBar(
@@ -142,7 +143,7 @@ private fun BottomBarAuxControls(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(NekoRadius.smPlus),
             color = if (dirty) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
@@ -155,7 +156,7 @@ private fun BottomBarAuxControls(
             },
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(NekoRadius.smPlus))
                 .clickable(enabled = !saving && !submitting, onClick = onSave),
         ) {
             Text(
@@ -182,12 +183,12 @@ private fun BottomBarAuxControls(
                 SeedStrategy.FIXED -> stringResource(R.string.workflow_seed_fixed)
             }
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(NekoRadius.smPlus),
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(NekoRadius.smPlus))
                     .clickable(onClick = onCycleSeedStrategy),
             ) {
                 Row(
@@ -236,7 +237,7 @@ private fun BatchSubmitCapsule(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(NekoRadius.md),
         color = mainBg,
         contentColor = mainContent,
     ) {

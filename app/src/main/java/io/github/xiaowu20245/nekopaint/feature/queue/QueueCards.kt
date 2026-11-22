@@ -64,6 +64,8 @@ import io.github.xiaowu20245.nekopaint.feature.history.HistoryMetadataExtractor
 import io.github.xiaowu20245.nekopaint.feature.history.durationText
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 internal fun RunningCard(
@@ -93,7 +95,7 @@ internal fun RunningCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -110,7 +112,7 @@ internal fun RunningCard(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(NekoRadius.md))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -156,7 +158,7 @@ internal fun RunningCard(
             // Core Data Panel: Pure White Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(NekoRadius.md),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 ),
@@ -219,7 +221,7 @@ internal fun RunningCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(NekoRadius.xxs))
                                 .alpha(if (isLive) 1f else 0.45f)
                                 .semantics { contentDescription = overallDescription },
                             color = MaterialTheme.colorScheme.primary,
@@ -281,7 +283,7 @@ internal fun RunningCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(RoundedCornerShape(NekoRadius.xxs))
                                 .alpha(if (isLive) 1f else 0.45f),
                             color = MaterialTheme.colorScheme.secondary,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -291,7 +293,7 @@ internal fun RunningCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp)),
+                                .clip(RoundedCornerShape(NekoRadius.xxs)),
                             color = MaterialTheme.colorScheme.secondary,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         )
@@ -368,7 +370,7 @@ internal fun RunningCard(
             ) {
                 if (metrics.showBatch) {
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = NekoShape.pill,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
@@ -387,7 +389,7 @@ internal fun RunningCard(
 
                 // Elegant error pill interrupt button
                 Surface(
-                    shape = RoundedCornerShape(50),
+                    shape = NekoShape.pill,
                     color = MaterialTheme.colorScheme.errorContainer,
                     onClick = onInterrupt,
                 ) {
@@ -426,7 +428,7 @@ internal fun LocalPendingCard(
     val unknown = task.status == TaskStatus.UNKNOWN
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(NekoRadius.md),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         ),
@@ -538,7 +540,7 @@ internal fun PendingCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(NekoRadius.mdPlus),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -551,7 +553,7 @@ internal fun PendingCard(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(NekoRadius.smPlus))
                     .background(
                         if (isOwn) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surfaceContainerLowest,

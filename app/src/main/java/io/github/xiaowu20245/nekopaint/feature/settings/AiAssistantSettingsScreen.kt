@@ -53,7 +53,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.xiaowu20245.nekopaint.NekoPaintApplication
@@ -62,6 +61,8 @@ import io.github.xiaowu20245.nekopaint.feature.common.asString
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 fun AiAssistantSettingsScreen(
@@ -256,7 +257,7 @@ fun AiAssistantSettingsScreen(
                                     ),
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(NekoRadius.sm))
                                         .clickable(onClick = viewModel::toggleKeyVisible)
                                         .padding(horizontal = 6.dp, vertical = 4.dp),
                                 )
@@ -311,7 +312,7 @@ fun AiAssistantSettingsScreen(
 
                         if (testLatencyMs != null) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(NekoRadius.md),
                                 color = NekoTheme.colors.successContainer,
                                 contentColor = NekoTheme.colors.onSuccessContainer,
                                 modifier = Modifier.fillMaxWidth(),
@@ -339,13 +340,13 @@ fun AiAssistantSettingsScreen(
                                             R.string.ai_assistant_test_latency,
                                             testLatencyMs,
                                         ),
-                                        style = NekoMonoSmall.copy(fontSize = 11.sp),
+                                        style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                                     )
                                 }
                             }
                         } else if (state.testError != null) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(NekoRadius.md),
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.fillMaxWidth(),
@@ -506,7 +507,7 @@ private fun ProviderPresetDropdown(
             trailingIcon = {
                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
             },
-            textStyle = NekoMonoSmall.copy(fontSize = 13.sp),
+            textStyle = NekoMonoSmall.copy(fontSize = NekoFontSize.body),
         )
         ExposedDropdownMenu(
             expanded = expanded,
@@ -555,7 +556,7 @@ private fun LabeledInput(
         },
         placeholder = placeholder?.let { hint -> { Text(hint) } },
         singleLine = true,
-        textStyle = NekoMonoSmall.copy(fontSize = 13.sp),
+        textStyle = NekoMonoSmall.copy(fontSize = NekoFontSize.body),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         visualTransformation = visualTransformation,
         trailingIcon = trailing,
@@ -574,12 +575,12 @@ private fun ActionButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(NekoRadius.md),
         color = containerColor,
         contentColor = contentColor.copy(alpha = if (enabled) 1f else 0.5f),
         modifier = modifier
             .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(NekoRadius.md))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(

@@ -92,6 +92,7 @@ import io.github.xiaowu20245.nekopaint.feature.common.asString
 import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
 import kotlinx.coroutines.delay
 import kotlin.math.min
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 /**
  * 单图蒙版编辑器。
@@ -264,7 +265,7 @@ fun MaskEditorDialog(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(NekoRadius.smPlus),
                                 color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f),
                             ) {
                                 Text(

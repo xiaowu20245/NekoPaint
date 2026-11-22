@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.ConnectionSnapshot
 import io.github.xiaowu20245.nekopaint.core.model.GpuInfo
@@ -50,6 +49,7 @@ import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import kotlin.math.roundToInt
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
 
 @Composable
 internal fun ConnectionTestSuccessBanner(snapshot: ConnectionSnapshot) {
@@ -146,7 +146,7 @@ internal fun CollapsedMetrics(snapshot: ConnectionSnapshot) {
         // 列宽不足时缩小字号与图标；1.0x 保持三项单行，大字体允许 FlowRow 换行。
         val compact = maxWidth < 160.dp
         val style = if (compact) {
-            MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp)
+            MaterialTheme.typography.bodySmall.copy(fontSize = NekoFontSize.micro)
         } else {
             MaterialTheme.typography.bodySmall
         }
@@ -277,7 +277,7 @@ private fun GpuCard(gpu: GpuInfo) {
                         nameParts.full.removeSuffix(" GPU"),
                     ),
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
+                        fontSize = NekoFontSize.body,
                         fontWeight = FontWeight.Medium,
                     ),
                     color = MaterialTheme.colorScheme.primary,
@@ -395,7 +395,7 @@ internal fun SystemSection(
                 Text(
                     text = stringResource(R.string.server_system_title),
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
+                        fontSize = NekoFontSize.body,
                         fontWeight = FontWeight.Medium,
                     ),
                     color = MaterialTheme.colorScheme.primary,
@@ -403,7 +403,7 @@ internal fun SystemSection(
                 Spacer(Modifier.weight(1f))
                 TextButton(
                     onClick = onShowLaunchArgs,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NekoRadius.sm),
                     colors = ButtonDefaults.textButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
                             alpha = 0.8f,
@@ -422,7 +422,7 @@ internal fun SystemSection(
                     Text(
                         text = stringResource(R.string.server_launch_args),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.sp,
+                            fontSize = NekoFontSize.label,
                             fontWeight = FontWeight.Medium,
                         ),
                     )
@@ -466,7 +466,7 @@ internal fun SystemSection(
             stats.ramTotal?.let { total ->
                 val used = (total - (stats.ramFree ?: 0L)).coerceAtLeast(0L)
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NekoRadius.sm),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -516,7 +516,7 @@ private fun SystemMetric(
 ) {
     val stacked = LocalDensity.current.fontScale >= 1.5f
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(NekoRadius.sm),
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier,
     ) {
@@ -531,7 +531,7 @@ private fun SystemMetric(
                 SystemMetricLabel(icon = icon, label = label)
                 Text(
                     text = value,
-                    style = NekoMonoSmall.copy(fontSize = 11.sp),
+                    style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -548,7 +548,7 @@ private fun SystemMetric(
                 SystemMetricLabel(icon = icon, label = label)
                 Text(
                     text = value,
-                    style = NekoMonoSmall.copy(fontSize = 11.sp),
+                    style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

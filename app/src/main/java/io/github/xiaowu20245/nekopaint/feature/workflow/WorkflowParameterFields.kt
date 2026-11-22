@@ -45,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
@@ -55,6 +54,8 @@ import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import kotlin.random.Random
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 internal fun ParameterField(
@@ -150,7 +151,7 @@ internal fun ParameterField(
                         onValueChange = onValueChange,
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        textStyle = NekoMonoSmall.copy(fontSize = 13.sp),
+                        textStyle = NekoMonoSmall.copy(fontSize = NekoFontSize.body),
                         isError = errorText != null,
                         supportingText = errorText?.let { { Text(it) } },
                         keyboardOptions = KeyboardOptions(
@@ -173,11 +174,11 @@ internal fun ParameterField(
                     )
                     if (isSeed) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(NekoRadius.smPlus),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(NekoRadius.smPlus))
                                 .clickable {
                                     onValueChange(Random.nextLong(1L, 999_999_999_999_999L).toString())
                                 },
@@ -212,7 +213,7 @@ internal fun ParameterField(
                     onValueChange = onValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    textStyle = NekoMonoSmall.copy(fontSize = 12.sp),
+                    textStyle = NekoMonoSmall.copy(fontSize = NekoFontSize.label),
                     isError = errorText != null,
                     supportingText = errorText?.let { { Text(it) } },
                 )
@@ -364,7 +365,7 @@ internal fun NumericPresetDropdown(
     Box {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(NekoRadius.xs))
                 .clickable { expanded = true }
                 .padding(4.dp),
             contentAlignment = Alignment.Center,

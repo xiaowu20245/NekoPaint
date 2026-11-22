@@ -44,7 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowIssueSeverity
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowMode
@@ -56,6 +55,9 @@ import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 internal fun WorkflowCard(
@@ -103,7 +105,7 @@ internal fun WorkflowCard(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = NekoShape.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -120,7 +122,7 @@ internal fun WorkflowCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(NekoRadius.mdPlus),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(48.dp),
@@ -141,7 +143,7 @@ internal fun WorkflowCard(
                     Text(
                         text = template.name,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
+                            fontSize = NekoFontSize.titleLarge,
                             fontWeight = FontWeight.Medium,
                         ),
                         maxLines = 1,
@@ -235,7 +237,7 @@ internal fun WorkflowCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(NekoRadius.xs),
                         color = modePillColor,
                         contentColor = modePillContentColor,
                     ) {
@@ -309,7 +311,7 @@ internal fun WorkflowCard(
             // 卡片内联快捷连发抽屉（仅连发次数与随机种子说明，不放预设切换，保持清爽）
             AnimatedVisibility(visible = batchDrawerExpanded) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(NekoRadius.md),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -332,7 +334,7 @@ internal fun WorkflowCard(
                             listOf(1, 2, 4).forEach { count ->
                                 val selected = quickBatchCount == count
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = RoundedCornerShape(NekoRadius.xs),
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -345,7 +347,7 @@ internal fun WorkflowCard(
                                     },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(NekoRadius.xs))
                                         .clickable { quickBatchCount = count },
                                 ) {
                                     Text(
@@ -407,7 +409,7 @@ private fun SplitQuickRunButton(
     }
 
     Surface(
-        shape = RoundedCornerShape(11.dp),
+        shape = RoundedCornerShape(NekoRadius.md),
         color = containerColor,
         contentColor = contentColor,
     ) {

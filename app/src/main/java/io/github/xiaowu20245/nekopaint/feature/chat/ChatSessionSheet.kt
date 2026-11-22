@@ -50,6 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,7 +81,7 @@ internal fun ChatSessionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RoundedCornerShape(topStart = NekoShape.largeRadius, topEnd = NekoShape.largeRadius),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -138,7 +140,7 @@ internal fun ChatSessionSheet(
                     null
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(NekoRadius.xl),
             )
             Spacer(Modifier.height(8.dp))
 
@@ -186,7 +188,7 @@ internal fun ChatSessionSheet(
                         Surface(
                             onClick = { onSelect(session.id) },
                             enabled = enabled,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(NekoRadius.md),
                             color = if (selected) {
                                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
                             } else {

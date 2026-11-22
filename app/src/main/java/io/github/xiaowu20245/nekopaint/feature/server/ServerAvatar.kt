@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
 internal fun ServerAvatar(
@@ -29,7 +30,7 @@ internal fun ServerAvatar(
     Box(
         modifier = Modifier
             .size(56.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(NekoRadius.mdPlus))
             .background(MaterialTheme.colorScheme.primaryContainer)
             .then(
                 if (onClick != null) {

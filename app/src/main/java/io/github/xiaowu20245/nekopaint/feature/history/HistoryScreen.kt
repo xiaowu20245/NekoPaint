@@ -71,6 +71,7 @@ import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -621,7 +622,7 @@ fun HistoryScreen(
         ModalBottomSheet(
             onDismissRequest = { activeSheetEntry = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            shape = RoundedCornerShape(topStart = NekoShape.largeRadius, topEnd = NekoShape.largeRadius),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             HistoryDetailDrawerContent(

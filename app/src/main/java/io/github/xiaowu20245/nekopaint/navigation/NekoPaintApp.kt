@@ -51,6 +51,7 @@ import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.navigation.NekoPaintDestination
 import io.github.xiaowu20245.nekopaint.core.ui.navigation.dispatchScreenBack
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +92,7 @@ fun NekoPaintApp() {
                             )
                         if (currentDestination == NekoPaintDestination.Chat) {
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = NekoShape.pill,
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             ) {

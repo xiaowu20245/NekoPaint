@@ -1762,3 +1762,25 @@ git diff --check
   - API37 2.0x：服务器名称“我的 ComfyUI”与完整 URL 三行显示；刷新/编辑/释放显存与删除分两行；GPU/VRAM/PyTorch 完整；1.0x 折叠与展开卡视觉不变。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口服务器卡 2.0x 大字体布局`。
 - **提交**：本批提交为 `fix: 收口服务器卡 2.0x 大字体布局`。
+
+## 81. R4-35 设计令牌收口（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `eb7d8ac`；未提交。
+- **圆角**
+  - `NekoRadius` 新增 `xxs = 4.dp`、`smPlus = 10.dp`、`mdPlus = 14.dp`；`NekoShape` 新增 `pill = RoundedCornerShape(50)`。
+  - 全仓 **169 处**简单/命名圆角收敛到 `NekoRadius` / `NekoShape`，覆盖 35 个文件。
+  - 2/3dp → `xxs(4)`、7→`sm(8)`、9→`smPlus(10)`、11→`md(12)`、22/26→`xl(24)` 为最近令牌微调；4/6/8/10/12/14/16/18/20/24/50% 保持原值。
+- **字号**
+  - `Type.kt` 新增 `NekoFontSize`（micro 10、caption 11、label 12、body 13、bodyLarge 14、title 16、titleLarge 17、headline 18、display 20）。
+  - feature 代码中 **25 处** `fontSize = N.sp` 全部替换为 `NekoFontSize.*`；原始 sp 仅保留在主题定义 `Type.kt`。
+- **色值**
+  - `AvatarCropDialog` 的 `Color(0xFF121318)` 改为 `NekoBackgroundDark`；feature 代码不再有 `Color(0xFF...)` 字面量。
+  - `design/tokens.json` 同步新增 radius `xxs/smPlus/mdPlus`、shape `pillPercent`、typography `compactFontSize`，`updatedAt` 改为 2026-11-22。
+  - `NekoTertiaryDark` 与 `tokens.json` 的 `#B7C4E7` 已一致，无需改动。
+- **验证**
+  - 全局 grep：feature 代码 `RoundedCornerShape` 内 `N.dp` = 0、`fontSize = N.sp` = 0、`Color(0xFF...)` = 0；仅 `Tokens.kt` / `Type.kt` 保留原始数值。
+  - JVM：**167 suites / 927 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37 1.0x：服务器、工作流、任务、设置四页截图核对，未发现布局/圆角回归。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `refactor: 收口 R4-35 设计令牌`。
+- **提交**：本批提交为 `refactor: 收口 R4-35 设计令牌`。

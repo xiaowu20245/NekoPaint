@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 /**
  * MD3 设置分组：标题在外，内容放在单个 tonal Surface 中。
@@ -49,7 +51,7 @@ internal fun SettingsSection(
             modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp),
         )
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(NekoRadius.lg),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
@@ -279,7 +281,7 @@ internal fun SettingsValueRow(
 @Composable
 private fun SettingsBadge(text: String, accent: Boolean) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = NekoShape.pill,
         color = if (accent) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {

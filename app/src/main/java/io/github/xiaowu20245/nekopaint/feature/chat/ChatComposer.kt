@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -263,7 +264,7 @@ private fun ChatToolsAttachmentCard(
     onRemoveImage: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -271,7 +272,7 @@ private fun ChatToolsAttachmentCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(NekoRadius.lg))
                     .clickable(enabled = enabled, onClick = onPickImage)
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -321,7 +322,7 @@ private fun ChatToolsAttachmentCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(NekoRadius.md)),
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -368,11 +369,11 @@ private fun ChatToolCard(
 ) {
     val contentAlpha = if (enabled) 1f else 0.45f
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = contentAlpha),
         modifier = modifier
             .height(112.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(NekoRadius.lg))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Column(
@@ -461,7 +462,7 @@ internal fun ChatComposer(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = NekoRadius.xl, topEnd = NekoRadius.xl),
         modifier = Modifier
             .fillMaxWidth()
             .imePadding(),
@@ -480,7 +481,7 @@ internal fun ChatComposer(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(10.dp)),
+                            .clip(RoundedCornerShape(NekoRadius.smPlus)),
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -533,7 +534,7 @@ internal fun ChatComposer(
                         Text(inputHint)
                     },
                     maxLines = 4,
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(NekoRadius.xl),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,

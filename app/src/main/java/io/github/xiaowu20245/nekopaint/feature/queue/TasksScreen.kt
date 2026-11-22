@@ -45,6 +45,7 @@ import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryScreen
 import kotlinx.coroutines.launch
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 enum class TasksSegment {
     QUEUE,
@@ -143,7 +144,7 @@ private fun TasksSegmentBar(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NekoRadius.lg),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
@@ -183,7 +184,7 @@ private fun SegmentPill(
     modifier: Modifier = Modifier,
 ) {
     // 外层 48dp 点击层，内部 38dp 胶囊；按下深色只画在胶囊上。
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(NekoRadius.smPlus)
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
