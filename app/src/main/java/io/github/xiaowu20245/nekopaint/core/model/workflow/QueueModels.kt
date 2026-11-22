@@ -39,6 +39,14 @@ data class HistoryEntry(
     val errorMessage: String?,
 )
 
+/** 当前运行任务的最新采样预览帧。 */
+class TaskPreview(
+    val promptId: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+    val receivedAt: Long,
+)
+
 data class TaskProgress(
     val promptId: String,
     val status: String,

@@ -21,6 +21,7 @@ object NetworkConfig {
     const val WebSocketBackoffJitterMs = 500L
     const val WebSocketLivenessCheckMs = 15_000L
     const val WebSocketLivenessTimeoutMs = 180_000L
+    const val PreviewThrottleMs = 200L
     const val StatusPollSeconds = 5L
     const val QueueFallbackPollSeconds = 2L
 

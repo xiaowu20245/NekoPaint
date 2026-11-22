@@ -7,9 +7,11 @@ import io.github.xiaowu20245.nekopaint.core.datastore.ClientIdStore
 import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryEntry
 import io.github.xiaowu20245.nekopaint.core.model.workflow.QueueSnapshot
+import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskPreview
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskProgress
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
+import io.github.xiaowu20245.nekopaint.core.network.ComfyEvent
 import io.github.xiaowu20245.nekopaint.core.network.ComfyWebSocketManager
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +53,9 @@ class TaskManager(
 
     private val _progress = MutableStateFlow<Map<String, TaskProgress>>(emptyMap())
     val progress: StateFlow<Map<String, TaskProgress>> = _progress.asStateFlow()
+
+    private val _preview = MutableStateFlow<TaskPreview?>(null)
+    val preview: StateFlow<TaskPreview?> = _preview.asStateFlow()
 
     // 每个 prompt 已完成的节点集合，用于计算工作流总进度。
     private val executedNodeIds = mutableMapOf<String, MutableSet<String>>()
@@ -270,7 +275,51 @@ class TaskManager(
                     }
                     if (isCurrent(identity, identityGeneration)) {
                         taskEvents.handle(envelope.event)
+                        when (val event = envelope.event) {
+                            is ComfyEvent.ExecutionStart -> {
+                                if (_preview.value?.promptId != event.promptId) {
+                                    _preview.value = null
+                                }
+                            }
+                            is ComfyEvent.Success -> clearPreviewFor(event.promptId)
+                            is ComfyEvent.Error -> clearPreviewFor(event.promptId)
+                            is ComfyEvent.Interrupted -> clearPreviewFor(event.promptId)
+                            else -> Unit
+                        }
                     }
+                }
+            }
+        }
+        scope.launch {
+            webSocketManager.previews.collect { frame ->
+                stateMutex.withLock {
+                    if (!webSocketManager.isCurrentConnection(
+                            frame.connectionToken,
+                            frame.socketToken,
+                        )
+                    ) {
+                        return@withLock
+                    }
+                    val identity = currentSnapshot?.identity ?: return@withLock
+                    if (!TaskEventGuard.accepts(
+                            frame.endpointKey,
+                            identity,
+                            blockedIdentities,
+                        )
+                    ) {
+                        return@withLock
+                    }
+                    if (!isCurrent(identity, identityGeneration)) return@withLock
+                    val promptId = frame.promptId
+                        ?: _queue.value?.running?.firstOrNull()?.promptId
+                        ?: _progress.value.keys.firstOrNull()
+                        ?: return@withLock
+                    _preview.value = TaskPreview(
+                        promptId = promptId,
+                        mimeType = frame.mimeType,
+                        bytes = frame.bytes,
+                        receivedAt = frame.receivedAt,
+                    )
                 }
             }
         }
@@ -283,6 +332,12 @@ class TaskManager(
         webSocketManager.start()
     }
 
+    private fun clearPreviewFor(promptId: String) {
+        if (_preview.value?.promptId == promptId) {
+            _preview.value = null
+        }
+    }
+
     private fun clearIsolationState() {
         refreshJob?.cancel()
         _refreshing.value = false
@@ -291,6 +346,7 @@ class TaskManager(
         _queue.value = null
         _queueRemaining.value = 0
         _progress.value = emptyMap()
+        _preview.value = null
         executedNodeIds.clear()
         taskEventCoordinator.clearPendingUpdates()
         _queueError.value = null

@@ -5,6 +5,7 @@ import io.github.xiaowu20245.nekopaint.core.datastore.ClientIdStore
 import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 enum class ComfyConnectionState {
@@ -115,6 +117,15 @@ class ComfyWebSocketManager(
     private val _events = MutableSharedFlow<ComfyEventEnvelope>(extraBufferCapacity = 128)
     val events: SharedFlow<ComfyEventEnvelope> = _events.asSharedFlow()
 
+    private val _previews = MutableSharedFlow<ComfyPreviewFrame>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val previews: SharedFlow<ComfyPreviewFrame> = _previews.asSharedFlow()
+
+    private val activePromptId = AtomicReference<String?>(null)
+    private val lastPreviewAt = AtomicLong(0L)
+
     private val eventParser = ComfyEventParser(json)
 
     private val lifecycleGate = WebSocketLifecycleGate()
@@ -179,6 +190,8 @@ class ComfyWebSocketManager(
         job = null
         socket?.close(1000, null)
         socket = null
+        activePromptId.set(null)
+        lastPreviewAt.set(0L)
         _connection.value = ComfyConnectionState.Offline
     }
 
@@ -200,6 +213,22 @@ class ComfyWebSocketManager(
             socket = null
             _connection.value = ComfyConnectionState.Reconnecting
             start()
+        }
+    }
+
+    private fun trackActivePrompt(event: ComfyEvent) {
+        when (event) {
+            is ComfyEvent.ExecutionStart -> activePromptId.set(event.promptId)
+            is ComfyEvent.Executing -> activePromptId.set(event.promptId)
+            is ComfyEvent.Progress -> activePromptId.set(event.promptId)
+            is ComfyEvent.ProgressState -> activePromptId.set(event.promptId)
+            is ComfyEvent.Executed -> activePromptId.set(event.promptId)
+            is ComfyEvent.Success -> activePromptId.compareAndSet(event.promptId, null)
+            is ComfyEvent.Error -> activePromptId.compareAndSet(event.promptId, null)
+            is ComfyEvent.Interrupted -> activePromptId.compareAndSet(event.promptId, null)
+            is ComfyEvent.Status,
+            is ComfyEvent.ExecutionCached,
+            -> Unit
         }
     }
 
@@ -228,6 +257,8 @@ class ComfyWebSocketManager(
                     if (token != connectionToken.get() || attemptToken != socketToken.get()) return
                     backoffMs = NetworkConfig.WebSocketBackoffInitialMs
                     lastSeenAt.set(System.currentTimeMillis())
+                    activePromptId.set(null)
+                    lastPreviewAt.set(0L)
                     _connection.value = ComfyConnectionState.Online
                     connected.complete(Unit)
                 }
@@ -235,15 +266,31 @@ class ComfyWebSocketManager(
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     if (token != connectionToken.get() || attemptToken != socketToken.get()) return
                     lastSeenAt.set(System.currentTimeMillis())
-                    eventParser.parse(text)?.let {
-                        _events.tryEmit(
-                            ComfyEventEnvelope(endpoint.endpointKey, token, attemptToken, it),
-                        )
-                    }
+                    val event = eventParser.parse(text) ?: return
+                    trackActivePrompt(event)
+                    _events.tryEmit(
+                        ComfyEventEnvelope(endpoint.endpointKey, token, attemptToken, event),
+                    )
                 }
 
                 override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) {
-                    // V0.3 ignores binary preview frames.
+                    if (token != connectionToken.get() || attemptToken != socketToken.get()) return
+                    lastSeenAt.set(System.currentTimeMillis())
+                    val preview = parseComfyPreview(bytes.toByteArray()) ?: return
+                    val now = System.currentTimeMillis()
+                    if (now - lastPreviewAt.get() < NetworkConfig.PreviewThrottleMs) return
+                    lastPreviewAt.set(now)
+                    _previews.tryEmit(
+                        ComfyPreviewFrame(
+                            endpointKey = endpoint.endpointKey,
+                            connectionToken = token,
+                            socketToken = attemptToken,
+                            promptId = activePromptId.get(),
+                            mimeType = preview.mimeType,
+                            bytes = preview.bytes,
+                            receivedAt = now,
+                        ),
+                    )
                 }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

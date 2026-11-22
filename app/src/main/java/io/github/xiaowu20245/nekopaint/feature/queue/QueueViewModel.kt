@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.QueueSnapshot
+import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskPreview
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskProgress
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 data class QueueUiState(
     val queue: QueueSnapshot? = null,
     val progress: Map<String, TaskProgress> = emptyMap(),
+    val preview: TaskPreview? = null,
     val tasks: List<TaskRecord> = emptyList(),
     val connection: ComfyConnectionState = ComfyConnectionState.Offline,
     val queueRemaining: Int = 0,
@@ -55,8 +57,9 @@ class QueueViewModel(
         taskManager.queue,
         taskManager.progress,
         taskManager.tasks,
-    ) { queue, progress, tasks ->
-        Triple(queue, tasks, progress)
+        taskManager.preview,
+    ) { queue, progress, tasks, preview ->
+        QueueTaskData(queue = queue, progress = progress, tasks = tasks, preview = preview)
     }
 
     private val base = combine(
@@ -64,13 +67,14 @@ class QueueViewModel(
         taskManager.connection,
         taskManager.queueRemaining,
         activeServerId,
-    ) { (queue, tasks, progress), connection, remaining, serverId ->
+    ) { data, connection, remaining, serverId ->
         QueueUiState(
-            queue = queue,
-            progress = progress,
-            tasks = tasks,
+            queue = data.queue,
+            progress = data.progress,
+            tasks = data.tasks,
+            preview = data.preview,
             connection = connection,
-            queueRemaining = queue?.pending?.size ?: remaining,
+            queueRemaining = data.queue?.pending?.size ?: remaining,
             configured = !serverId.isNullOrBlank(),
         )
     }
@@ -156,3 +160,10 @@ class QueueViewModel(
         }
     }
 }
+
+private data class QueueTaskData(
+    val queue: QueueSnapshot?,
+    val progress: Map<String, TaskProgress>,
+    val tasks: List<TaskRecord>,
+    val preview: TaskPreview?,
+)

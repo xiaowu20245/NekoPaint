@@ -267,6 +267,8 @@
     <string name="task_status_submitting">提交中</string>
     <string name="task_source_unknown">未知来源</string>
     <string name="queue_running">运行中</string>
+    <string name="queue_live_preview">实时预览</string>
+    <string name="queue_live_preview_desc">当前采样预览图</string>
     <string name="queue_pending">等待中</string>
     <string name="queue_remaining">队列剩余：%1$d</string>
     <string name="queue_interrupt">中断</string>

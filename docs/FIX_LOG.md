@@ -1813,3 +1813,22 @@ git diff --check
   - API37：冷启动在线；历史页打开、图片查看器保存原图后返回历史页，Snackbar 正常显示“已保存到相册：… (3).png”；历史页图片“分享”正常拉起系统分享面板；Channel 事件按顺序送达，未触发崩溃或重复事件。
 - **复审**：审核会话两轮 **CONDITIONAL** 后 **APPROVED**；建议提交信息 `fix: 收口 R4-28 历史事件与 WebSocket 重连`。
 - **提交**：本批提交为 `fix: 收口 R4-28 历史事件与 WebSocket 重连`。
+
+## 83. 队列实时采样预览（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `bdd5cbd`；未提交。
+- **WebSocket 二进制预览**
+  - `ComfyWebSocketManager` 从 `status/execution_start/executing/progress/progress_state/executed` 跟踪 `activePromptId`。
+  - 解析 ComfyUI 二进制帧头：big-endian `uint32 eventType=1` + `uint32 imageType(1=JPEG, 2=PNG)` + 图片字节。
+  - 预览帧 200ms 节流，经 `previews: SharedFlow<ComfyPreviewFrame>` 发出；带 endpoint/connectionToken/socketToken，避免切服后串图。
+- **TaskManager / Queue**
+  - 新增 `TaskPreview` 与 `TaskManager.preview: StateFlow<TaskPreview?>`；按 `activePromptId` 归属，缺失时回退到当前 running 队列项。
+  - `execution_start`、`success`、`error`、`interrupted`、切服/隔离清理时清空预览。
+  - `QueueUiState.preview` 传入 `RunningCard`；运行卡新增“实时预览”图片，使用 `BitmapFactory` 在 `Dispatchers.Default` 解码，最大高度 220dp，`ContentScale.Fit`。
+- **测试 / 验证**
+  - 新增 `ComfyPreviewParserTest` 5 项：JPEG/PNG、短帧、非预览事件、未知图片类型。
+  - JVM：**169 suites / 935 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37 + 真实 ComfyUI 0.27.0（`--preview-method auto`）：以 App client_id 提交 1024×1024 / 200 步任务，队列运行卡显示“实时预览”并随采样更新；任务完成后预览随进度清理。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `feat: 增加队列实时采样预览`。
+- **提交**：本批提交为 `feat: 增加队列实时采样预览`。

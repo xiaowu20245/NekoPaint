@@ -1,7 +1,9 @@
 package io.github.xiaowu20245.nekopaint.feature.queue
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +52,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.QueueItem
+import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskPreview
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskProgress
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
@@ -62,7 +69,9 @@ import io.github.xiaowu20245.nekopaint.core.ui.component.tone
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMotion
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryMetadataExtractor
 import io.github.xiaowu20245.nekopaint.feature.history.durationText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
@@ -72,6 +81,7 @@ internal fun RunningCard(
     item: QueueItem,
     task: TaskRecord?,
     progress: TaskProgress?,
+    preview: TaskPreview?,
     connection: ComfyConnectionState,
     isOwn: Boolean,
     onInterrupt: () -> Unit,
@@ -153,6 +163,42 @@ internal fun RunningCard(
                     tone = source.tone(),
                     icon = null,
                 )
+            }
+
+            preview?.let { frame ->
+                val previewBitmap by produceState<ImageBitmap?>(
+                    initialValue = null,
+                    key1 = frame.receivedAt,
+                ) {
+                    value = withContext(Dispatchers.Default) {
+                        runCatching {
+                            BitmapFactory.decodeByteArray(
+                                frame.bytes,
+                                0,
+                                frame.bytes.size,
+                            )?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                }
+                previewBitmap?.let { image ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.queue_live_preview),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Image(
+                            bitmap = image,
+                            contentDescription = stringResource(R.string.queue_live_preview_desc),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .clip(NekoShape.medium)
+                                .background(MaterialTheme.colorScheme.surfaceContainer),
+                        )
+                    }
+                }
             }
 
             // Core Data Panel: Pure White Card

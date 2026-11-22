@@ -74,7 +74,7 @@ V0.4 验收补充验证了 4K `/view`、404 图片、`/upload/image`、真实 `e
 | `GET /history/{prompt_id}` | 200，含 `prompt` / `outputs` / `meta` / `status` |
 | `GET /view` | 200，`image/png`，64×64 RGB |
 | `GET /queue` | 任务结束后恢复为空 |
-| 二进制帧 | 收到 1 个预览帧（约 26 KB），V0.3 可忽略 |
+| 二进制帧 | 收到 1 个预览帧（约 26 KB）；NekoPaint 解析 8 字节头并显示为队列实时预览 |
 
 结论：
 
@@ -82,6 +82,7 @@ V0.4 验收补充验证了 4K `/view`、404 图片、`/upload/image`、真实 `e
 - `client_id` 路由行为符合预期；同一 `client_id` 的 WebSocket 收到了全部执行事件。
 - 0.27.0 新增 `progress_state` 事件，必须纳入事件模型（见第 11 节）。
 - 任务结束后不会发送 `executing(node=null)`，而是 `execution_success`。
+- 二进制预览帧格式：big-endian `uint32 eventType(1=preview)` + `uint32 imageType(1=JPEG, 2=PNG)` + 图片字节。只有提交该 prompt 的 `client_id` 对应的 WebSocket 会收到预览；需要 ComfyUI 以 `--preview-method auto` 启动。
 
 ---
 
