@@ -1654,3 +1654,21 @@ git diff --check
   - API37：按住任务页/工作流分段，深色只在胶囊内扩散，外框 padding 不变色。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 恢复分段控件胶囊内按压扩散动画`。
 - **提交**：本批提交为 `fix: 恢复分段控件胶囊内按压扩散动画`。
+
+## 76. AI 服务页服务商下拉与模型输入框定高（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `8c646c5`；未提交。
+- **服务商预设**
+  - 原横向滚动 Chip 改为 `ExposedDropdownMenuBox` + 只读 `OutlinedTextField` 下拉框。
+  - 选中项显示预设名（`DeepSeek` / `硅基流动 SiliconFlow` / `OpenAI` / `本地 Ollama`），非预设状态显示“自定义”。
+  - 下拉菜单保留 4 个预设，选择后仍走 `viewModel.applyPreset()`，自动填充 Base URL、文本/视觉模型并沿用原确认流程。
+- **模型输入框**
+  - 原因：`文本模型（翻译 / 润色）`、`视觉模型（选填，看图提词）` 在半宽输入框内会换行；聚焦后标签浮起并缩小为单行，输入框高度随之收缩。
+  - 标签改为单行并在超长时省略；文案缩短为“文本模型”“视觉模型（选填）”，原用途说明移到下方 helper 行。
+  - 两个输入框保持 56dp 等高，聚焦与输入过程中不再改变高度；`API Key` 文案同步缩短，避免单行标签被生硬截断。
+- **验证**
+  - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：下拉可展开并显示 4 个预设；选择 DeepSeek 后 Base URL 与 `deepseek-chat` 自动填充；文本/视觉模型输入框均为 56dp，聚焦并输入后边界保持 `168px @3x`，两框始终等高。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `feat: AI 服务页服务商下拉与模型输入框定高`。
+- **提交**：本批提交为 `feat: AI 服务页服务商下拉与模型输入框定高`。

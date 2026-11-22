@@ -576,6 +576,7 @@
     <string name="ai_assistant_provider_openai">OpenAI</string>
     <string name="ai_assistant_provider_ollama">本地 Ollama</string>
     <string name="ai_assistant_provider_custom">自定义</string>
+    <string name="ai_assistant_preset_current">当前服务商</string>
     <string name="ai_assistant_persona">人设</string>
     <string name="ai_assistant_persona_hint">例如：你是 NekoPaint 的猫娘助手，语气温柔、简洁。</string>
     <string name="ai_assistant_pre_instruction">预指令</string>
@@ -583,12 +584,13 @@
     <string name="ai_assistant_params_title">接口参数</string>
     <string name="ai_assistant_base_url">Base URL（接口根地址）</string>
     <string name="ai_assistant_base_url_hint">https://api.deepseek.com/v1</string>
-    <string name="ai_assistant_api_key">API Key（仅加密保存在本机，不导出）</string>
+    <string name="ai_assistant_api_key">API Key（仅加密保存，不导出）</string>
     <string name="ai_assistant_api_key_hint">sk-xxxxxxxxxxxxxxxx</string>
     <string name="ai_assistant_show_key">显示</string>
     <string name="ai_assistant_hide_key">隐藏</string>
-    <string name="ai_assistant_text_model">文本模型（翻译 / 润色）</string>
-    <string name="ai_assistant_vision_model">视觉模型（选填，看图提词）</string>
+    <string name="ai_assistant_text_model">文本模型</string>
+    <string name="ai_assistant_vision_model">视觉模型（选填）</string>
+    <string name="ai_assistant_model_hint">文本模型用于翻译 / 润色；视觉模型选填，用于看图提词。</string>
     <string name="ai_assistant_test">测试连接</string>
     <string name="ai_assistant_testing">测试中…</string>
     <string name="ai_assistant_test_success">连接成功 · %1$s 响应正常</string>

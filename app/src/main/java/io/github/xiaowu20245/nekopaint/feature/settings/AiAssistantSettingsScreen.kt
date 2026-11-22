@@ -2,13 +2,11 @@ package io.github.xiaowu20245.nekopaint.feature.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,13 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -59,7 +61,6 @@ import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 
 @Composable
@@ -193,22 +194,17 @@ fun AiAssistantSettingsScreen(
                 SettingsSection(
                     title = stringResource(R.string.ai_assistant_preset_title),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        AiProviderPreset.entries.forEach { preset ->
-                            PresetChip(
-                                label = stringResource(preset.labelRes),
-                                selected = state.providerId == preset.id,
-                                onClick = { viewModel.applyPreset(preset) },
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
+                    val selectedPreset = AiProviderPreset.fromId(state.providerId)
+                    val selectedLabel = if (selectedPreset != null) {
+                        stringResource(selectedPreset.labelRes)
+                    } else {
+                        stringResource(R.string.ai_assistant_provider_custom)
                     }
+                    ProviderPresetDropdown(
+                        selectedLabel = selectedLabel,
+                        onSelect = viewModel::applyPreset,
+                        modifier = Modifier.padding(12.dp),
+                    )
                 }
             }
 
@@ -268,7 +264,7 @@ fun AiAssistantSettingsScreen(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             LabeledInput(
                                 label = stringResource(R.string.ai_assistant_text_model),
@@ -285,6 +281,12 @@ fun AiAssistantSettingsScreen(
                                 keyboardType = KeyboardType.Text,
                             )
                         }
+                        Text(
+                            text = stringResource(R.string.ai_assistant_model_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
 
                         state.credentialMessage?.let { message ->
                             Text(
@@ -479,36 +481,53 @@ fun AiAssistantSettingsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PresetChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun ProviderPresetDropdown(
+    selectedLabel: String,
+    onSelect: (AiProviderPreset) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = NekoShape.small,
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        modifier = Modifier
-            .clip(NekoShape.small)
-            .clickable(onClick = onClick),
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = modifier,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            ),
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-            maxLines = 1,
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            readOnly = true,
+            singleLine = true,
+            label = { Text(stringResource(R.string.ai_assistant_preset_current)) },
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            },
+            textStyle = NekoMonoSmall.copy(fontSize = 13.sp),
         )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            AiProviderPreset.entries.forEach { preset ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(preset.labelRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(preset)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -527,7 +546,13 @@ private fun LabeledInput(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
+        label = {
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         placeholder = placeholder?.let { hint -> { Text(hint) } },
         singleLine = true,
         textStyle = NekoMonoSmall.copy(fontSize = 13.sp),
