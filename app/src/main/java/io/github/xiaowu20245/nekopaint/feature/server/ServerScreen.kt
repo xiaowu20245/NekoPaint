@@ -208,12 +208,12 @@ fun ServerScreen() {
 
             if (!state.isFormOpen && state.cards.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    onClick = {
-                        viewModel.startAdd()
-                        showSecurityNotice = true
-                    },
+                    // 安全提示只在首次添加（空列表）时弹出，后续添加不再重复打断。
+                    onClick = viewModel::startAdd,
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                     text = { Text(stringResource(R.string.server_add)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(20.dp),
@@ -238,7 +238,6 @@ fun ServerScreen() {
                     isSaving = state.formSaving,
                     snapshot = state.formSnapshot,
                     error = state.formError,
-                    canCancel = state.cards.isNotEmpty(),
                     onNameChange = viewModel::onNameChange,
                     onHostChange = viewModel::onHostChange,
                     onPortChange = viewModel::onPortChange,

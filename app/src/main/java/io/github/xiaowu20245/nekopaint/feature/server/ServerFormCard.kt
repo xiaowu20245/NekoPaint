@@ -47,7 +47,6 @@ internal fun ServerFormCard(
     isSaving: Boolean,
     snapshot: ConnectionSnapshot?,
     error: ServerError?,
-    canCancel: Boolean,
     onNameChange: (String) -> Unit,
     onHostChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
@@ -210,10 +209,8 @@ internal fun ServerFormCard(
                 .padding(top = NekoSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (canCancel) {
-                TextButton(onClick = onCancel, enabled = !busy) {
-                    Text(stringResource(R.string.server_cancel))
-                }
+            TextButton(onClick = onCancel, enabled = !busy) {
+                Text(stringResource(R.string.server_cancel))
             }
             Spacer(Modifier.weight(1f))
             OutlinedButton(

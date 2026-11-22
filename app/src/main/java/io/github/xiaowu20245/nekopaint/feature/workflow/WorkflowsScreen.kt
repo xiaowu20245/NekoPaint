@@ -308,7 +308,7 @@ fun WorkflowsScreen(
                     },
                     enabled = renameName.isNotBlank(),
                 ) {
-                    Text(stringResource(android.R.string.ok))
+                    Text(stringResource(R.string.workflow_rename))
                 }
             },
             dismissButton = {

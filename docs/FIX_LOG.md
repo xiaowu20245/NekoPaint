@@ -1672,3 +1672,22 @@ git diff --check
   - API37：下拉可展开并显示 4 个预设；选择 DeepSeek 后 Base URL 与 `deepseek-chat` 自动填充；文本/视觉模型输入框均为 56dp，聚焦并输入后边界保持 `168px @3x`，两框始终等高。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `feat: AI 服务页服务商下拉与模型输入框定高`。
 - **提交**：本批提交为 `feat: AI 服务页服务商下拉与模型输入框定高`。
+
+## 77. 服务器/工作流对话框与 FAB 一致性（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `e1ba3e0`；未提交。
+- **R4-16 FAB 配色**
+  - 服务器页 `ExtendedFloatingActionButton` 显式使用 `primary/onPrimary`，与工作流页一致。
+  - 工作流页 Snackbar 出现时隐藏 FAB 的逻辑保持不变。
+- **R4-20 重命名弹窗**
+  - 工作流重命名确认按钮从 `android.R.string.ok`（英文 `OK`）改为 `R.string.workflow_rename`（“重命名”）。
+  - 取消按钮继续使用“取消”，保持最左。
+- **R4-25 首次添加与安全提示**
+  - `ServerFormCard` 移除 `canCancel` 条件，首次添加也显示“取消”；`Dialog` 外部点击/返回仍可关闭。
+  - HTTP 安全提示只在服务器列表为空、首次添加时弹出；已有服务器后点击“添加服务器”直接进入表单，不再每次重复。
+- **验证**
+  - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：服务器页与工作流页 FAB 均为 `primary` 深色；已有服务器时点“添加服务器”不再弹 HTTP 提示，表单直接出现且“取消”可见；工作流重命名弹窗按钮为“取消 / 重命名”。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 统一服务器与工作流 FAB 及弹窗行为`。
+- **提交**：本批提交为 `fix: 统一服务器与工作流 FAB 及弹窗行为`。

@@ -594,6 +594,7 @@
 | 2026-11-22 | V1.0 | 恢复分段控件按压扩散动画 | 已完成 | 任务页 SegmentPill 与工作流 SegmentedTabItem 保留 48dp 点击层；外层 indication=null，内层胶囊挂 bounded ripple，共用 interactionSource，按压深色只在胶囊内扩散；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 按压验证 |
 | 2026-11-22 | V1.0 | 触控热区收口与任务页滑动切换 | 已完成 | 任务页 SegmentPill 点击层 38→48dp，按压深色仅覆盖胶囊；工作流“管理常用项”外层 48dp 点击层、内层 32dp 视觉；任务页改用 HorizontalPager，支持左右滑动队列/历史，顶栏选中态与操作同步；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 滑动与点击验证 |
 | 2026-11-22 | V1.0 | AI 服务页下拉与输入框定高 | 已完成 | 服务商预设由横向 Chip 改为 ExposedDropdownMenuBox 下拉，选中项显示预设名/自定义；模型标签缩短为单行，文本/视觉模型输入框保持 56dp 等高，聚焦输入不再改变高度；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 下拉与输入验证 |
+| 2026-11-22 | V1.0 | 对话框与 FAB 一致性 | 已完成 | 服务器/工作流 FAB 统一 primary/onPrimary；工作流重命名确认按钮改为中文“重命名”；首次添加服务器也显示“取消”；HTTP 安全提示只在首次添加弹出；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 两页 FAB、二次添加与重命名弹窗验证 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 
