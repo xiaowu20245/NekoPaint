@@ -31,7 +31,7 @@ object AiSloganProvider {
             get() = if (kaomoji.isNullOrBlank()) text else "$text $kaomoji"
     }
 
-    private val generalFallback = listOf("需要帮忙嘛")
+    private val generalFallback = listOf("需要帮忙吗")
 
     @Volatile
     private var lastKaomoji: String? = null

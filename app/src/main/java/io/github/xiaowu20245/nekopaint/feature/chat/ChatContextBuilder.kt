@@ -32,7 +32,7 @@ class ChatContextBuilder(
 
     fun queueSnapshot(): String {
         val queue = taskManager.queue.value
-            ?: return "本地状态：队列尚未读取到，可能未连接或正在加载。"
+            ?: return "本地状态：尚未获取队列，可能未连接或正在加载。"
         val progress = taskManager.progress.value
         val tasks = taskManager.tasks.value.associateBy { it.promptId }
         val lines = mutableListOf(
@@ -196,7 +196,7 @@ class ChatContextBuilder(
         WorkflowMode.TEXT_TO_IMAGE -> "文生图"
         WorkflowMode.IMAGE_TO_IMAGE -> "图生图"
         WorkflowMode.MASK_INPAINT -> "蒙版重绘"
-        WorkflowMode.AUTO_DETAIL -> "自动部位重绘"
+        WorkflowMode.AUTO_DETAIL -> "自动细节修复"
         WorkflowMode.VIDEO -> "视频生成"
         WorkflowMode.UNKNOWN, null -> "未知类型"
     }

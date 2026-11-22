@@ -402,7 +402,7 @@ internal fun RunningCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .widthIn(max = 100.dp)
+                                .widthIn(max = 128.dp)
                                 .padding(start = 6.dp),
                         )
                     }
@@ -657,7 +657,7 @@ internal fun PendingCard(
                         icon = null,
                     )
                     Text(
-                        text = "ID: ${shortId(item.promptId)}",
+                        text = "Prompt ID：${shortId(item.promptId)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     )
@@ -693,11 +693,3 @@ internal fun QueueEmptyState(
 
 private fun shortId(promptId: String): String =
     if (promptId.length <= 8) promptId else promptId.take(8)
-
-private fun durationText(start: Long?, end: Long?): String? {
-    if (start == null || end == null || end < start) return null
-    val totalSeconds = ((end - start) / 1000).coerceAtLeast(0)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return if (minutes > 0) "${minutes}m ${seconds}s" else "${seconds}s"
-}

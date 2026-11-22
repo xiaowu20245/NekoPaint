@@ -9,8 +9,8 @@ import org.junit.Test
 
 class AiSloganProviderTest {
 
-    private val general = listOf("喵...喵喵喵？！", "需要帮忙嘛", "让我看看")
-    private val lateNight = listOf("还在忙嘛", "夜深了喵~", "今天也辛苦了你啦")
+    private val general = listOf("喵...喵喵喵？！", "需要帮忙吗", "让我看看")
+    private val lateNight = listOf("还在忙吗", "夜深了喵~", "今天也辛苦啦")
     private val generalKaomoji = listOf("(✧ω✧)ₚ!", "(・ω・)ノ", "(･ω･ฅ)")
     private val sleepKaomoji = listOf("(^-ω-^)", "(-ω-｡)", "(つω-｀)｡oO")
 

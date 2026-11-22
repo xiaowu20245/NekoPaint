@@ -1877,3 +1877,43 @@ git diff --check
   - API37：快捷提交 `IL_Controlnet_V2.6N` 后 Snackbar 显示一次，立即切服务器页再返回不重复；历史卡显示完整 positive prompt、`euler_ancestral / normal`、24 步、1456x1128、模型名。
 - **复审**：审核会话 **APPROVED**。
 - **提交**：本批提交为 `fix: 修正一次性通知生命周期与自定义提示词解析`。
+
+
+## 86. 中文文案与术语收口（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `978f69e`；未提交。
+- **规模**：103 条 `strings.xml` + 用户可见硬编码文案。
+- **语病 / 事实 / 范围**
+  - 修正 `error_ai_old_config_invalid`「继续将清空旧 Key」；同步 `AiAssistantSettingsViewModel` 的旧 Key / API Key 确认文案。
+  - `server_setup_hint` 补「的」；`server_vram_detail` 去掉「VRAM 显存」重复并改全角括号。
+  - `settings_live_preview_desc` 明确 `--preview-method auto`，并拆行避免命令行参数被截断。
+  - `history_clear_title` 改为「清空当前服务器的历史？」，与只清当前服务器的实际行为一致。
+  - `workflow_quick_submitted` 改为「共 %2$d 个任务」；`queue_prompt_label` 改为 `Prompt ID：%1$s`。
+  - `settings_auto_save_failed` 改为「自动保存结束」；`history_empty_desc` 补「中断」状态。
+  - AI 测试连接确认改为「使用 AI 功能时…」，不再暗示测试连接会发送提示词/图片。
+  - `chat_unconfigured_hint` 移除不存在的「画布」入口。
+  - `workflow_mode_auto_detail` 改为「自动细节修复」，同步 `ChatContextBuilder`。
+  - 另修正 `workflow_import_summary_duplicate`、`history_delete_*`、`history_clear_message_host`、`server_endpoint_change_message`、`prompt_lexicon_desc`、`ai_assistant_model_hint`、`chat_image_hint`、`chat_tools_*_desc`、`settings_about_privacy_desc` 等文案。
+- **术语统一**
+  - 用户配置的 ComfyUI 端点统一为「服务器」；`history_host_*`、`history_clear_*`、`settings_history_archive_value`、节点安装提示等不再混用「主机」。
+  - 历史预览统一为「草稿预览图 / 草稿图」；最终图统一为「成图」；移除 `temp` / `output` 英文。
+  - `本地任务` → `本机任务`；`只读归档` → `只读记录`；`已再次提交` → `已重新提交`；`本地任务记录` → `本机任务记录`。
+  - `Prompt:` / `ID:` 等标签统一为 `Prompt ID：` / 中文全角冒号；括号、量词、斜杠按中文排版收口。
+  - 队列与历史时长统一使用中文「分 / 秒」，移除英文 `m/s`。
+- **开发者腔 / 自然度**
+  - `chat_mode_switch_message`、`settings_neko_agent_note`、`chat_tools_agent_note` 改为「提交、中断、删除等操作」的用户语言。
+  - `ai_assistant_local_only` 去掉「兜底」；`queue_realtime_unavailable` 改「定时刷新」；`queue_local_*` 改「原任务 ID」。
+  - `workflow_preset_save_dialog_desc` 去掉「语义签名容错匹配」；`history_resubmit_*` 统一「重新提交」。
+  - 空聊天标语修正「需要帮忙吗」「还在忙吗」「今天也辛苦啦」。
+- **硬编码**
+  - 同步 `AiSloganProvider`、`ai_slogans.xml`、`ChatContextBuilder`、`NodeInstallRepository`、`TaskRecordRepository` 中的用户可见文案；更新 `NodeInstallOutcomeTest`、`AiSloganProviderTest` 断言。
+  - `QueueCards` 的 Prompt ID 最大宽度 100→128dp，避免新标签被截断；PendingCard 的 `ID:` 改为 `Prompt ID：`。
+  - 队列时长删除英文 `m/s` 私有实现，复用 `HistoryFilters.durationText` 的中文时长资源。
+  - `settings_live_preview_desc` 加 `tools:ignore="TypographyDashes"`，保留真实 CLI 参数。
+- **验证**
+  - JVM：**170 suites / 938 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：服务器显存「显存占用（…）」、历史「全部服务器 / 全部（9） / 草稿预览」、清空弹窗「清空当前服务器的历史？」、外观页草稿/实时预览、AI 披露、工作流卡片「34 个节点」「1 个蒙版槽」、队列「总进度：17 / 34 个节点」「15 / 24 步（63%）」「Prompt ID：6609bb59」、快捷提交 Snackbar「已提交「…」，共 1 个任务」。
+- **复审**：审核会话 **APPROVED**；四项 CONDITIONAL 均已修正并复核。
+- **提交**：本批提交为 `fix: 收口中文文案与术语`。
+- **非阻塞**：`ChatViewModelFactory` / `ChatToolRegistry` 的 AI 系统提示词仍有“写操作”“确认卡片”“主机”等词，可能影响 AI 回复用词；后续单独调整提示词。

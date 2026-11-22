@@ -259,7 +259,7 @@ class AiAssistantSettingsViewModel(
             _uiState.update {
                 it.copy(
                     confirmationMessage = if (state.apiKeyOrigin.isNullOrBlank()) {
-                        "当前 API Key 尚未绑定地址，切换服务商将清空 Key，是否继续？"
+                        "当前 API Key 尚未绑定地址，切换服务商将清空 API Key，是否继续？"
                     } else {
                         "服务商地址已改变，当前 API Key 将被清空，是否继续？"
                     },
@@ -390,7 +390,7 @@ class AiAssistantSettingsViewModel(
                     _uiState.update {
                         it.copy(
                             confirmationMessage =
-                                "旧配置的 Base URL 无效，无法确认旧 Key 归属。继续将清空旧 Key。",
+                                "旧配置的 Base URL 无效，无法确认旧 Key 属于哪个地址。继续操作将清空旧 Key。",
                         )
                     }
                     return
@@ -426,7 +426,7 @@ class AiAssistantSettingsViewModel(
                 _uiState.update {
                     it.copy(
                         confirmationMessage =
-                            "当前 API Key 属于 ${credential.boundOrigin}，与当前地址不一致。继续将清空 Key。",
+                            "当前 API Key 属于 ${credential.boundOrigin}，与当前地址不一致。继续操作将清空 API Key。",
                     )
                 }
                 return
@@ -520,7 +520,7 @@ class AiAssistantSettingsViewModel(
                     _uiState.update {
                         it.copy(
                             confirmationMessage =
-                                "测试连接会把提示词、所选择的图片、任务摘要和错误信息发送到第三方 AI 服务。是否继续并记录此地址的确认？",
+                                "使用 AI 功能时，提示词、所选图片、任务摘要和错误信息会发送到第三方 AI 服务。是否继续并记录对此地址的确认？",
                         )
                     }
                 } else {

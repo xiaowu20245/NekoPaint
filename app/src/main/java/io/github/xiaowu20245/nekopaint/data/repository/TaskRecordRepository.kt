@@ -68,7 +68,7 @@ class TaskRecordRepository(
             val current = taskStore.get(serverId, record.promptId)
                 ?: return@withLock failure(
                     promptId = record.promptId,
-                    message = "本地任务记录已不存在，请刷新队列",
+                    message = "本机任务记录已不存在，请刷新队列",
                 )
             if (current.supersededBy != null) {
                 return@withLock failure(

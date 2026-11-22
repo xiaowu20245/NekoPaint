@@ -23,7 +23,7 @@ class NodeInstallOutcomeTest {
             queueTimedOut = true,
         ).summary()
 
-        assertTrue(summary.contains("仍在主机后台进行"))
+        assertTrue(summary.contains("仍在服务器后台进行"))
     }
 
     @Test

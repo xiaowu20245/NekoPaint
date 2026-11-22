@@ -38,7 +38,7 @@ data class NodeInstallOutcome(
 ) {
     fun summary(): String = buildString {
         if (queuedCount > 0) {
-            append("已向主机提交 $queuedCount 个节点包的安装请求")
+            append("已向服务器提交 $queuedCount 个节点包的安装请求")
         } else {
             append("没有成功提交安装请求")
         }
@@ -52,28 +52,28 @@ data class NodeInstallOutcome(
             }
 
             queueBusy -> {
-                append("。主机安装队列正在忙，未提交任何安装请求；请等队列空闲后重试。")
+                append("。服务器安装队列正在忙，未提交任何安装请求；请等队列空闲后重试。")
             }
 
-            queueStartFailed -> append("。安装队列启动失败，请到主机的 ComfyUI-Manager 页面手动执行安装。")
+            queueStartFailed -> append("。安装队列启动失败，请到服务器的 ComfyUI-Manager 页面手动执行安装。")
             queueStatusUnavailable -> {
-                append("。无法读取安装队列状态，请等主机完成安装后手动重启 ComfyUI。")
+                append("。无法读取安装队列状态，请等服务器完成安装后手动重启 ComfyUI。")
             }
 
             queueUnconfirmed -> {
-                append("。无法确认本次安装队列已启动，未自动重启 ComfyUI；请到主机 Manager 页面检查。")
+                append("。无法确认本次安装队列已启动，未自动重启 ComfyUI；请到服务器 Manager 页面检查。")
             }
 
             queueTimedOut -> {
-                append("。安装仍在主机后台进行，完成后重启 ComfyUI 才会生效。")
+                append("。安装仍在服务器后台进行，完成后重启 ComfyUI 才会生效。")
             }
 
             restartRequested && restartRejected -> {
-                append("。主机拒绝了重启请求，请手动重启 ComfyUI 后再检查节点。")
+                append("。服务器拒绝了重启请求，请手动重启 ComfyUI 后再检查节点。")
             }
 
             restartRequested && !serverReconnected -> {
-                append("。已请求重启 ComfyUI，但主机尚未恢复连接，请稍后重新检查。")
+                append("。已请求重启 ComfyUI，但服务器尚未恢复连接，请稍后重新检查。")
             }
 
             restartRequested && recheckFailed -> {
@@ -88,7 +88,7 @@ data class NodeInstallOutcome(
                 append("，重启后仍有 ${remainingMissingNodeTypes.size} 个节点缺失：")
                 append(remainingMissingNodeTypes.take(5).joinToString("、"))
                 if (remainingMissingNodeTypes.size > 5) append(" 等")
-                append("。可能是安装失败或缺少依赖，请查看主机日志。")
+                append("。可能是安装失败或缺少依赖，请查看服务器日志。")
             }
 
             else -> append("。重启 ComfyUI 后生效。")
@@ -568,7 +568,7 @@ class NodeInstallRepository internal constructor(
         onProgress: (String) -> Unit,
     ): ActiveWaitResult {
         var sawStatus = false
-        onProgress("等待主机安装队列启动…")
+        onProgress("等待服务器安装队列启动…")
         repeat(QUEUE_ACTIVE_ATTEMPTS) {
             val status = fetchQueueStatus(manager)
             if (status != null) {
@@ -605,7 +605,7 @@ class NodeInstallRepository internal constructor(
                 val done = status.doneCount.coerceIn(0, queuedCount)
                 if (done != lastReported) {
                     lastReported = done
-                    onProgress("主机正在安装… 已完成 $done/$queuedCount")
+                    onProgress("服务器正在安装… 已完成 $done/$queuedCount")
                 }
             }
             deps.pollDelay(QUEUE_POLL_INTERVAL_MS)
@@ -647,7 +647,7 @@ class NodeInstallRepository internal constructor(
         NekoException(NekoMessage(key, args.toList()))
 
     private fun installErrorMessage(code: Int): String = when (code) {
-        403 -> "安全策略禁止安装，请在主机把 security_level 调整为 normal 或更宽松并重启 ComfyUI"
+        403 -> "安全策略禁止安装，请在服务器把 security_level 调整为 normal 或更宽松并重启 ComfyUI"
         404 -> "Manager 找不到该包，或不允许 Git URL 安装"
         else -> "Manager 返回 HTTP $code"
     }
