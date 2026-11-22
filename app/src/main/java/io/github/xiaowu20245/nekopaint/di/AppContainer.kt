@@ -13,6 +13,7 @@ import io.github.xiaowu20245.nekopaint.core.network.AiAssistantClient
 import io.github.xiaowu20245.nekopaint.core.network.AiPrivacySanitizer
 import io.github.xiaowu20245.nekopaint.core.network.ComfyApiFactory
 import io.github.xiaowu20245.nekopaint.core.network.ComfyWebSocketManager
+import io.github.xiaowu20245.nekopaint.core.network.AndroidNetworkMonitor
 import io.github.xiaowu20245.nekopaint.core.network.NetworkConfig
 import io.github.xiaowu20245.nekopaint.core.network.RedactingHttpLogger
 import io.github.xiaowu20245.nekopaint.data.repository.ChatImageEncoder
@@ -177,11 +178,14 @@ class AppContainer(context: Context) {
         store = modelCatalogStore,
     )
 
+    val networkMonitor = AndroidNetworkMonitor(appContext)
+
     val webSocketManager = ComfyWebSocketManager(
         client = okHttpClient,
         json = json,
         serverConfigStore = serverConfigStore,
         clientIdStore = clientIdStore,
+        networkMonitor = networkMonitor,
     )
 
     val queueRepository = QueueRepository(comfyApiFactory, serverConfigStore)

@@ -599,6 +599,7 @@
 | 2026-11-22 | V1.0 | R4-26 协程异常与原子令牌 | 已完成 | 5 个应用级 scope 补 CoroutineExceptionHandler；WebSocket 令牌改 AtomicLong，退避/超时收拢到 NetworkConfig；ServerConfigStore/Planner 改类型化错误，ServerViewModel 按 failure 映射；静默 catch 补 AppLog；167 suites / 927 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 冷启动在线 |
 | 2026-11-22 | V1.0 | R4-34 服务器卡 2.0x 布局 | 已完成 | ≥1.5x 时服务器名称/URL 三行、操作栏 FlowRow、折叠指标 FlowRow + 两行；系统指标上下排布、GPU/VRAM 多行；1.0x 视觉不变；167 suites / 927 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 2.0x 验证 |
 | 2026-11-22 | V1.0 | R4-35 设计令牌收口 | 已完成 | 新增 NekoRadius xxs/smPlus/mdPlus 与 NekoShape.pill；169 处圆角、25 处 feature 字号、AvatarCropDialog 硬编码色全部收敛到令牌；design/tokens.json 同步；167 suites / 927 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 四页视觉验证 |
+| 2026-11-22 | V1.0 | R4-28 历史事件与 WS 重连 | 已完成 | `HistoryUiState` 四类 notice 收敛为 `Channel<HistoryEvent>(BUFFERED)` 队列，删除死字段；新增 `NetworkMonitor` 网络恢复主动重连；`lastSeenAt` 半开检测（15s 检查/180s 超时）；新增 3 项 liveness 测试；168 suites / 930 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 历史保存/分享验证 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

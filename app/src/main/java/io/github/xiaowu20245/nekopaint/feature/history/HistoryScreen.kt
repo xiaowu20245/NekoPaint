@@ -1,6 +1,7 @@
 package io.github.xiaowu20245.nekopaint.feature.history
 
 import android.content.ClipData
+import android.content.Intent
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -82,6 +84,7 @@ fun HistoryScreen(
     onTopBarIconActionsChange: (List<NekoTopBarIconAction>) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as NekoPaintApplication
     val viewModel: HistoryViewModel = viewModel(
         factory = HistoryViewModel.factory(app.container),
@@ -103,41 +106,62 @@ fun HistoryScreen(
     val exportResultTemplate = stringResource(R.string.history_export_result)
     val refillFailedTemplate = stringResource(R.string.history_refill_failed)
     val promptCopiedMessage = stringResource(R.string.history_prompt_copied)
-    val imageSavedTemplate = stringResource(R.string.image_saved)
-    val imageSaveFailedTemplate = stringResource(R.string.image_save_failed)
 
-    val editMessage = when (val notice = state.editNotice) {
-        HistoryEditNotice.Deleted -> stringResource(R.string.history_deleted)
-        HistoryEditNotice.Cleared -> stringResource(R.string.history_cleared)
-        is HistoryEditNotice.Error -> stringResource(
-            R.string.history_edit_failed,
-            notice.message.asString(),
-        )
-        null -> null
-    }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is HistoryEvent.Save -> {
+                    val message = when (val notice = event.notice) {
+                        is SaveNotice.Success -> resources.getString(
+                            R.string.image_saved,
+                            notice.displayName,
+                        )
+                        is SaveNotice.Failure -> resources.getString(
+                            R.string.image_save_failed,
+                            notice.message,
+                        )
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
 
-    LaunchedEffect(editMessage) {
-        if (editMessage != null) {
-            snackbarHostState.showSnackbar(editMessage)
-            viewModel.consumeEditNotice()
-        }
-    }
+                is HistoryEvent.Edit -> {
+                    val message = when (val notice = event.notice) {
+                        HistoryEditNotice.Deleted -> resources.getString(R.string.history_deleted)
+                        HistoryEditNotice.Cleared -> resources.getString(R.string.history_cleared)
+                        is HistoryEditNotice.Error -> resources.getString(
+                            R.string.history_edit_failed,
+                            notice.message.asString(context),
+                        )
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
 
-    LaunchedEffect(state.saveNotice) {
-        when (val notice = state.saveNotice) {
-            is SaveNotice.Success -> {
-                snackbarHostState.showSnackbar(
-                    String.format(imageSavedTemplate, notice.displayName),
-                )
-                viewModel.consumeSaveNotice()
+                is HistoryEvent.Share -> when (val notice = event.notice) {
+                    is ShareNotice.Success -> {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = notice.mimeType
+                            putExtra(Intent.EXTRA_STREAM, notice.uri)
+                            clipData = ClipData.newRawUri("image", notice.uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(
+                            sendIntent,
+                            resources.getString(R.string.image_share_chooser),
+                        ).apply {
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching { context.startActivity(chooser) }
+                    }
+
+                    is ShareNotice.Failure -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.image_share_failed, notice.message),
+                    )
+                }
+
+                // 历史列表不发起 resubmit；该事件由详情页处理。
+                is HistoryEvent.Resubmit -> Unit
+
             }
-            is SaveNotice.Failure -> {
-                snackbarHostState.showSnackbar(
-                    String.format(imageSaveFailedTemplate, notice.message),
-                )
-                viewModel.consumeSaveNotice()
-            }
-            null -> Unit
         }
     }
 

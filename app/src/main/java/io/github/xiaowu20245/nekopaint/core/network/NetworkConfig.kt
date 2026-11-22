@@ -19,6 +19,8 @@ object NetworkConfig {
     const val WebSocketBackoffMaxMs = 30_000L
     const val WebSocketBackoffSliceMs = 500L
     const val WebSocketBackoffJitterMs = 500L
+    const val WebSocketLivenessCheckMs = 15_000L
+    const val WebSocketLivenessTimeoutMs = 180_000L
     const val StatusPollSeconds = 5L
     const val QueueFallbackPollSeconds = 2L
 

@@ -1784,3 +1784,32 @@ git diff --check
   - API37 1.0x：服务器、工作流、任务、设置四页截图核对，未发现布局/圆角回归。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `refactor: 收口 R4-35 设计令牌`。
 - **提交**：本批提交为 `refactor: 收口 R4-35 设计令牌`。
+
+## 82. R4-28 历史事件收敛与 WebSocket 主动重连（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `4090cba`；未提交。
+- **HistoryViewModel 一次性事件收敛**
+  - 新增 `HistoryEvent`：`Resubmit` / `Save` / `Share` / `Edit`。
+  - `HistoryUiState` 的 `notice`、`saveNotice`、`shareNotice`、`editNotice` 移除，改为 `Channel<HistoryEvent>(BUFFERED)` + `events: Flow<HistoryEvent>`。
+  - 每个事件只交付给一个收集者；`HistoryScreen` 处理 `Save` / `Edit` / `Share`，`HistoryDetailScreen` 处理 `Resubmit` / `Save` / `Share` / `Edit`，均用单个 `LaunchedEffect` 顺序处理 Snackbar / 页面跳转 / 分享 Intent，不再依赖 `consumeEvent()` 清空状态。
+  - 删除从未赋值的 `exportNotice` / `refillNotice` 及对应 clear 方法。
+- **网络切换主动重连**
+  - 新增 `NetworkMonitor` / `AndroidNetworkMonitor`，用 `ConnectivityManager.registerDefaultNetworkCallback` 监听网络恢复。
+  - Manifest 增加 `ACCESS_NETWORK_STATE`。
+  - `ComfyWebSocketManager` 注入 `networkMonitor`；网络恢复时若当前 `Online`，debounce 500ms 后取消旧 socket 并重新启动连接。
+- **半开连接检测**
+  - `lastSeenAt` 在 `onOpen` 和每条文本消息时更新。
+  - 连接建立后每 15s 检查一次；180s 无任何事件视为半开，主动 `ws.cancel()` 并进入重连。
+  - 超时/检查间隔收拢到 `NetworkConfig.WebSocketLivenessTimeoutMs` / `WebSocketLivenessCheckMs`。
+  - 新增纯函数 `isWebSocketStale()` 与 3 项 JVM 测试。
+- **编排器测试清单**
+  - `TaskRecordEventCoordinatorTest`：任务记录事件顺序 / flush。
+  - `WorkflowSubmitResultConsumerTest`：提交结果与 `HistoryNotice` 映射。
+  - `ChatSendExecutionRegistryTest` + `ChatActionExecutionRegistryTest`：聊天发送/动作执行门控。
+  - `WebSocketLivenessTest`：本次新增的半开连接判定（3 项）。
+- **验证**
+  - JVM：**168 suites / 930 tests / 0 failures / 0 errors / 0 skipped**；其中新增 `WebSocketLivenessTest` 3 项。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：冷启动在线；历史页打开、图片查看器保存原图后返回历史页，Snackbar 正常显示“已保存到相册：… (3).png”；历史页图片“分享”正常拉起系统分享面板；Channel 事件按顺序送达，未触发崩溃或重复事件。
+- **复审**：审核会话两轮 **CONDITIONAL** 后 **APPROVED**；建议提交信息 `fix: 收口 R4-28 历史事件与 WebSocket 重连`。
+- **提交**：本批提交为 `fix: 收口 R4-28 历史事件与 WebSocket 重连`。

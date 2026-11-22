@@ -31,12 +31,14 @@ import io.github.xiaowu20245.nekopaint.data.repository.mergeHistoryArchives
 import io.github.xiaowu20245.nekopaint.data.repository.mergeTaskArchives
 import io.github.xiaowu20245.nekopaint.data.repository.sameEndpointServerIds
 import io.github.xiaowu20245.nekopaint.di.AppContainer
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -81,6 +83,19 @@ sealed interface HistoryEditNotice {
     data class Error(val message: NekoMessage) : HistoryEditNotice
 }
 
+/**
+ * 历史页一次性事件。
+ *
+ * 通过 [HistoryViewModel.events] 按到达顺序排队消费；每个事件只交付给一个收集者，
+ * 适用于“操作完成 -> 当前页面处理 Snackbar/跳转”的场景。
+ */
+sealed interface HistoryEvent {
+    data class Resubmit(val notice: HistoryNotice) : HistoryEvent
+    data class Save(val notice: SaveNotice) : HistoryEvent
+    data class Share(val notice: ShareNotice) : HistoryEvent
+    data class Edit(val notice: HistoryEditNotice) : HistoryEvent
+}
+
 enum class HistoryViewMode {
     TIMELINE,
     GRID,
@@ -112,22 +127,16 @@ data class HistoryUiState(
     val error: NekoMessage? = null,
     val refreshing: Boolean = false,
     val resubmitting: Boolean = false,
-    val notice: HistoryNotice? = null,
     val savingImageUrl: String? = null,
-    val saveNotice: SaveNotice? = null,
     val sharingImageUrl: String? = null,
-    val shareNotice: ShareNotice? = null,
     val showTempPreviews: Boolean = false,
     val hasMoreHistory: Boolean = false,
     val loadingMoreHistory: Boolean = false,
     val deletingPromptIds: Set<String> = emptySet(),
     val clearingHistory: Boolean = false,
-    val editNotice: HistoryEditNotice? = null,
     val viewMode: HistoryViewMode = HistoryViewMode.TIMELINE,
     val filter: HistoryFilter = HistoryFilter.ALL,
     val exporting: Boolean = false,
-    val exportNotice: String? = null,
-    val refillNotice: String? = null,
 )
 
 class HistoryViewModel(
@@ -216,6 +225,8 @@ class HistoryViewModel(
 
     private val editState = MutableStateFlow(EditState())
     private val customViewState = MutableStateFlow(CustomViewState())
+    private val eventChannel = Channel<HistoryEvent>(Channel.BUFFERED)
+    val events = eventChannel.receiveAsFlow()
 
     private val combinedEditState = combine(editState, customViewState) { edit, custom ->
         edit to custom
@@ -259,22 +270,16 @@ class HistoryViewModel(
             error = runtime.error,
             refreshing = runtime.refreshing,
             resubmitting = operation.resubmit.submitting,
-            notice = operation.resubmit.notice,
             savingImageUrl = operation.save.savingUrl,
-            saveNotice = operation.save.notice,
             sharingImageUrl = operation.share.sharingUrl,
-            shareNotice = operation.share.notice,
             showTempPreviews = showTempPreviews,
             hasMoreHistory = runtime.hasMore,
             loadingMoreHistory = runtime.loadingMore,
             deletingPromptIds = edit.deletingPromptIds,
             clearingHistory = edit.clearing,
-            editNotice = edit.notice,
             viewMode = custom.viewMode,
             filter = custom.filter,
             exporting = custom.exporting,
-            exportNotice = custom.exportNotice,
-            refillNotice = custom.refillNotice,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -319,7 +324,8 @@ class HistoryViewModel(
         viewModelScope.launch {
             val result = workflowRepository.resubmit(task)
             val notice = historyNoticeFor(result)
-            resubmitState.value = ResubmitState(submitting = false, notice = notice)
+            resubmitState.value = ResubmitState(submitting = false)
+            eventChannel.trySend(HistoryEvent.Resubmit(notice))
             if (result is WorkflowSubmitResult.Success ||
                 result is WorkflowSubmitResult.Unknown
             ) {
@@ -328,56 +334,46 @@ class HistoryViewModel(
         }
     }
 
-    fun consumeNotice() {
-        resubmitState.value = resubmitState.value.copy(notice = null)
-    }
-
     fun saveImage(image: HistoryImage) {
         if (saveState.value.savingUrl != null) return
         val url = image.url
         if (url.isNullOrBlank()) {
-            saveState.value = SaveState(notice = SaveNotice.Failure("图片地址无效"))
+            eventChannel.trySend(HistoryEvent.Save(SaveNotice.Failure("图片地址无效")))
             return
         }
         saveState.value = SaveState(savingUrl = url)
         viewModelScope.launch {
             val result = imageSaver.save(url, image.filename)
-            saveState.value = SaveState(
-                notice = result.fold(
+            saveState.value = SaveState()
+            eventChannel.trySend(HistoryEvent.Save(
+                result.fold(
                     onSuccess = { SaveNotice.Success(it.uri, it.displayName) },
                     onFailure = { SaveNotice.Failure(it.message ?: "保存失败") },
                 ),
-            )
+            ))
         }
-    }
-
-    fun consumeSaveNotice() {
-        saveState.value = saveState.value.copy(notice = null)
     }
 
     fun shareImage(image: HistoryImage) {
         if (shareState.value.sharingUrl != null) return
         val url = image.url
         if (url.isNullOrBlank()) {
-            shareState.value = ShareState(notice = ShareNotice.Failure("图片地址无效"))
+            eventChannel.trySend(HistoryEvent.Share(ShareNotice.Failure("图片地址无效")))
             return
         }
         shareState.value = ShareState(sharingUrl = url)
         viewModelScope.launch {
             val result = imageShareManager.share(url, image.filename)
-            shareState.value = ShareState(
-                notice = result.fold(
+            shareState.value = ShareState()
+            eventChannel.trySend(HistoryEvent.Share(
+                result.fold(
                     onSuccess = {
                         ShareNotice.Success(it.uri, it.mimeType, it.displayName)
                     },
                     onFailure = { ShareNotice.Failure(it.message ?: "分享准备失败") },
                 ),
-            )
+            ))
         }
-    }
-
-    fun consumeShareNotice() {
-        shareState.value = shareState.value.copy(notice = null)
     }
 
     fun setShowTempPreviews(value: Boolean) {
@@ -409,18 +405,16 @@ class HistoryViewModel(
             }
             val deletable = promptIds intersect targetPromptIds
             if (deletable.isEmpty()) {
-                editState.value = editState.value.copy(
-                    notice = HistoryEditNotice.Error(
+                eventChannel.trySend(HistoryEvent.Edit(
+                    HistoryEditNotice.Error(
                         NekoMessage(NekoMessageKey.HISTORY_DELETE_CURRENT_HOST),
                     ),
-                )
+                ))
                 return@launch
             }
             editState.value = editState.value.copy(deletingPromptIds = deletable)
             val result = taskManager.deleteHistory(deletable)
-            editState.value = editState.value.copy(
-                deletingPromptIds = emptySet(),
-                notice = result.fold(
+            val notice = result.fold(
                     onSuccess = {
                         val archivedSnapshot = archivedEntries.value
                         archivedEntries.update { entries ->
@@ -447,8 +441,9 @@ class HistoryViewModel(
                             it.toNekoMessage(NekoMessageKey.HISTORY_DELETE_FAILED),
                         )
                     },
-                ),
-            )
+                )
+            editState.value = editState.value.copy(deletingPromptIds = emptySet())
+            eventChannel.trySend(HistoryEvent.Edit(notice))
         }
     }
 
@@ -458,9 +453,7 @@ class HistoryViewModel(
         viewModelScope.launch {
             val activeServerIds = activeHostServerIds()
             val result = taskManager.clearHistory()
-            editState.value = editState.value.copy(
-                clearing = false,
-                notice = result.fold(
+            val notice = result.fold(
                     onSuccess = {
                         archivedEntries.update { entries ->
                             entries.filterNot {
@@ -480,8 +473,9 @@ class HistoryViewModel(
                             it.toNekoMessage(NekoMessageKey.HISTORY_CLEAR_FAILED),
                         )
                     },
-                ),
-            )
+                )
+            editState.value = editState.value.copy(clearing = false)
+            eventChannel.trySend(HistoryEvent.Edit(notice))
         }
     }
 
@@ -493,10 +487,6 @@ class HistoryViewModel(
         val activeProfile = servers.firstOrNull { it.id == activeId }
         if (activeProfile == null) return setOf(activeId)
         return sameEndpointServerIds(servers, activeProfile.id)
-    }
-
-    fun consumeEditNotice() {
-        editState.value = editState.value.copy(notice = null)
     }
 
     fun setViewMode(mode: HistoryViewMode) {
@@ -540,21 +530,11 @@ class HistoryViewModel(
         }
     }
 
-    fun clearRefillNotice() {
-        customViewState.value = customViewState.value.copy(refillNotice = null)
-    }
-
-    fun clearExportNotice() {
-        customViewState.value = customViewState.value.copy(exportNotice = null)
-    }
-
     private data class CustomViewState(
         val viewMode: HistoryViewMode = HistoryViewMode.TIMELINE,
         val filter: HistoryFilter = HistoryFilter.ALL,
         val selectedHostId: String? = null,
         val exporting: Boolean = false,
-        val exportNotice: String? = null,
-        val refillNotice: String? = null,
     )
 
     private data class ServerState(
@@ -572,17 +552,14 @@ class HistoryViewModel(
 
     private data class ResubmitState(
         val submitting: Boolean = false,
-        val notice: HistoryNotice? = null,
     )
 
     private data class SaveState(
         val savingUrl: String? = null,
-        val notice: SaveNotice? = null,
     )
 
     private data class ShareState(
         val sharingUrl: String? = null,
-        val notice: ShareNotice? = null,
     )
 
     private data class OperationState(
@@ -601,7 +578,6 @@ class HistoryViewModel(
     private data class EditState(
         val deletingPromptIds: Set<String> = emptySet(),
         val clearing: Boolean = false,
-        val notice: HistoryEditNotice? = null,
     )
 
     companion object {

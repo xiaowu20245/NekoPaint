@@ -6,6 +6,7 @@ import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,9 +20,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
@@ -86,11 +89,19 @@ data class ComfyEventEnvelope(
     val event: ComfyEvent,
 )
 
+internal fun isWebSocketStale(
+    lastSeenAt: Long,
+    now: Long,
+    timeoutMs: Long = NetworkConfig.WebSocketLivenessTimeoutMs,
+): Boolean = lastSeenAt > 0L && now - lastSeenAt >= timeoutMs
+
+@OptIn(FlowPreview::class)
 class ComfyWebSocketManager(
     private val client: OkHttpClient,
     private val json: Json,
     private val serverConfigStore: ServerConfigStore,
     private val clientIdStore: ClientIdStore,
+    private val networkMonitor: NetworkMonitor? = null,
 ) {
 
     private val scope = CoroutineScope(
@@ -110,9 +121,23 @@ class ComfyWebSocketManager(
 
     private val connectionToken = AtomicLong(0L)
     private val socketToken = AtomicLong(0L)
+    private val lastSeenAt = AtomicLong(0L)
 
+    @Volatile
     private var job: Job? = null
+
+    @Volatile
     private var socket: WebSocket? = null
+
+    init {
+        networkMonitor?.let { monitor ->
+            scope.launch {
+                monitor.available
+                    .debounce(500)
+                    .collect { reconnectIfOnline() }
+            }
+        }
+    }
 
     fun start() {
         if (job?.isActive == true) return
@@ -157,6 +182,27 @@ class ComfyWebSocketManager(
         _connection.value = ComfyConnectionState.Offline
     }
 
+    /**
+     * 系统网络恢复/切换后主动重建 WebSocket。
+     *
+     * 只在已经在线时触发，避免 App 冷启动注册网络回调时产生一次无意义的重连。
+     */
+    private fun reconnectIfOnline() {
+        if (_connection.value != ComfyConnectionState.Online) return
+        scope.launch {
+            if (job?.isActive != true) return@launch
+            AppLog.d("websocket network changed, reconnecting")
+            connectionToken.incrementAndGet()
+            socketToken.incrementAndGet()
+            job?.cancel()
+            job = null
+            socket?.close(1000, null)
+            socket = null
+            _connection.value = ComfyConnectionState.Reconnecting
+            start()
+        }
+    }
+
     private suspend fun connectLoop(endpoint: ServerEndpoint, token: Long) {
         var backoffMs = NetworkConfig.WebSocketBackoffInitialMs
         while (currentCoroutineContext().isActive) {
@@ -181,12 +227,14 @@ class ComfyWebSocketManager(
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     if (token != connectionToken.get() || attemptToken != socketToken.get()) return
                     backoffMs = NetworkConfig.WebSocketBackoffInitialMs
+                    lastSeenAt.set(System.currentTimeMillis())
                     _connection.value = ComfyConnectionState.Online
                     connected.complete(Unit)
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     if (token != connectionToken.get() || attemptToken != socketToken.get()) return
+                    lastSeenAt.set(System.currentTimeMillis())
                     eventParser.parse(text)?.let {
                         _events.tryEmit(
                             ComfyEventEnvelope(endpoint.endpointKey, token, attemptToken, it),
@@ -237,7 +285,23 @@ class ComfyWebSocketManager(
 
             try {
                 withTimeout(NetworkConfig.WebSocketConnectTimeoutMs) { connected.await() }
-                closed.await()
+                lastSeenAt.set(System.currentTimeMillis())
+                // 连接建立后按 last-seen 做应用级半开检测：长时间无任何事件则主动重连。
+                while (currentCoroutineContext().isActive && !closed.isCompleted) {
+                    withTimeoutOrNull(NetworkConfig.WebSocketLivenessCheckMs) {
+                        closed.await()
+                    }
+                    if (closed.isCompleted) break
+                    if (isWebSocketStale(
+                            lastSeenAt = lastSeenAt.get(),
+                            now = System.currentTimeMillis(),
+                        )
+                    ) {
+                        AppLog.w("websocket liveness timeout, reconnecting")
+                        ws.cancel()
+                        break
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 ws.cancel()
                 // withTimeout 超时也会抛 CancellationException，但协程本身没被取消；

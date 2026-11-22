@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +91,7 @@ fun HistoryDetailScreen(
     onTitleChange: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as NekoPaintApplication
     val viewModel: HistoryViewModel = viewModel(
         factory = HistoryViewModel.factory(app.container),
@@ -163,128 +165,94 @@ fun HistoryDetailScreen(
         }
     }
 
-    val noticeText = state.notice?.let { notice ->
-        when (notice) {
-            is HistoryNotice.Success -> if (notice.warning != null) {
-                stringResource(
-                    R.string.history_resubmit_success_warning,
-                    notice.promptId.take(8),
-                    notice.warning.asString(),
-                )
-            } else {
-                stringResource(
-                    R.string.history_resubmit_success,
-                    notice.promptId.take(8),
-                )
-            }
-
-            HistoryNotice.NoServer -> stringResource(R.string.workflow_submit_no_server)
-            is HistoryNotice.Error -> notice.message.asString()
-
-            is HistoryNotice.Unknown -> stringResource(
-                R.string.history_resubmit_unknown,
-                notice.message.asString(),
-                notice.promptId.take(8),
-            )
-        }
-    }
-
-    LaunchedEffect(noticeText) {
-        noticeText?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            viewModel.consumeNotice()
-        }
-    }
-
-    val saveNotice = state.saveNotice
-    val saveSuccessMessage = (saveNotice as? SaveNotice.Success)?.let { notice ->
-        stringResource(R.string.image_saved, notice.displayName)
-    }
-    val saveFailureMessage = (saveNotice as? SaveNotice.Failure)?.let { notice ->
-        stringResource(R.string.image_save_failed, notice.message)
-    }
     val savedViewLabel = stringResource(R.string.image_saved_view)
-    val shareNotice = state.shareNotice
-    val shareFailureMessage = (shareNotice as? ShareNotice.Failure)?.let { notice ->
-        stringResource(R.string.image_share_failed, notice.message)
-    }
     val shareChooserTitle = stringResource(R.string.image_share_chooser)
 
-    LaunchedEffect(saveNotice) {
-        when (saveNotice) {
-            is SaveNotice.Success -> {
-                if (saveSuccessMessage != null) {
-                    val result = snackbarHostState.showSnackbar(
-                        message = saveSuccessMessage,
-                        actionLabel = savedViewLabel,
-                        duration = SnackbarDuration.Long,
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is HistoryEvent.Resubmit -> {
+                    val notice = event.notice
+                    val message = when (notice) {
+                        is HistoryNotice.Success -> if (notice.warning != null) {
+                            resources.getString(
+                                R.string.history_resubmit_success_warning,
+                                notice.promptId.take(8),
+                                notice.warning.asString(context),
+                            )
+                        } else {
+                            resources.getString(
+                                R.string.history_resubmit_success,
+                                notice.promptId.take(8),
+                            )
+                        }
+
+                        HistoryNotice.NoServer -> resources.getString(
+                            R.string.workflow_submit_no_server,
+                        )
+
+                        is HistoryNotice.Error -> notice.message.asString(context)
+                        is HistoryNotice.Unknown -> resources.getString(
+                            R.string.history_resubmit_unknown,
+                            notice.message.asString(context),
+                            notice.promptId.take(8),
+                        )
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
+
+                is HistoryEvent.Save -> when (val notice = event.notice) {
+                    is SaveNotice.Success -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.image_saved, notice.displayName),
+                            actionLabel = savedViewLabel,
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(notice.uri, "image/*")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            runCatching { context.startActivity(intent) }
+                        }
+                    }
+
+                    is SaveNotice.Failure -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.image_save_failed, notice.message),
                     )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(saveNotice.uri, "image/*")
+                }
+
+                is HistoryEvent.Share -> when (val notice = event.notice) {
+                    is ShareNotice.Success -> {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = notice.mimeType
+                            putExtra(Intent.EXTRA_STREAM, notice.uri)
+                            clipData = ClipData.newRawUri("image", notice.uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        runCatching { context.startActivity(intent) }
+                        val chooser = Intent.createChooser(sendIntent, shareChooserTitle).apply {
+                            // Chooser 预览也会读取 URI，必须把授权标志带到外层 Intent。
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching { context.startActivity(chooser) }
                     }
+
+                    is ShareNotice.Failure -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.image_share_failed, notice.message),
+                    )
                 }
-                viewModel.consumeSaveNotice()
-            }
 
-            is SaveNotice.Failure -> {
-                if (saveFailureMessage != null) {
-                    snackbarHostState.showSnackbar(saveFailureMessage)
+                is HistoryEvent.Edit -> when (val notice = event.notice) {
+                    HistoryEditNotice.Deleted -> onBack()
+                    is HistoryEditNotice.Error -> snackbarHostState.showSnackbar(
+                        resources.getString(
+                            R.string.history_edit_failed,
+                            notice.message.asString(context),
+                        ),
+                    )
+                    HistoryEditNotice.Cleared -> Unit
                 }
-                viewModel.consumeSaveNotice()
             }
-
-            null -> Unit
-        }
-    }
-
-    LaunchedEffect(shareNotice) {
-        when (shareNotice) {
-            is ShareNotice.Success -> {
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = shareNotice.mimeType
-                    putExtra(Intent.EXTRA_STREAM, shareNotice.uri)
-                    clipData = ClipData.newRawUri("image", shareNotice.uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                val chooser = Intent.createChooser(sendIntent, shareChooserTitle).apply {
-                    // Chooser 预览也会读取 URI，必须把授权标志带到外层 Intent。
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                runCatching { context.startActivity(chooser) }
-                viewModel.consumeShareNotice()
-            }
-
-            is ShareNotice.Failure -> {
-                if (shareFailureMessage != null) {
-                    snackbarHostState.showSnackbar(shareFailureMessage)
-                }
-                viewModel.consumeShareNotice()
-            }
-
-            null -> Unit
-        }
-    }
-
-    val editErrorMessage = (state.editNotice as? HistoryEditNotice.Error)?.let { notice ->
-        stringResource(R.string.history_edit_failed, notice.message.asString())
-    }
-    LaunchedEffect(state.editNotice) {
-        when (val notice = state.editNotice) {
-            HistoryEditNotice.Deleted -> {
-                viewModel.consumeEditNotice()
-                onBack()
-            }
-
-            is HistoryEditNotice.Error -> {
-                snackbarHostState.showSnackbar(editErrorMessage.orEmpty())
-                viewModel.consumeEditNotice()
-            }
-
-            HistoryEditNotice.Cleared, null -> Unit
         }
     }
 
