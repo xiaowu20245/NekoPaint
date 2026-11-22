@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -338,10 +340,19 @@ private fun LightboxBottomAction(
 fun HistorySubcomposeImage(
     url: String?,
     modifier: Modifier = Modifier,
+    imageDescription: String? = null,
 ) {
     if (url.isNullOrBlank()) {
         Box(
-            modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            modifier = modifier
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .then(
+                    if (imageDescription != null) {
+                        Modifier.semantics { this.contentDescription = imageDescription }
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -356,8 +367,7 @@ fun HistorySubcomposeImage(
 
     SubcomposeAsyncImage(
         model = url,
-        // 装饰性缩略图：外层卡片/网格已提供语义描述，避免重复朗读。
-        contentDescription = null,
+        contentDescription = imageDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier,
         loading = {
@@ -509,6 +519,10 @@ internal fun HistoryDetailDrawerContent(
                             translationX = offset.x,
                             translationY = offset.y,
                         ),
+                    imageDescription = stringResource(
+                        R.string.history_image_description,
+                        image.filename,
+                    ),
                 )
             }
         }

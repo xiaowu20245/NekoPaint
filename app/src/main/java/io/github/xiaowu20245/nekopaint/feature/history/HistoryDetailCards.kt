@@ -370,6 +370,10 @@ internal fun DetailOutputsCard(
                                     HistorySubcomposeImage(
                                         url = image.url,
                                         modifier = Modifier.fillMaxSize(),
+                                        imageDescription = stringResource(
+                                            R.string.history_image_description,
+                                            image.filename,
+                                        ),
                                     )
                                     DetailImageTag(
                                         type = image.type,

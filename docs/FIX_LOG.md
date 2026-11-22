@@ -1691,3 +1691,26 @@ git diff --check
   - API37：服务器页与工作流页 FAB 均为 `primary` 深色；已有服务器时点“添加服务器”不再弹 HTTP 提示，表单直接出现且“取消”可见；工作流重命名弹窗按钮为“取消 / 重命名”。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 统一服务器与工作流 FAB 及弹窗行为`。
 - **提交**：本批提交为 `fix: 统一服务器与工作流 FAB 及弹窗行为`。
+
+## 78. 历史图片 key、大字体指标与开关语义（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `1bb1909`；未提交。
+- **R4-13 历史图片 key**
+  - `HistoryList.kt` 横向图片 `LazyRow` 从 `items(images.size)` 改为按稳定 key 渲染。
+  - key 使用 `filename|subfolder|type|url#index`；仅在同一 entry 内图片完全重复时用 index 去重，避免重复 key 崩溃。
+  - `CompactAlbumView` 与蒙版选图已有的重复 key 修复保持不变。
+- **R4-32 开关与词条语义**
+  - `SettingsSwitchRow` 整行改用 `Modifier.toggleable(role = Role.Switch)`，`Switch` 的 `onCheckedChange = null`；读屏和触控都只有整行一个开关目标。
+  - `PromptPartChip` 的 `×` 点击区补 `contentDescription = “删除标签 <词条名>”`，内部 `×` 文本用 `clearAndSetSemantics` 避免重复朗读。
+  - `HistorySubcomposeImage` 新增 `imageDescription`；时间线、相册、网格、详情和查看器均传入“历史图片：<文件名>”，占位图分支也挂载同一语义。
+- **R4-34 大字体长文本（部分收口）**
+  - `SystemMetric` 在 `fontScale >= 1.5` 时改为上下排布，值允许 2 行；1.0x 保持原左右布局。
+  - GPU 卡名称在大字体下允许 2 行，VRAM 详情允许 3 行。
+  - API37 2.0x 下 `PyTorch 2.9.1+cu128`、`NVIDIA GeForce RTX 5060 Laptop` 与 VRAM 详情均可完整阅读。
+  - 服务器名称、URL、折叠态指标等仍为单行，2.0x 下仍会省略；R4-34 继续保持部分修复。
+- **验证**
+  - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：外观页三行开关各只有一个 `clickable+checkable` 节点（整行 996px @3x，约 332dp），点击行可切换；历史缩略图暴露 `content-desc=“历史图片：ComfyUI高清修复_00113_.png”`；服务器展开卡 2.0x 下 PyTorch/GPU/VRAM 多行显示；字体缩放已恢复 1.0。
+- **复审**：审核会话先 **CONDITIONAL**，补齐历史缩略图语义与 996px 单位后 **APPROVED**；建议提交信息 `fix: 收口历史图片 key、缩略图语义与大字体指标`。
+- **提交**：本批提交为 `fix: 收口历史图片 key、缩略图语义与大字体指标`。

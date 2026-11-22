@@ -365,6 +365,7 @@
     <string name="history_status_unknown">未知</string>
     <string name="history_ask_neko_i">问问 Neko I</string>
     <string name="history_no_images">无图片</string>
+    <string name="history_image_description">历史图片：%1$s</string>
     <string name="history_time">时间：%1$s</string>
     <string name="history_duration_seconds">%1$d 秒</string>
     <string name="history_duration_minutes">%1$d 分 %2$d 秒</string>

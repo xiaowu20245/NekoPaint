@@ -271,7 +271,11 @@ private fun TimelineBatchCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    items(images.size) { index ->
+                    items(
+                        count = images.size,
+                        // index 仅用于同 entry 内完全重复图片的去重，图片列表本身是历史快照。
+                        key = { index -> "${images[index].stableKey()}#$index" },
+                    ) { index ->
                         val image = images[index]
                         Box(
                             modifier = Modifier
@@ -286,6 +290,10 @@ private fun TimelineBatchCard(
                                     .combinedClickable(
                                         onClick = { onImageClick(index) },
                                     ),
+                                imageDescription = stringResource(
+                                    R.string.history_image_description,
+                                    image.filename,
+                                ),
                             )
 
                             // Type tag: "成图" / "草稿"
@@ -552,6 +560,10 @@ private fun GalleryGridCard(
                     HistorySubcomposeImage(
                         url = image.url,
                         modifier = Modifier.fillMaxSize(),
+                        imageDescription = stringResource(
+                            R.string.history_image_description,
+                            image.filename,
+                        ),
                     )
                 } else {
                     Box(
@@ -709,6 +721,10 @@ internal fun CompactAlbumView(
                 HistorySubcomposeImage(
                     url = image.url,
                     modifier = Modifier.fillMaxSize(),
+                    imageDescription = stringResource(
+                        R.string.history_image_description,
+                        image.filename,
+                    ),
                 )
 
                 HostBadge(
@@ -770,3 +786,6 @@ internal fun CompactAlbumView(
 }
 
 // ---------------- REUSABLE SUBCOMPOSE IMAGE WITH FAILURE DEGRADATION ----------------
+
+private fun HistoryImage.stableKey(): String =
+    "$filename|$subfolder|$type|${url.orEmpty()}"

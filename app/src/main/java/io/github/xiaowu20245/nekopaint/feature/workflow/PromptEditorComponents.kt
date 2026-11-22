@@ -52,6 +52,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -348,6 +352,7 @@ internal fun PromptPartChip(
     val isGroup = group != null
     val zh = if (isGroup) null else PromptTagCatalog.zhFor(part)
     val matched = zh != null
+    val removeDescription = stringResource(R.string.prompt_lexicon_custom_delete, part)
     val backgroundColor = when {
         isGroup -> MaterialTheme.colorScheme.primary
         matched -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
@@ -397,14 +402,17 @@ internal fun PromptPartChip(
                 .align(Alignment.TopEnd)
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(6.dp))
-                .clickable(onClick = onRemove),
+                .clickable(role = Role.Button, onClick = onRemove)
+                .semantics { contentDescription = removeDescription },
             contentAlignment = Alignment.TopCenter,
         ) {
             Text(
                 text = "×",
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor.copy(alpha = 0.75f),
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clearAndSetSemantics {},
             )
         }
     }

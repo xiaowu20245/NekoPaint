@@ -595,6 +595,7 @@
 | 2026-11-22 | V1.0 | 触控热区收口与任务页滑动切换 | 已完成 | 任务页 SegmentPill 点击层 38→48dp，按压深色仅覆盖胶囊；工作流“管理常用项”外层 48dp 点击层、内层 32dp 视觉；任务页改用 HorizontalPager，支持左右滑动队列/历史，顶栏选中态与操作同步；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 滑动与点击验证 |
 | 2026-11-22 | V1.0 | AI 服务页下拉与输入框定高 | 已完成 | 服务商预设由横向 Chip 改为 ExposedDropdownMenuBox 下拉，选中项显示预设名/自定义；模型标签缩短为单行，文本/视觉模型输入框保持 56dp 等高，聚焦输入不再改变高度；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 下拉与输入验证 |
 | 2026-11-22 | V1.0 | 对话框与 FAB 一致性 | 已完成 | 服务器/工作流 FAB 统一 primary/onPrimary；工作流重命名确认按钮改为中文“重命名”；首次添加服务器也显示“取消”；HTTP 安全提示只在首次添加弹出；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 两页 FAB、二次添加与重命名弹窗验证 |
+| 2026-11-22 | V1.0 | 历史图片 key 与大字体可访问性 | 已完成 | HistoryList 横向图片改用稳定 key；设置开关整行唯一 toggleable，Switch 不再重复可点击；提示词词条 × 增加“删除标签 <名称>”语义；服务器系统指标在 ≥1.5x 上下排布，PyTorch/GPU/VRAM 允许多行；R4-34 仍留服务器标题/URL 等 2.0x 收口；167 suites / 926 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 
