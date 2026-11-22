@@ -47,6 +47,8 @@ data class WorkflowDetailUiState(
     val dirty: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
+    /** 仅显式“保存配置”成功时置 true，用于一次性 Snackbar。 */
+    val savedNotice: Boolean = false,
     val submitting: Boolean = false,
     val batchCount: Int = 1,
     val seedStrategy: SeedStrategy = SeedStrategy.RANDOM,

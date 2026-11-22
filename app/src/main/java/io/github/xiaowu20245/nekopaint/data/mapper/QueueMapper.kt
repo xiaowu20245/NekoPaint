@@ -7,6 +7,7 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.QueueSnapshot
 import io.github.xiaowu20245.nekopaint.core.network.ComfyImageUrlBuilder
 import io.github.xiaowu20245.nekopaint.core.network.HistoryItemDto
 import io.github.xiaowu20245.nekopaint.core.network.QueueDto
+import io.github.xiaowu20245.nekopaint.core.workflow.HistoryPromptMetadataParser
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -117,6 +118,7 @@ object QueueMapper {
             status?.statusStr == "error" || status?.completed == false -> "failed"
             else -> "unknown"
         }
+        val metadata = HistoryPromptMetadataParser.fromPromptJson(prompt)
 
         return HistoryEntry(
             promptId = promptId,
@@ -128,6 +130,16 @@ object QueueMapper {
             images = images,
             errorNodeId = (errorData?.get("node_id") as? JsonPrimitive)?.contentOrNull,
             errorMessage = errorMessage,
+            prompt = metadata.prompt,
+            negativePrompt = metadata.negativePrompt,
+            seed = metadata.seed,
+            steps = metadata.steps,
+            cfg = metadata.cfg,
+            sampler = metadata.sampler,
+            scheduler = metadata.scheduler,
+            model = metadata.model,
+            width = metadata.width,
+            height = metadata.height,
         )
     }
 

@@ -388,6 +388,8 @@ class WorkflowDetailViewModel(
 
     fun clearSaved() = uiStateController.clearSaved()
 
+    fun clearSavedNotice() = uiStateController.clearSavedNotice()
+
     fun stepBatchCount(delta: Int) {
         _uiState.update { state ->
             state.copy(batchCount = (state.batchCount + delta).coerceIn(1, 16))
@@ -628,6 +630,7 @@ class WorkflowDetailViewModel(
                     saving = false,
                     dirty = result.isFailure,
                     saved = result.isSuccess && activePresetName == null,
+                    savedNotice = result.isSuccess && activePresetName == null,
                     presetNotice = if (result.isSuccess && activePresetName != null) {
                         PresetNotice.Updated(activePresetName)
                     } else {

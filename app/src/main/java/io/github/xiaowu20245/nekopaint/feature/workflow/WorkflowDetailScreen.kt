@@ -174,10 +174,10 @@ fun WorkflowDetailScreen(
         onDispose { onTopBarActionChange(null) }
     }
 
-    LaunchedEffect(state.saved) {
-        if (state.saved) {
+    LaunchedEffect(state.savedNotice) {
+        if (state.savedNotice) {
             snackbarHostState.showSnackbar(savedMessage)
-            viewModel.clearSaved()
+            viewModel.clearSavedNotice()
         }
     }
     LaunchedEffect(presetNoticeMessage) {

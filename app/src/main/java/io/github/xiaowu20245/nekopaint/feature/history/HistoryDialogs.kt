@@ -428,7 +428,7 @@ internal fun HistoryDetailDrawerContent(
     onAskNekoI: () -> Unit,
     onCopyPrompt: (String) -> Unit,
 ) {
-    val metadata = HistoryMetadataExtractor.extract(task)
+    val metadata = HistoryMetadataExtractor.extract(task, entry)
     val promptText = metadata.prompt ?: HistoryMetadataExtractor.extractPrompt(task, null).orEmpty()
 
     var scale by remember { mutableFloatStateOf(1f) }

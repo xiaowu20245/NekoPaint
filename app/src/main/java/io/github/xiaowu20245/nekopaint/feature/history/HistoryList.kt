@@ -115,7 +115,7 @@ internal fun TimelineBatchView(
                 val task = tasksById[entry.promptId]
                 val selected = entry.promptId in selectedIds
                 val images = entry.visibleImages(showTempPreviews)
-                val metadata = HistoryMetadataExtractor.extract(task)
+                val metadata = HistoryMetadataExtractor.extract(task, entry)
                 val isActiveHost = entry.serverId in activeServerIds
 
                 TimelineBatchCard(
@@ -463,7 +463,7 @@ internal fun GalleryGridView(
             val selected = entry.promptId in selectedIds
             val images = entry.visibleImages(showTempPreviews)
             val firstImage = images.firstOrNull()
-            val metadata = HistoryMetadataExtractor.extract(task)
+            val metadata = HistoryMetadataExtractor.extract(task, entry)
 
             GalleryGridCard(
                 entry = entry,

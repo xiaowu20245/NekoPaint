@@ -37,6 +37,16 @@ data class HistoryEntry(
     val images: List<HistoryImage>,
     val errorNodeId: String?,
     val errorMessage: String?,
+    val prompt: String? = null,
+    val negativePrompt: String? = null,
+    val seed: String? = null,
+    val steps: String? = null,
+    val cfg: String? = null,
+    val sampler: String? = null,
+    val scheduler: String? = null,
+    val model: String? = null,
+    val width: String? = null,
+    val height: String? = null,
 )
 
 /** 当前运行任务的最新采样预览帧。 */

@@ -130,6 +130,14 @@ fun AppearanceSettingsScreen() {
                 )
                 SettingsRowDivider()
                 SettingsSwitchRow(
+                    icon = NekoIcons.ImageFrame,
+                    title = stringResource(R.string.settings_live_preview_title),
+                    summary = stringResource(R.string.settings_live_preview_desc),
+                    checked = state.showLivePreview,
+                    onCheckedChange = viewModel::setShowLivePreview,
+                )
+                SettingsRowDivider()
+                SettingsSwitchRow(
                     icon = NekoIcons.Stopwatch,
                     title = stringResource(R.string.settings_notify_task_title),
                     summary = stringResource(R.string.settings_notify_task_desc),

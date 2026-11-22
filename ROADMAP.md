@@ -601,6 +601,7 @@
 | 2026-11-22 | V1.0 | R4-35 设计令牌收口 | 已完成 | 新增 NekoRadius xxs/smPlus/mdPlus 与 NekoShape.pill；169 处圆角、25 处 feature 字号、AvatarCropDialog 硬编码色全部收敛到令牌；design/tokens.json 同步；167 suites / 927 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 四页视觉验证 |
 | 2026-11-22 | V1.0 | R4-28 历史事件与 WS 重连 | 已完成 | `HistoryUiState` 四类 notice 收敛为 `Channel<HistoryEvent>(BUFFERED)` 队列，删除死字段；新增 `NetworkMonitor` 网络恢复主动重连；`lastSeenAt` 半开检测（15s 检查/180s 超时）；新增 3 项 liveness 测试；168 suites / 930 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 历史保存/分享验证 |
 | 2026-11-22 | V1.1 | 队列实时采样预览 | 已完成 | 解析 ComfyUI WebSocket 二进制预览帧（8 字节头，JPEG/PNG），200ms 节流并归属 activePromptId；TaskManager 暴露最新 TaskPreview，运行卡显示“实时预览”；新增 5 项解析测试；169 suites / 935 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 + 真实 ComfyUI 验证 |
+| 2026-11-22 | V1.1 | 提交通知、历史参数与预览开关 | 已完成 | 提交成功不再触发持久“已保存”Snackbar，改用一次性 savedNotice；新增 HistoryPromptMetadataParser，从 /history 完整 prompt 提取提示词/采样器/步数/模型/尺寸；实时采样预览新增设置开关（默认开启）；170 suites / 937 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 历史卡与开关验证 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 

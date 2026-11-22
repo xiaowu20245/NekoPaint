@@ -36,6 +36,8 @@ internal object WorkflowDetailOperationPolicy {
                 submittedBatchCount = operation.success,
                 dirty = operation.executionValuesPersisted == false,
                 saved = operation.executionValuesPersisted != false,
+                // 提交成功只更新持久化状态，不触发“配置已保存”Snackbar。
+                savedNotice = false,
                 submitError = operation.successSubmitError(),
             ),
         )
@@ -51,6 +53,7 @@ internal object WorkflowDetailOperationPolicy {
                     submittedBatchCount = operation.success,
                     dirty = operation.executionValuesPersisted == false,
                     saved = operation.executionValuesPersisted != false,
+                    savedNotice = false,
                     fieldErrors = fieldErrors,
                     submitError = SubmitErrorUi(
                         message = operation.message

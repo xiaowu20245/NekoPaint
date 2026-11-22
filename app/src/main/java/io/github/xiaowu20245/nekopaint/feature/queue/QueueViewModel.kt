@@ -26,6 +26,7 @@ data class QueueUiState(
     val queue: QueueSnapshot? = null,
     val progress: Map<String, TaskProgress> = emptyMap(),
     val preview: TaskPreview? = null,
+    val showLivePreview: Boolean = true,
     val tasks: List<TaskRecord> = emptyList(),
     val connection: ComfyConnectionState = ComfyConnectionState.Offline,
     val queueRemaining: Int = 0,
@@ -45,6 +46,7 @@ class QueueViewModel(
     private val workflowRepository: WorkflowRepository,
     private val operationScope: CoroutineScope,
     private val activeServerId: Flow<String?>,
+    private val showLivePreview: Flow<Boolean>,
 ) : ViewModel() {
 
     private val retryController = QueuePendingRetryController(
@@ -67,12 +69,14 @@ class QueueViewModel(
         taskManager.connection,
         taskManager.queueRemaining,
         activeServerId,
-    ) { data, connection, remaining, serverId ->
+        showLivePreview,
+    ) { data, connection, remaining, serverId, livePreview ->
         QueueUiState(
             queue = data.queue,
             progress = data.progress,
             tasks = data.tasks,
             preview = data.preview,
+            showLivePreview = livePreview,
             connection = connection,
             queueRemaining = data.queue?.pending?.size ?: remaining,
             configured = !serverId.isNullOrBlank(),
@@ -155,6 +159,7 @@ class QueueViewModel(
                     workflowRepository = container.workflowRepository,
                     operationScope = container.operationScope,
                     activeServerId = container.serverConfigStore.activeServerId,
+                    showLivePreview = container.settingsStore.showLivePreview,
                 )
             }
         }

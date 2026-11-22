@@ -345,7 +345,9 @@ fun QueueScreen(
                                 item = item,
                                 task = task,
                                 progress = progress,
-                                preview = state.preview?.takeIf { it.promptId == item.promptId },
+                                preview = state.preview?.takeIf {
+                                    state.showLivePreview && it.promptId == item.promptId
+                                },
                                 connection = state.connection,
                                 isOwn = item.clientId != null && item.clientId == state.localClientId,
                                 onInterrupt = { interruptTarget = item },

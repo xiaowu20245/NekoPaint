@@ -390,7 +390,7 @@ private fun HistoryDetailContent(
     onShareImage: (HistoryImage) -> Unit,
     onAskNekoI: () -> Unit,
 ) {
-    val metadata = HistoryMetadataExtractor.extract(task)
+    val metadata = HistoryMetadataExtractor.extract(task, entry)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),

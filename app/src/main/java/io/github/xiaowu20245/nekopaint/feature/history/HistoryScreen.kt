@@ -696,7 +696,7 @@ fun HistoryScreen(
 
     actionTarget?.let { (entry, image) ->
         val task = tasksById[entry.promptId]
-        val promptText = HistoryMetadataExtractor.extract(task).prompt
+        val promptText = HistoryMetadataExtractor.extract(task, entry).prompt
             ?: HistoryMetadataExtractor.extractPrompt(task, null).orEmpty()
         HistoryImageActionSheet(
             onDismiss = { actionTarget = null },

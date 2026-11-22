@@ -1832,3 +1832,25 @@ git diff --check
   - API37 + 真实 ComfyUI 0.27.0（`--preview-method auto`）：以 App client_id 提交 1024×1024 / 200 步任务，队列运行卡显示“实时预览”并随采样更新；任务完成后预览随进度清理。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `feat: 增加队列实时采样预览`。
 - **提交**：本批提交为 `feat: 增加队列实时采样预览`。
+
+## 84. 提交通知、历史参数与实时预览开关（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `a468861`；未提交。
+- **提交后通知重复**
+  - 根因：提交成功时 `WorkflowDetailOperationPolicy` 把 `saved` 置 true，页面用 `LaunchedEffect(state.saved)` 显示“已保存”；提交后快速离开/返回时该持久状态可能再次触发 Snackbar。
+  - 新增一次性 `savedNotice`：只有显式“保存配置”成功才置 true；提交成功只更新 `saved`/`dirty` 状态，不再触发保存 Snackbar。
+  - 页面改为监听 `savedNotice`，显示后 `clearSavedNotice()`；新增测试断言提交成功 `savedNotice == false`。
+- **历史页提示词/采样器**
+  - 新增 `HistoryPromptMetadataParser`，支持 ComfyUI `/history` 的数组形式 `[number, promptId, promptObj, extra, outputs]` 和对象形式。
+  - `HistoryEntry` 新增 prompt/negativePrompt/seed/steps/cfg/sampler/scheduler/model/width/height，`QueueMapper` 从完整 prompt JSON 提取。
+  - `HistoryMetadataExtractor.extract(task, entry)` 优先本地 TaskRecord，缺失时回退历史条目；历史列表、网格、详情、底部抽屉与操作面板统一使用。
+  - 旧归档条目没有 prompt 字段时保持为空，不回填猜测数据。
+- **实时预览开关**
+  - `SettingsStore.showLivePreview` 默认 **true**；`SettingsViewModel` 与外观设置新增“实时采样预览”开关。
+  - `QueueViewModel` 接入设置流；关闭后 `RunningCard` 不再渲染预览，WebSocket 解析与任务状态不受影响。
+- **验证**
+  - JVM：**170 suites / 937 tests / 0 failures / 0 errors / 0 skipped**；新增 `HistoryPromptMetadataParserTest` 2 项。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：历史卡片显示 `a silver fish in a clear blue pond`、`采样器 euler / normal`、`20 步`、`512x512` 与模型名；外观页“实时采样预览”默认开启并可切换。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 修复提交重复通知、历史参数与实时预览开关`。
+- **提交**：本批提交为 `fix: 修复提交重复通知、历史参数与实时预览开关`。

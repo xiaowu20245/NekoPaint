@@ -74,6 +74,7 @@ class WorkflowDetailOperationPolicyTest {
         assertFalse(successUi.state.submitting)
         assertEquals("p1", successUi.state.submission?.promptId)
         assertTrue(successUi.state.saved)
+        assertFalse(successUi.state.savedNotice)
     }
 
     @Test

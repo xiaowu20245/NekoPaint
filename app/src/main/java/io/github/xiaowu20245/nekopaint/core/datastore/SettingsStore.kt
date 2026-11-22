@@ -28,6 +28,10 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         preferences[ShowTempPreviews] ?: false
     }
 
+    val showLivePreview: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[ShowLivePreview] ?: true
+    }
+
     val autoSaveHistoryImages: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[AutoSaveHistoryImages] ?: false
     }
@@ -53,6 +57,10 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
         dataStore.edit { it[ShowTempPreviews] = value }
     }
 
+    suspend fun setShowLivePreview(value: Boolean) {
+        dataStore.edit { it[ShowLivePreview] = value }
+    }
+
     suspend fun setAutoSaveHistoryImages(value: Boolean) {
         dataStore.edit { it[AutoSaveHistoryImages] = value }
     }
@@ -75,6 +83,7 @@ class SettingsStore(context: Context) : NekoSettingsPreferences {
 
     private companion object {
         val ShowTempPreviews = booleanPreferencesKey("show_temp_previews")
+        val ShowLivePreview = booleanPreferencesKey("show_live_preview")
         val AutoSaveHistoryImages = booleanPreferencesKey("auto_save_history_images")
         val ThemeModeKey = stringPreferencesKey("theme_mode")
         val DynamicColor = booleanPreferencesKey("dynamic_color")

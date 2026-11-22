@@ -40,6 +40,7 @@ data class SettingsUiState(
     val cacheCleared: Boolean = false,
     val error: NekoMessage? = null,
     val showTempPreviews: Boolean = false,
+    val showLivePreview: Boolean = true,
     val autoSaveHistoryImages: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
@@ -78,6 +79,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             settingsStore.showTempPreviews.collect { showTempPreviews ->
                 _uiState.update { it.copy(showTempPreviews = showTempPreviews) }
+            }
+        }
+        viewModelScope.launch {
+            settingsStore.showLivePreview.collect { showLivePreview ->
+                _uiState.update { it.copy(showLivePreview = showLivePreview) }
             }
         }
         viewModelScope.launch {
@@ -132,6 +138,12 @@ class SettingsViewModel(
     fun setShowTempPreviews(value: Boolean) {
         viewModelScope.launch {
             settingsStore.setShowTempPreviews(value)
+        }
+    }
+
+    fun setShowLivePreview(value: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setShowLivePreview(value)
         }
     }
 
