@@ -1605,20 +1605,20 @@ git diff --check
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 分离提示词触控热区与视觉尺寸`。非阻塞：词条外层仍占 48dp 布局高度；未覆盖超大字体/横屏。
 - **提交**：本批提交为 `fix: 分离提示词触控热区与视觉尺寸`。
 
-## 73. 分段控件对齐任务页切换栏（2026-11-21）
+## 73. 分段控件对齐任务页切换栏（2026-11-22）
 
-- **范围**：`feat/ui-tasks-palette-motion`；基于 `04692dc`；未提交。
-- **问题**：工作流详情“简单/高级”切换栏的颜色与任务页“队列/历史”切换栏不一致；按住时的深色范围覆盖了整个分段，而不是只覆盖可见胶囊。
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `fc59262`；未提交。
+- **问题**：工作流详情“简单/高级”切换栏与右侧“管理常用项”字号不一致；整体偏高。
 - **改动**
-  - 直接复用任务页 `SegmentPill` 的视觉样式：
-    - 外层 `Surface`：`surfaceContainer` 背景、16dp 圆角、水平内边距 6dp、分段间距 6dp，可见高度 50dp。
-    - 分段胶囊：38dp 高、10dp 圆角；选中 `primaryContainer`/`onPrimaryContainer`，未选中透明/`onSurfaceVariant`。
-    - 标签 `labelLarge`；选中 `SemiBold`，未选中 `Medium`；水平内边距 12dp。
-  - 点击层为每个分段完整 50dp 高（≥48dp），但 `indication = null`，按压深色由 `collectIsPressedAsState` 手动绘制在 38dp 胶囊内，因此深色范围只覆盖胶囊。
+  - 字号改为 `labelSmall`，与“管理常用项”的 `labelSmall` 对齐；选中 SemiBold，未选中 Medium。
+  - 标签水平内边距在 labelSmall 下收紧为 10dp，保持胶囊紧凑。
+  - 可见外框高度 50dp → **44dp**；选中胶囊 38dp → **32dp**（内缩仍 6dp）。
+  - 点击层保持 **48dp** 高（≥48dp）；按压深色仍只绘制在 32dp 胶囊内。
+  - 外层 `surfaceContainer`、16dp 圆角；胶囊 8dp 圆角；选中 `primaryContainer`、未选中透明。
   - 两段等宽，整体最大宽度 184dp；标签完整显示。
 - **验证**
   - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
   - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
-  - API37：颜色与任务页切换栏一致；按住“高级 (13)”时深色仅覆盖胶囊；两段点击层各约 83×50dp。
-- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 对齐分段控件任务页样式并保留 50dp 热区`。
-- **提交**：本批提交为 `fix: 对齐分段控件任务页样式并保留 50dp 热区`。
+  - API37：切换栏标签与“管理常用项”字高一致；可见外框约 44dp、胶囊约 32dp；两段点击区域各约 83×48dp；按压深色仅覆盖胶囊。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 对齐分段控件字号并压缩高度`。
+- **提交**：本批提交为 `fix: 对齐分段控件字号并压缩高度`。
