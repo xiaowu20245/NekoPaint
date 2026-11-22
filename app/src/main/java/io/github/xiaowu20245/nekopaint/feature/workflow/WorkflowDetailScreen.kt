@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +48,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.feature.common.asString
@@ -81,6 +85,7 @@ fun WorkflowDetailScreen(
     onTitleChange: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as NekoPaintApplication
     val viewModel: WorkflowDetailViewModel = viewModel(
         factory = WorkflowDetailViewModel.factory(app.container, templateId),
@@ -104,14 +109,7 @@ fun WorkflowDetailScreen(
     }
     val template = state.template
     val savedMessage = stringResource(R.string.workflow_saved)
-    val errorMessage = state.errorRes?.let { stringResource(it) }
     val rawJsonCopiedMessage = stringResource(R.string.workflow_raw_json_copied)
-    val presetNoticeMessage = when (val notice = state.presetNotice) {
-        is PresetNotice.Saved -> stringResource(R.string.workflow_preset_saved_notice, notice.name)
-        is PresetNotice.Updated -> stringResource(R.string.workflow_preset_updated_notice, notice.name)
-        PresetNotice.Deleted -> stringResource(R.string.workflow_preset_deleted_notice)
-        null -> null
-    }
     var pendingImageCandidateId by remember { mutableStateOf<String?>(null) }
     var maskEditorCandidateId by remember { mutableStateOf<String?>(null) }
     var promptEditorCandidateId by remember { mutableStateOf<String?>(null) }
@@ -174,42 +172,51 @@ fun WorkflowDetailScreen(
         onDispose { onTopBarActionChange(null) }
     }
 
-    LaunchedEffect(state.savedNotice) {
-        if (state.savedNotice) {
-            snackbarHostState.showSnackbar(savedMessage)
-            viewModel.clearSavedNotice()
-        }
-    }
-    LaunchedEffect(presetNoticeMessage) {
-        if (presetNoticeMessage != null) {
-            snackbarHostState.showSnackbar(presetNoticeMessage)
-            viewModel.clearPresetNotice()
-        }
-    }
-    LaunchedEffect(errorMessage) {
-        if (errorMessage != null) {
-            snackbarHostState.showSnackbar(errorMessage)
-        }
-    }
-
-    val uploadedImageMessage = state.uploadedImageName?.let { fileName ->
-        stringResource(R.string.workflow_image_uploaded, fileName)
-    }
-    val imageUploadErrorMessage = state.imageUploadError?.asString()
-    LaunchedEffect(uploadedImageMessage) {
-        if (uploadedImageMessage != null) {
-            if (maskEditorCandidateId != null) {
-                maskEditorCandidateId = null
+    // 用稳定 collector 观察一次性状态：clear 不会取消当前 Snackbar。
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.savedNotice }
+            .filter { it }
+            .collect {
+                viewModel.clearSavedNotice()
+                snackbarHostState.showSnackbar(savedMessage)
             }
-            snackbarHostState.showSnackbar(uploadedImageMessage)
-            viewModel.clearImageUploadNotice()
-        }
     }
-    LaunchedEffect(imageUploadErrorMessage) {
-        if (imageUploadErrorMessage != null) {
-            snackbarHostState.showSnackbar(imageUploadErrorMessage)
-            viewModel.clearImageUploadNotice()
-        }
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.presetNotice }
+            .filterNotNull()
+            .collect { notice ->
+                viewModel.clearPresetNotice()
+                snackbarHostState.showSnackbar(presetNoticeMessage(notice, context))
+            }
+    }
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.errorRes }
+            .filterNotNull()
+            .collect { messageRes ->
+                viewModel.clearError()
+                snackbarHostState.showSnackbar(resources.getString(messageRes))
+            }
+    }
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.uploadedImageName }
+            .filterNotNull()
+            .collect { fileName ->
+                if (maskEditorCandidateId != null) {
+                    maskEditorCandidateId = null
+                }
+                viewModel.clearImageUploadNotice()
+                snackbarHostState.showSnackbar(
+                    resources.getString(R.string.workflow_image_uploaded, fileName),
+                )
+            }
+    }
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.imageUploadError }
+            .filterNotNull()
+            .collect { error ->
+                viewModel.clearImageUploadNotice()
+                snackbarHostState.showSnackbar(error.asString(context))
+            }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -760,4 +767,13 @@ private fun previewDetailTemplate(): WorkflowTemplate {
             ),
         ),
     )
+}
+
+private fun presetNoticeMessage(
+    notice: PresetNotice,
+    context: android.content.Context,
+): String = when (notice) {
+    is PresetNotice.Saved -> context.getString(R.string.workflow_preset_saved_notice, notice.name)
+    is PresetNotice.Updated -> context.getString(R.string.workflow_preset_updated_notice, notice.name)
+    PresetNotice.Deleted -> context.getString(R.string.workflow_preset_deleted_notice)
 }

@@ -40,6 +40,27 @@ class HistoryPromptMetadataParserTest {
     }
 
     @Test
+    fun parsesCustomPositiveNegativePromptNodes() {
+        val prompt = json.parseToJsonElement(
+            """
+            {
+              "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "worst quality, low quality"}},
+              "96": {"class_type": "WeiLinPromptUIWithoutLora", "inputs": {"positive": "original, 1girl, fox girl"}},
+              "369": {"class_type": "WeiLinPromptUIWithoutLora", "inputs": {"positive": "hand"}},
+              "42": {"class_type": "KSampler", "inputs": {"sampler_name": "euler_ancestral", "scheduler": "normal"}}
+            }
+            """.trimIndent(),
+        )
+
+        val metadata = HistoryPromptMetadataParser.fromPromptJson(prompt)
+
+        assertEquals("original, 1girl, fox girl", metadata.prompt)
+        assertEquals("worst quality, low quality", metadata.negativePrompt)
+        assertEquals("euler_ancestral", metadata.sampler)
+        assertEquals("normal", metadata.scheduler)
+    }
+
+    @Test
     fun parsesObjectStylePrompt() {
         val prompt = json.parseToJsonElement(
             """

@@ -1836,12 +1836,14 @@ git diff --check
 ## 84. 提交通知、历史参数与实时预览开关（2026-11-22）
 
 - **范围**：`feat/ui-tasks-palette-motion`；基于 `a468861`；未提交。
-- **提交后通知重复**
-  - 根因：提交成功时 `WorkflowDetailOperationPolicy` 把 `saved` 置 true，页面用 `LaunchedEffect(state.saved)` 显示“已保存”；提交后快速离开/返回时该持久状态可能再次触发 Snackbar。
-  - 新增一次性 `savedNotice`：只有显式“保存配置”成功才置 true；提交成功只更新 `saved`/`dirty` 状态，不再触发保存 Snackbar。
-  - 页面改为监听 `savedNotice`，显示后 `clearSavedNotice()`；新增测试断言提交成功 `savedNotice == false`。
+- **提交后通知重复（含快捷提交）**
+  - 第一处根因：提交成功时 `WorkflowDetailOperationPolicy` 把 `saved` 置 true，页面用 `LaunchedEffect(state.saved)` 显示“已保存”；快速离开/返回时可能再次触发 Snackbar。改为一次性 `savedNotice`，仅显式保存成功置 true。
+  - 第二处根因：工作流列表快捷提交的 `WorkflowActionNotice.QuickSubmitted` 在 `showSnackbar` 挂起后才 consume；用户此时切页会保留状态，返回后再次弹出“已提交「…」”。
+  - 统一改为 **稳定 collector**：`LaunchedEffect(viewModel) + snapshotFlow { state.xxx }` 观察一次性状态，collector 内先清状态再 `showSnackbar`；清空状态不会取消当前 effect，也不会在返回页面时重放。覆盖 `WorkflowsScreen` action/error、`WorkflowDetailScreen` saved/preset/error/upload、`QueueScreen` actionError/localNotice。
+  - 新增 `clearError()` 门面；提交成功测试断言 `savedNotice == false`。
 - **历史页提示词/采样器**
   - 新增 `HistoryPromptMetadataParser`，支持 ComfyUI `/history` 的数组形式 `[number, promptId, promptObj, extra, outputs]` 和对象形式。
+  - 识别标准 `text` / `prompt`，以及自定义节点的 `positive` / `negative` / `text_g` / `text_l` 输入；多段 positive 片段取最长主提示词。
   - `HistoryEntry` 新增 prompt/negativePrompt/seed/steps/cfg/sampler/scheduler/model/width/height，`QueueMapper` 从完整 prompt JSON 提取。
   - `HistoryMetadataExtractor.extract(task, entry)` 优先本地 TaskRecord，缺失时回退历史条目；历史列表、网格、详情、底部抽屉与操作面板统一使用。
   - 旧归档条目没有 prompt 字段时保持为空，不回填猜测数据。
@@ -1849,8 +1851,29 @@ git diff --check
   - `SettingsStore.showLivePreview` 默认 **true**；`SettingsViewModel` 与外观设置新增“实时采样预览”开关。
   - `QueueViewModel` 接入设置流；关闭后 `RunningCard` 不再渲染预览，WebSocket 解析与任务状态不受影响。
 - **验证**
-  - JVM：**170 suites / 937 tests / 0 failures / 0 errors / 0 skipped**；新增 `HistoryPromptMetadataParserTest` 2 项。
+  - JVM：**170 suites / 938 tests / 0 failures / 0 errors / 0 skipped**；新增 `HistoryPromptMetadataParserTest` 3 项。
   - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
-  - API37：历史卡片显示 `a silver fish in a clear blue pond`、`采样器 euler / normal`、`20 步`、`512x512` 与模型名；外观页“实时采样预览”默认开启并可切换。
+  - API37：`IL_Controlnet_V2.6N` 历史卡显示完整 positive prompt、`采样器 euler_ancestral / normal`、`24 步`、`1456x1128` 与模型名；快捷提交 Snackbar 显示一次，切到服务器页再返回不再重复；外观页“实时采样预览”默认开启并可切换。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 修复提交重复通知、历史参数与实时预览开关`。
 - **提交**：本批提交为 `fix: 修复提交重复通知、历史参数与实时预览开关`。
+
+## 85. 一次性通知生命周期与自定义提示词节点（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `a41e2a7`；未提交。
+- **通知 effect 生命周期**
+  - 上一轮“先清状态再 showSnackbar”仍以状态值为 `LaunchedEffect` key；清空会取消当前 effect，可能把重复通知修成通知不显示。
+  - `WorkflowsScreen`、`WorkflowDetailScreen`、`QueueScreen` 的一次性通知改为 `LaunchedEffect(viewModel) + snapshotFlow { state.xxx }` 稳定 collector：
+    - collector 内先清状态，再 `showSnackbar`；
+    - 清空不会取消 collector，也不会在返回页面时重放。
+  - 覆盖：工作流 action/error、详情 saved/preset/error/upload、队列 actionError/localNotice。
+  - 动态文案改用 `LocalResources.current` / `message.asString(context)`，避免 `LocalContextGetResourceValueCall`。
+- **自定义提示词节点**
+  - `IL_Controlnet_V2.6N` 的 positive prompt 在 `WeiLinPromptUIWithoutLora.positive`，不在 `text`。
+  - `HistoryPromptMetadataParser` 增加 `positive` / `negative` / `text_g` / `text_l` 输入识别；多段 positive 片段取最长主提示词。
+  - 新增第 3 个 parser 测试，覆盖自定义 positive/negative 节点。
+- **验证**
+  - JVM：**170 suites / 938 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：快捷提交 `IL_Controlnet_V2.6N` 后 Snackbar 显示一次，立即切服务器页再返回不重复；历史卡显示完整 positive prompt、`euler_ancestral / normal`、24 步、1456x1128、模型名。
+- **复审**：审核会话 **APPROVED**。
+- **提交**：本批提交为 `fix: 修正一次性通知生命周期与自定义提示词解析`。

@@ -57,6 +57,8 @@ object HistoryPromptMetadataParser {
         var width: String? = null
         var height: String? = null
         val textCandidates = mutableListOf<Pair<String, String>>()
+        val positiveCandidates = mutableListOf<String>()
+        val negativeCandidates = mutableListOf<String>()
 
         for ((key, rawValue) in values) {
             val lowerKey = key.lowercase()
@@ -72,9 +74,23 @@ object HistoryPromptMetadataParser {
                     model = trimmed.substringAfterLast('/').substringAfterLast('\\')
                 lowerKey.endsWith(":width") || lowerKey == "width" -> width = trimmed
                 lowerKey.endsWith(":height") || lowerKey == "height" -> height = trimmed
+                // 自定义提示词节点常用 positive/negative、text_g/text_l 命名。
+                lowerKey.endsWith(":positive") || lowerKey == "positive" -> positiveCandidates.add(trimmed)
+                lowerKey.endsWith(":negative") || lowerKey == "negative" -> negativeCandidates.add(trimmed)
+                lowerKey.endsWith(":text_g") || lowerKey == "text_g" ||
+                    lowerKey.endsWith(":text_l") || lowerKey == "text_l" ->
+                    positiveCandidates.add(trimmed)
                 lowerKey.endsWith(":text") || lowerKey.endsWith(":prompt") || lowerKey == "text" || lowerKey == "prompt" ->
                     textCandidates.add(key to trimmed)
             }
+        }
+
+        if (positiveCandidates.isNotEmpty()) {
+            // 多段 positive 片段时优先展示最长的主提示词。
+            positivePrompt = positiveCandidates.maxByOrNull { it.length }
+        }
+        if (negativeCandidates.isNotEmpty() && negativePrompt == null) {
+            negativePrompt = negativeCandidates.maxByOrNull { it.length }
         }
 
         for ((key, text) in textCandidates) {

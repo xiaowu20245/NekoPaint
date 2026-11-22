@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +51,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.feature.common.asString
@@ -80,32 +83,6 @@ fun WorkflowsScreen(
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val errorMessage = state.errorRes?.let { stringResource(it) } ?: state.errorDetail?.asString()
-    val actionMessage = when (val notice = state.actionNotice) {
-        is WorkflowActionNotice.Renamed -> stringResource(R.string.workflow_renamed, notice.name)
-        is WorkflowActionNotice.Copied -> stringResource(R.string.workflow_copied, notice.name)
-        WorkflowActionNotice.Deleted -> stringResource(R.string.workflow_deleted)
-        is WorkflowActionNotice.Imported -> workflowImportSummaryMessage(notice.summary)
-        is WorkflowActionNotice.QuickSubmitted -> if (
-            notice.failed > 0 || notice.unknown > 0 || notice.skipped > 0
-        ) {
-            stringResource(
-                R.string.workflow_quick_partial,
-                notice.name,
-                notice.count,
-                notice.failed,
-                notice.unknown,
-                notice.skipped,
-            )
-        } else {
-            stringResource(
-                R.string.workflow_quick_submitted,
-                notice.name,
-                notice.count,
-            )
-        }
-        null -> null
-    }
     var renameTarget by remember { mutableStateOf<WorkflowTemplate?>(null) }
     var renameName by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<WorkflowTemplate?>(null) }
@@ -129,21 +106,28 @@ fun WorkflowsScreen(
         }
     }
 
-    LaunchedEffect(errorMessage) {
-        if (errorMessage != null) {
-            snackbarHostState.showSnackbar(errorMessage)
-            viewModel.clearError()
-        }
-    }
-
-    LaunchedEffect(actionMessage) {
-        if (actionMessage != null) {
-            if (state.actionNotice is WorkflowActionNotice.Copied) {
-                listState.animateScrollToItem(0)
+    // 一次性通知用稳定的 collector：清空状态不会取消当前 Snackbar。
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.actionNotice }
+            .filterNotNull()
+            .collect { notice ->
+                viewModel.consumeActionNotice()
+                if (notice is WorkflowActionNotice.Copied) {
+                    listState.animateScrollToItem(0)
+                }
+                snackbarHostState.showSnackbar(workflowActionMessage(notice, context))
             }
-            snackbarHostState.showSnackbar(actionMessage)
-            viewModel.consumeActionNotice()
-        }
+    }
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.errorRes to state.errorDetail }
+            .filter { (res, detail) -> res != null || detail != null }
+            .collect { (res, detail) ->
+                viewModel.clearError()
+                val message = res?.let(context::getString) ?: detail?.asString(context)
+                if (message != null) {
+                    snackbarHostState.showSnackbar(message)
+                }
+            }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -388,26 +372,55 @@ fun WorkflowsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun workflowImportSummaryMessage(summary: WorkflowImportSummary): String {
+private fun workflowActionMessage(
+    notice: WorkflowActionNotice,
+    context: android.content.Context,
+): String = when (notice) {
+    is WorkflowActionNotice.Renamed -> context.getString(R.string.workflow_renamed, notice.name)
+    is WorkflowActionNotice.Copied -> context.getString(R.string.workflow_copied, notice.name)
+    WorkflowActionNotice.Deleted -> context.getString(R.string.workflow_deleted)
+    is WorkflowActionNotice.Imported -> workflowImportSummaryMessage(notice.summary, context)
+    is WorkflowActionNotice.QuickSubmitted -> if (
+        notice.failed > 0 || notice.unknown > 0 || notice.skipped > 0
+    ) {
+        context.getString(
+            R.string.workflow_quick_partial,
+            notice.name,
+            notice.count,
+            notice.failed,
+            notice.unknown,
+            notice.skipped,
+        )
+    } else {
+        context.getString(
+            R.string.workflow_quick_submitted,
+            notice.name,
+            notice.count,
+        )
+    }
+}
+
+private fun workflowImportSummaryMessage(
+    summary: WorkflowImportSummary,
+    context: android.content.Context,
+): String {
     val parts = mutableListOf<String>()
     if (summary.imported > 0) {
-        parts += stringResource(R.string.workflow_import_summary_imported, summary.imported)
+        parts += context.getString(R.string.workflow_import_summary_imported, summary.imported)
     }
     if (summary.duplicates > 0) {
-        parts += stringResource(R.string.workflow_import_summary_duplicate, summary.duplicates)
+        parts += context.getString(R.string.workflow_import_summary_duplicate, summary.duplicates)
     }
     if (summary.uiFormat > 0) {
-        parts += stringResource(R.string.workflow_import_summary_ui_format, summary.uiFormat)
+        parts += context.getString(R.string.workflow_import_summary_ui_format, summary.uiFormat)
     }
     if (summary.failed > 0) {
-        parts += stringResource(R.string.workflow_import_summary_failed, summary.failed)
+        parts += context.getString(R.string.workflow_import_summary_failed, summary.failed)
     }
     return if (parts.isEmpty()) {
-        stringResource(R.string.workflow_import_summary_empty)
+        context.getString(R.string.workflow_import_summary_empty)
     } else {
-        parts.joinToString(stringResource(R.string.workflow_import_summary_separator))
+        parts.joinToString(context.getString(R.string.workflow_import_summary_separator))
     }
 }
 

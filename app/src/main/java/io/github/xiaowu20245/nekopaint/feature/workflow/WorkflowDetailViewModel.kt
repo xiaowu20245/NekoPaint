@@ -390,6 +390,8 @@ class WorkflowDetailViewModel(
 
     fun clearSavedNotice() = uiStateController.clearSavedNotice()
 
+    fun clearError() = uiStateController.clearError()
+
     fun stepBatchCount(delta: Int) {
         _uiState.update { state ->
             state.copy(batchCount = (state.batchCount + delta).coerceIn(1, 16))

@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +74,7 @@ import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
@@ -86,6 +89,7 @@ fun QueueScreen(
     embeddedInTasks: Boolean = false,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as NekoPaintApplication
     val viewModel: QueueViewModel = viewModel(
         factory = QueueViewModel.factory(app.container),
@@ -95,10 +99,6 @@ fun QueueScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var interruptTarget by remember { mutableStateOf<QueueItem?>(null) }
     var deleteTarget by remember { mutableStateOf<QueueItem?>(null) }
-    val actionErrorText = state.actionError?.asString()
-    val actionError = actionErrorText?.let {
-        stringResource(R.string.queue_action_error, it)
-    }
     val queueErrorMessage = state.error?.asString()
     val activeQueueCount = (state.queue?.running?.size ?: 0) + (state.queue?.pending?.size ?: 0)
 
@@ -125,39 +125,23 @@ fun QueueScreen(
         }
     }
 
-    LaunchedEffect(actionError) {
-        if (actionError != null) {
-            snackbarHostState.showSnackbar(actionError)
-            viewModel.clearActionError()
-        }
-    }
-
-    val localNoticeText = when (val notice = state.localNotice) {
-        is QueueNotice.Text -> notice.value
-        is QueueNotice.Message -> notice.value.asString()
-        is QueueNotice.Submitted -> buildString {
-            append(
-                stringResource(
-                    R.string.queue_retry_submitted,
-                    notice.promptId.take(8),
-                ),
-            )
-            notice.warning?.let { warning ->
-                append("；").append(warning.asString())
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.actionError }
+            .filterNotNull()
+            .collect { error ->
+                viewModel.clearActionError()
+                snackbarHostState.showSnackbar(
+                    resources.getString(R.string.queue_action_error, error.asString(context)),
+                )
             }
-        }
-        is QueueNotice.Unknown -> stringResource(
-            R.string.queue_retry_unknown,
-            notice.message.asString(),
-            notice.promptId.take(8),
-        )
-        null -> null
     }
-    LaunchedEffect(localNoticeText) {
-        if (localNoticeText != null) {
-            snackbarHostState.showSnackbar(localNoticeText)
-            viewModel.clearLocalNotice()
-        }
+    LaunchedEffect(viewModel) {
+        snapshotFlow { state.localNotice }
+            .filterNotNull()
+            .collect { notice ->
+                viewModel.clearLocalNotice()
+                snackbarHostState.showSnackbar(queueNoticeMessage(notice, context))
+            }
     }
 
     val currentConnection by rememberUpdatedState(state.connection)
@@ -427,6 +411,30 @@ fun QueueScreen(
             onDismiss = { deleteTarget = null },
         )
     }
+}
+
+private fun queueNoticeMessage(
+    notice: QueueNotice,
+    context: android.content.Context,
+): String = when (notice) {
+    is QueueNotice.Text -> notice.value
+    is QueueNotice.Message -> notice.value.asString(context)
+    is QueueNotice.Submitted -> buildString {
+        append(
+            context.getString(
+                R.string.queue_retry_submitted,
+                notice.promptId.take(8),
+            ),
+        )
+        notice.warning?.let { warning ->
+            append("；").append(warning.asString(context))
+        }
+    }
+    is QueueNotice.Unknown -> context.getString(
+        R.string.queue_retry_unknown,
+        notice.message.asString(context),
+        notice.promptId.take(8),
+    )
 }
 
 @Composable

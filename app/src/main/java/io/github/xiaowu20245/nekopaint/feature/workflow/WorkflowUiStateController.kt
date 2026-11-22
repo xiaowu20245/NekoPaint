@@ -39,4 +39,8 @@ internal class WorkflowUiStateController(
     fun clearSavedNotice() {
         state.update { it.copy(savedNotice = false) }
     }
+
+    fun clearError() {
+        state.update { it.copy(errorRes = null) }
+    }
 }
