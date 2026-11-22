@@ -259,15 +259,12 @@ internal fun ModeControlRow(
         Box(
             modifier = Modifier
                 .widthIn(max = 168.dp)
-                .height(48.dp),
+                .height(56.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .align(Alignment.Center),
+                modifier = Modifier.fillMaxSize(),
             ) {}
             Row(modifier = Modifier.fillMaxSize()) {
                 SegmentedTabItem(
@@ -367,7 +364,7 @@ private fun SegmentedTabItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .padding(horizontal = 2.dp),
+                .padding(horizontal = 8.dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
