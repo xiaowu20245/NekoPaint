@@ -323,41 +323,45 @@ internal fun ModeControlRow(
                 }
             }
             if (!advanced) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.primary,
+                Box(
                     modifier = Modifier
-                        .heightIn(min = 32.dp)
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(
                             onClick = if (editing) onFinishEditing else onStartEditing,
                         ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .heightIn(min = 32.dp)
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.primary,
                     ) {
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = null,
                             modifier = Modifier.size(13.dp),
                         )
-                        Text(
-                            text = stringResource(
-                                if (editing) {
-                                    R.string.workflow_done
-                                } else {
-                                    R.string.workflow_manage_selected
-                                },
-                            ),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        )
+                            Text(
+                                text = stringResource(
+                                    if (editing) {
+                                        R.string.workflow_done
+                                    } else {
+                                        R.string.workflow_manage_selected
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                            )
+                        }
                     }
                 }
             }

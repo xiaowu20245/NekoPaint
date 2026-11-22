@@ -1622,3 +1622,20 @@ git diff --check
   - API37：切换栏标签与“管理常用项”字高一致；可见外框约 44dp、胶囊约 32dp；两段点击区域各约 83×48dp；按压深色仅覆盖胶囊。
 - **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 对齐分段控件字号并压缩高度`。
 - **提交**：本批提交为 `fix: 对齐分段控件字号并压缩高度`。
+
+## 74. 触控热区收口与任务页滑动切换（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `937b7e6`；未提交。
+- **触控热区**
+  - 任务页 `SegmentPill`：点击层从 38dp 提升到 **48dp**；保留 38dp 胶囊视觉，按压深色仅绘制在胶囊内。
+  - 工作流“管理常用项”：外层 48dp 点击层，内层保持 32dp 视觉高度。
+- **任务页滑动切换**
+  - 用 `HorizontalPager` 替换 `AnimatedContent`，支持左右滑动在队列/历史间切换。
+  - 顶部切换栏点击通过 `pagerState.animateScrollToPage` 驱动；滑动后 `selectedSegment` 跟随 `currentPage`，顶栏操作同步切换。
+  - 队列页“查看历史”入口也改为滚动到 History 页。
+- **验证**
+  - JVM：**167 suites / 926 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：任务页左右滑动可切换队列/历史，顶部选中态与内容同步；两段点击区约 180×48dp；返回队列正常。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `feat: 任务页支持左右滑动并补齐触控热区`。
+- **提交**：本批提交为 `feat: 任务页支持左右滑动并补齐触控热区`。

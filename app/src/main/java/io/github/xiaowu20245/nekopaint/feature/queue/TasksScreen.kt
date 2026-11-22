@@ -1,23 +1,20 @@
 package io.github.xiaowu20245.nekopaint.feature.queue
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,8 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMotion
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryScreen
+import kotlinx.coroutines.launch
 
 enum class TasksSegment {
     QUEUE,
@@ -62,10 +60,14 @@ fun TasksScreen(
     onTopBarIconActionsChange: (List<NekoTopBarIconAction>) -> Unit,
     initialSegment: TasksSegment = TasksSegment.QUEUE,
 ) {
-    var selectedSegment by rememberSaveable { mutableStateOf(initialSegment) }
+    val pagerState = rememberPagerState(initialPage = initialSegment.ordinal) {
+        TasksSegment.entries.size
+    }
+    val scope = rememberCoroutineScope()
+    val selectedSegment = TasksSegment.entries[pagerState.currentPage]
     var activeQueueCount by rememberSaveable { mutableIntStateOf(0) }
 
-    // 两个分段的顶栏操作独立存放，避免 AnimatedContent 过渡期间旧分段 onDispose 清空新分段的顶栏按钮。
+    // 两个分段的顶栏操作独立存放，避免分页切换时旧分段 onDispose 清空新分段的顶栏按钮。
     var queueActions by remember { mutableStateOf<List<NekoTopBarIconAction>>(emptyList()) }
     var historyActions by remember { mutableStateOf<List<NekoTopBarIconAction>>(emptyList()) }
 
@@ -86,35 +88,30 @@ fun TasksScreen(
         TasksSegmentBar(
             selected = selectedSegment,
             activeQueueCount = activeQueueCount,
-            onSelect = { selectedSegment = it },
+            onSelect = { segment ->
+                scope.launch { pagerState.animateScrollToPage(segment.ordinal) }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         )
 
-        AnimatedContent(
-            targetState = selectedSegment,
+        // 横向滑动切换队列/历史，点击顶部切换栏同样驱动 pager。
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            transitionSpec = {
-                val forward = targetState.ordinal > initialState.ordinal
-                val offsetFactor = if (forward) 1 else -1
-                (slideInHorizontally(
-                    animationSpec = tween(NekoMotion.StandardMs, easing = FastOutSlowInEasing),
-                    initialOffsetX = { fullWidth -> offsetFactor * (fullWidth / 16) },
-                ) + fadeIn(tween(NekoMotion.StandardMs))) togetherWith
-                    (slideOutHorizontally(
-                        animationSpec = tween(NekoMotion.FastMs, easing = FastOutSlowInEasing),
-                        targetOffsetX = { fullWidth -> -offsetFactor * (fullWidth / 20) },
-                    ) + fadeOut(tween(NekoMotion.FastMs)))
-            },
-            label = "tasksSegmentContent",
-        ) { segment ->
-            when (segment) {
+            key = { page -> TasksSegment.entries[page].name },
+        ) { page ->
+            when (TasksSegment.entries[page]) {
                 TasksSegment.QUEUE -> {
                     QueueScreen(
-                        onOpenHistory = { selectedSegment = TasksSegment.HISTORY },
+                        onOpenHistory = {
+                            scope.launch {
+                                pagerState.animateScrollToPage(TasksSegment.HISTORY.ordinal)
+                            }
+                        },
                         onOpenWorkflows = onOpenWorkflows,
                         onOpenServer = onOpenServer,
                         onTopBarIconActionsChange = { queueActions = it },
@@ -151,7 +148,8 @@ private fun TasksSegmentBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(6.dp),
+                .height(50.dp)
+                .padding(horizontal = 6.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -183,35 +181,58 @@ private fun SegmentPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 外层容器总高 50dp，内部 38dp + 上下左右各 6dp，同心圆角（16dp / 10dp）四边严格等距。
+    // 外层 48dp 点击层，内部 38dp 胶囊；按下深色只画在胶囊上。
     val shape = RoundedCornerShape(10.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     Box(
         modifier = modifier
-            .height(38.dp)
-            .clip(shape)
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    Color.Transparent
-                },
-            )
+            .fillMaxHeight()
             .semantics { this.selected = selected }
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(shape)
+                .background(
+                    if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Transparent
+                    },
+                )
+                .then(
+                    if (pressed) {
+                        Modifier.background(
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+        }
     }
 }
