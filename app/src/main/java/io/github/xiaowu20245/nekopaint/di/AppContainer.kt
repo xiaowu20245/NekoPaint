@@ -64,7 +64,11 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
 
     // 应用级协程作用域：聊天请求在离开页面后仍继续完成并写盘。
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, throwable ->
+            AppLog.w("app scope failed", throwable)
+        },
+    )
     // 批量提交/安装等长操作使用独立作用域，异常不改变聊天等共享 appScope 语义。
     val operationScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, throwable ->

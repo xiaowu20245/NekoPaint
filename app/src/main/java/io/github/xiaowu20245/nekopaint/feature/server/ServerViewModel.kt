@@ -11,6 +11,8 @@ import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.model.ServerEditPlan
 import io.github.xiaowu20245.nekopaint.core.model.ServerEditPlanner
 import io.github.xiaowu20245.nekopaint.core.model.ServerProfile
+import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigException
+import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigFailure
 import io.github.xiaowu20245.nekopaint.core.network.ServerEndpointValidator
 import io.github.xiaowu20245.nekopaint.data.repository.ServerAvatarStore
 import io.github.xiaowu20245.nekopaint.data.repository.ServerConnectionFailure
@@ -325,7 +327,7 @@ class ServerViewModel(
                     markAvatarFailure(serverId)
                 }
             }.onFailure { error ->
-                val failure = if (error.message?.contains("缓存身份") == true) {
+                val failure = if (error.isCacheIdentityFailure()) {
                     ServerError.CacheIdentityUnknown
                 } else {
                     ServerError.AvatarFailed
@@ -540,8 +542,7 @@ class ServerViewModel(
                         formSaving = false,
                         formError = when {
                             error is AvatarPreparationException -> ServerError.AvatarFailed
-                            error.message?.contains("缓存身份") == true ->
-                                ServerError.CacheIdentityUnknown
+                            error.isCacheIdentityFailure() -> ServerError.CacheIdentityUnknown
                             else -> ServerError.Unknown
                         },
                         pendingEndpointChange = null,
@@ -593,15 +594,28 @@ class ServerViewModel(
     }
 
     private fun Throwable.toServerError(): ServerError =
-        when (toServerConnectionFailure()) {
-            ServerConnectionFailure.INVALID_CONFIG -> ServerError.InvalidConfig
-            ServerConnectionFailure.UNREACHABLE -> ServerError.Unreachable
-            ServerConnectionFailure.TIMEOUT -> ServerError.Timeout
-            ServerConnectionFailure.HTTP -> ServerError.Http
-            ServerConnectionFailure.PARSE -> ServerError.Parse
-            ServerConnectionFailure.INVALID_RESPONSE -> ServerError.InvalidResponse
-            ServerConnectionFailure.UNKNOWN -> ServerError.Unknown
+        when (this) {
+            is ServerConfigException -> when (failure) {
+                ServerConfigFailure.CacheIdentityConflict,
+                ServerConfigFailure.CacheIdentityMismatch,
+                -> ServerError.CacheIdentityUnknown
+                else -> ServerError.Unknown
+            }
+            else -> when (toServerConnectionFailure()) {
+                ServerConnectionFailure.INVALID_CONFIG -> ServerError.InvalidConfig
+                ServerConnectionFailure.UNREACHABLE -> ServerError.Unreachable
+                ServerConnectionFailure.TIMEOUT -> ServerError.Timeout
+                ServerConnectionFailure.HTTP -> ServerError.Http
+                ServerConnectionFailure.PARSE -> ServerError.Parse
+                ServerConnectionFailure.INVALID_RESPONSE -> ServerError.InvalidResponse
+                ServerConnectionFailure.UNKNOWN -> ServerError.Unknown
+            }
         }
+
+    private fun Throwable.isCacheIdentityFailure(): Boolean =
+        this is ServerConfigException &&
+            (failure == ServerConfigFailure.CacheIdentityConflict ||
+                failure == ServerConfigFailure.CacheIdentityMismatch)
 
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {

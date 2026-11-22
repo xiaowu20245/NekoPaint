@@ -7,7 +7,9 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import io.github.xiaowu20245.nekopaint.core.common.AppLog
 import io.github.xiaowu20245.nekopaint.di.AppContainer
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +21,11 @@ class NekoPaintApplication : Application(), SingletonImageLoader.Factory {
     lateinit var container: AppContainer
         private set
 
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val applicationScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
+            AppLog.w("application scope failed", throwable)
+        },
+    )
 
     override fun onCreate() {
         super.onCreate()

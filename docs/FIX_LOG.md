@@ -1714,3 +1714,31 @@ git diff --check
   - API37：外观页三行开关各只有一个 `clickable+checkable` 节点（整行 996px @3x，约 332dp），点击行可切换；历史缩略图暴露 `content-desc=“历史图片：ComfyUI高清修复_00113_.png”`；服务器展开卡 2.0x 下 PyTorch/GPU/VRAM 多行显示；字体缩放已恢复 1.0。
 - **复审**：审核会话先 **CONDITIONAL**，补齐历史缩略图语义与 996px 单位后 **APPROVED**；建议提交信息 `fix: 收口历史图片 key、缩略图语义与大字体指标`。
 - **提交**：本批提交为 `fix: 收口历史图片 key、缩略图语义与大字体指标`。
+
+## 79. R4-26 协程异常、原子令牌与类型化存储错误（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `8aa9e8b`；未提交。
+- **应用级 scope 异常处理**
+  - `AppContainer.appScope`、`NekoPaintApplication.applicationScope`、`ServerConfigStore` 迁移 scope、`ComfyWebSocketManager` scope、`TaskManager` scope 全部补 `CoroutineExceptionHandler`，通过 `AppLog.w` 记录。
+  - `operationScope` 原有处理器保持不变。
+- **连接令牌原子化**
+  - `ComfyWebSocketManager.connectionToken` / `socketToken` 从 `@Volatile Long` + `++` 改为 `AtomicLong`。
+  - 递增统一 `incrementAndGet()`，读取/比较统一 `.get()`；`isCurrentConnection()`、listener 回调、`stop()` 全部同步修改。
+- **WebSocket 参数收拢**
+  - `NetworkConfig` 新增连接超时 5s、重连初始 1s、上限 30s、切片 500ms、抖动 500ms 常量。
+  - `ComfyWebSocketManager` 移除对应魔法数字。
+- **类型化存储错误**
+  - 新增 `ServerConfigException` + `ServerConfigFailure`，覆盖保存失败、缓存身份冲突/不一致、地址变化、归档复活、替换/删除目标缺失、新 serverId 冲突等。
+  - `ServerConfigStore` / `ServerConfigReplacementPlanner` 不再抛硬编码中文 `IllegalStateException`；`ServerViewModel` 按 `failure` 映射 `CacheIdentityUnknown` / `Unknown`，头像缓存冲突判断不再依赖 `error.message.contains("缓存身份")`。
+  - `AiAssistantStore` 的 API Key 加密失败改为 `AiAssistantStorageException`（内部技术信息，UI 仍用本地化 `SETTINGS_AI_SAVE_FAILED`）。
+- **静默 catch 收口**
+  - `ComfyWebSocketManager` 三处、`TaskManager` 两处、`TaskRecordEventDispatcher`、`AiAssistantClient` 隐私配置检查、`ServerSensitiveHostProvider` 两处均记录 `AppLog.w`；`CancellationException` 仍重抛。
+- **测试**
+  - `ServerConfigReplacementTest` 增加类型化失败断言（EndpointChanged / NewServerIdExists / NewServerIdMustDiffer / ReplaceTargetMissing）。
+  - `testOptions.unitTests.isReturnDefaultValues = true`，让本地 JVM 测试中的日志失败路径可运行。
+- **验证**
+  - JVM：**167 suites / 927 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：冷启动后服务器卡恢复“在线”（22 ms），WebSocket 重连与 UI 状态正常。
+- **复审**：审核会话 **APPROVED**；建议提交信息 `fix: 收口 R4-26 协程异常与类型化存储错误`。
+- **提交**：本批提交为 `fix: 收口 R4-26 协程异常与类型化存储错误`。

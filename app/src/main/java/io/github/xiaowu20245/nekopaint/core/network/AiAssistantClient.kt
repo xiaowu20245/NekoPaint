@@ -1,6 +1,7 @@
 package io.github.xiaowu20245.nekopaint.core.network
 
 import io.github.xiaowu20245.nekopaint.BuildConfig
+import io.github.xiaowu20245.nekopaint.core.common.AppLog
 import io.github.xiaowu20245.nekopaint.core.model.ai.AiAssistantConfig
 import io.github.xiaowu20245.nekopaint.core.model.ai.AiHttpConsent
 import kotlinx.coroutines.CancellationException
@@ -272,6 +273,7 @@ class AiAssistantClient(
         } catch (cause: CancellationException) {
             throw cause
         } catch (cause: Throwable) {
+            AppLog.w("privacy sanitizer readiness check failed", cause)
             false
         }
         if (!sanitizerReady) {

@@ -27,20 +27,20 @@ object ServerConfigReplacementPlanner {
         activate: Boolean,
     ): Result<ServerConfigReplacement> {
         if (oldProfile.id == newProfile.id) {
-            return Result.failure(IllegalArgumentException("新地址必须使用新的 serverId"))
+            return Result.failure(ServerConfigException(ServerConfigFailure.NewServerIdMustDiffer, "new server id must differ from old id"))
         }
         val index = servers.indexOfFirst { it.id == oldProfile.id }
         if (index < 0) {
-            return Result.failure(IllegalStateException("找不到要替换的服务器"))
+            return Result.failure(ServerConfigException(ServerConfigFailure.ReplaceTargetMissing, "replace target missing"))
         }
         val persisted = servers[index]
         if (persisted.endpointKey != oldProfile.endpointKey) {
             return Result.failure(
-                IllegalStateException("要替换的服务器地址已变化，请刷新后重试"),
+                ServerConfigException(ServerConfigFailure.EndpointChanged, "replace target endpoint changed"),
             )
         }
         if (servers.any { it.id == newProfile.id }) {
-            return Result.failure(IllegalStateException("新 serverId 已存在"))
+            return Result.failure(ServerConfigException(ServerConfigFailure.NewServerIdExists, "new server id already exists"))
         }
         val updated = servers.toMutableList().apply {
             removeAt(index)
@@ -70,7 +70,7 @@ object ServerConfigReplacementPlanner {
         activeId: String?,
     ): Result<ServerConfigReplacement> {
         val profile = servers.firstOrNull { it.id == id }
-            ?: return Result.failure(IllegalStateException("找不到要删除的服务器"))
+            ?: return Result.failure(ServerConfigException(ServerConfigFailure.DeleteTargetMissing, "delete target missing"))
         val remaining = servers.filterNot { it.id == id }
         val archived = upsertArchive(archivedServers, ArchivedServer.from(profile))
         val nextActiveId = when {

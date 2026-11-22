@@ -100,7 +100,7 @@ class AiAssistantStore(
             ""
         } else {
             cipher.encrypt(config.apiKey)
-                ?: error("无法加密 API Key，请重试")
+                ?: throw AiAssistantStorageException("failed to encrypt api key")
         }
         dataStore.edit { preferences ->
             preferences[ProviderId] = config.providerId

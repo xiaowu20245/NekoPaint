@@ -75,7 +75,7 @@ class ServerConfigReplacementTest {
     @Test
     fun replaceRejectsDifferentPersistedEndpoint() {
         val stale = old.copy(host = "10.0.0.99")
-        assertTrue(
+        assertFailure(
             ServerConfigReplacementPlanner.replace(
                 servers = listOf(old),
                 archivedServers = emptyList(),
@@ -83,13 +83,14 @@ class ServerConfigReplacementTest {
                 newProfile = new,
                 activeId = old.id,
                 activate = true,
-            ).isFailure,
+            ),
+            ServerConfigFailure.EndpointChanged,
         )
     }
 
     @Test
     fun replaceRejectsExistingNewId() {
-        assertTrue(
+        assertFailure(
             ServerConfigReplacementPlanner.replace(
                 servers = listOf(old, other),
                 archivedServers = emptyList(),
@@ -97,7 +98,23 @@ class ServerConfigReplacementTest {
                 newProfile = new.copy(id = other.id),
                 activeId = old.id,
                 activate = true,
-            ).isFailure,
+            ),
+            ServerConfigFailure.NewServerIdExists,
+        )
+    }
+
+    @Test
+    fun replaceRejectsSameId() {
+        assertFailure(
+            ServerConfigReplacementPlanner.replace(
+                servers = listOf(old),
+                archivedServers = emptyList(),
+                oldProfile = old,
+                newProfile = old.copy(host = "10.0.0.9"),
+                activeId = old.id,
+                activate = true,
+            ),
+            ServerConfigFailure.NewServerIdMustDiffer,
         )
     }
 
@@ -146,7 +163,7 @@ class ServerConfigReplacementTest {
 
     @Test
     fun missingOldProfileFailsWithoutChangingLists() {
-        assertTrue(
+        assertFailure(
             ServerConfigReplacementPlanner.replace(
                 servers = listOf(other),
                 archivedServers = emptyList(),
@@ -154,7 +171,17 @@ class ServerConfigReplacementTest {
                 newProfile = new,
                 activeId = old.id,
                 activate = true,
-            ).isFailure,
+            ),
+            ServerConfigFailure.ReplaceTargetMissing,
         )
+    }
+
+    private fun assertFailure(
+        result: Result<*>,
+        reason: ServerConfigFailure,
+    ) {
+        val error = result.exceptionOrNull()
+        assertTrue("expected ServerConfigException, got $error", error is ServerConfigException)
+        assertEquals(reason, (error as ServerConfigException).failure)
     }
 }

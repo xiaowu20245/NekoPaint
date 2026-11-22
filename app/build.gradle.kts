@@ -23,6 +23,11 @@ android {
         }
     }
 
+    testOptions {
+        // 本地 JVM 测试没有 android.util.Log 实现；日志失败路径仍需可测试。
+        unitTests.isReturnDefaultValues = true
+    }
+
     val keystorePropertiesFile = rootProject.file("keystore.properties")
     val keystoreProperties = Properties().apply {
         if (keystorePropertiesFile.exists()) {

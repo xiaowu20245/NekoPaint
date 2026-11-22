@@ -8,9 +8,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.xiaowu20245.nekopaint.core.common.AppLog
 import io.github.xiaowu20245.nekopaint.core.model.ArchivedServer
 import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.model.ServerProfile
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,7 +87,11 @@ class ServerConfigStore(
 
     init {
         // 旧版本只有一个服务器配置；后台迁移为列表，不阻塞首屏。
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
+                AppLog.w("server config migration failed", throwable)
+            },
+        ).launch {
             migrateLegacyIfNeeded()
         }
     }
@@ -103,7 +109,7 @@ class ServerConfigStore(
 
     suspend fun saveServer(profile: ServerProfile, activate: Boolean = false): Result<Unit> {
         var result: Result<Unit> = Result.failure(
-            IllegalStateException("服务器配置保存失败"),
+            ServerConfigException(ServerConfigFailure.SaveFailed, "failed to save server config"),
         )
         dataStore.edit { preferences ->
             val current = decodeServers(preferences)
@@ -111,7 +117,7 @@ class ServerConfigStore(
             val cacheIdentities = decodeCacheIdentities(preferences).toMutableMap()
             if (existing == null && cacheIdentities.containsKey(profile.id)) {
                 result = Result.failure(
-                    IllegalStateException("服务器缓存身份冲突，请换一个服务器或清理旧缓存"),
+                    ServerConfigException(ServerConfigFailure.CacheIdentityConflict, "server cache identity conflict"),
                 )
                 return@edit
             }
@@ -119,13 +125,13 @@ class ServerConfigStore(
                 cacheIdentities[profile.id] != existing.endpointKey
             ) {
                 result = Result.failure(
-                    IllegalStateException("服务器缓存身份不一致，请删除后重新添加服务器"),
+                    ServerConfigException(ServerConfigFailure.CacheIdentityMismatch, "server cache identity mismatch"),
                 )
                 return@edit
             }
             if (existing != null && existing.endpointKey != profile.endpointKey) {
                 result = Result.failure(
-                    IllegalStateException("服务器地址变化必须使用 replaceServerEndpoint"),
+                    ServerConfigException(ServerConfigFailure.EndpointChanged, "server endpoint change requires replaceServerEndpoint"),
                 )
                 return@edit
             }
@@ -133,7 +139,7 @@ class ServerConfigStore(
                 decodeArchivedServers(preferences).any { it.id == profile.id }
             ) {
                 result = Result.failure(
-                    IllegalStateException("已归档的服务器不能通过 saveServer 复活"),
+                    ServerConfigException(ServerConfigFailure.ArchivedServer, "archived server cannot be revived"),
                 )
                 return@edit
             }
@@ -171,7 +177,7 @@ class ServerConfigStore(
         activate: Boolean,
     ): Result<Unit> {
         var result: Result<Unit> = Result.failure(
-            IllegalStateException("找不到要替换的服务器"),
+            ServerConfigException(ServerConfigFailure.ReplaceTargetMissing, "replace target missing"),
         )
         dataStore.edit { preferences ->
             val replacement = ServerConfigReplacementPlanner.replace(
@@ -181,7 +187,10 @@ class ServerConfigStore(
                 newProfile = newProfile,
                 activeId = preferences[Keys.ActiveId],
                 activate = activate,
-            ).getOrNull() ?: return@edit
+            ).getOrElse { error ->
+                result = Result.failure(error)
+                return@edit
+            }
             writeReplacement(preferences, replacement)
             val cacheIdentities = decodeCacheIdentities(preferences).toMutableMap()
             cacheIdentities.remove(oldProfile.id)

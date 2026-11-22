@@ -11,6 +11,7 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskProgress
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
 import io.github.xiaowu20245.nekopaint.core.network.ComfyWebSocketManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,11 @@ class TaskManager(
     private val onTaskFinished: (templateName: String?, success: Boolean, promptId: String) -> Unit = { _, _, _ -> },
 ) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
+            AppLog.w("task manager scope failed", throwable)
+        },
+    )
 
     private val _tasks = MutableStateFlow<List<TaskRecord>>(emptyList())
     val tasks: StateFlow<List<TaskRecord>> = _tasks.asStateFlow()
@@ -221,14 +226,16 @@ class TaskManager(
                         taskStore.list(serverId)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Throwable) {
+                    } catch (error: Throwable) {
+                        AppLog.w("task list load failed for $serverId", error)
                         emptyList()
                     }
                     val history = try {
                         historyStore.load(serverId)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Throwable) {
+                    } catch (error: Throwable) {
+                        AppLog.w("history load failed for $serverId", error)
                         emptyList()
                     }
                     stateMutex.withLock {

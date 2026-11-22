@@ -1,5 +1,6 @@
 package io.github.xiaowu20245.nekopaint.data.repository
 
+import io.github.xiaowu20245.nekopaint.core.common.AppLog
 import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
 import io.github.xiaowu20245.nekopaint.core.model.ArchivedServer
 import io.github.xiaowu20245.nekopaint.core.model.ServerProfile
@@ -47,7 +48,7 @@ class ServerSensitiveHostProvider(
                 }
                 if (!ready.isCompleted) {
                     ready.completeExceptionally(
-                        IllegalStateException("服务器配置流在首次发射前结束"),
+                        IllegalStateException("server config flow ended before first emission"),
                     )
                 }
             } catch (cause: CancellationException) {
@@ -56,6 +57,7 @@ class ServerSensitiveHostProvider(
             } catch (cause: Throwable) {
                 // Keep the failure inside this scope; awaitReady() reports it
                 // as an unavailable snapshot instead of leaking the exception.
+                AppLog.w("server sensitive host flow failed", cause)
                 if (!ready.isCompleted) ready.completeExceptionally(cause)
             }
         }
@@ -68,6 +70,7 @@ class ServerSensitiveHostProvider(
     } catch (cause: CancellationException) {
         throw cause
     } catch (cause: Throwable) {
+        AppLog.w("server sensitive host readiness failed", cause)
         false
     }
 

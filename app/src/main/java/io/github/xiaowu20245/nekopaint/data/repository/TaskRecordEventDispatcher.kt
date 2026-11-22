@@ -1,5 +1,6 @@
 package io.github.xiaowu20245.nekopaint.data.repository
 
+import io.github.xiaowu20245.nekopaint.core.common.AppLog
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -53,8 +54,9 @@ class TaskRecordEventDispatcher(
                             handler(item.event)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Throwable) {
+                        } catch (error: Throwable) {
                             // Handler 失败不能让后续 flush/事件永久阻塞。
+                            AppLog.w("task record event handler failed", error)
                         }
                         is Item.Ack -> item.deferred.complete(Unit)
                     }

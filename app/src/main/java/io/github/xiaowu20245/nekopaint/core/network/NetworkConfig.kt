@@ -14,6 +14,11 @@ object NetworkConfig {
     const val AiConnectTimeoutSeconds = 20L
     const val AiReadTimeoutSeconds = 60L
     const val WebSocketPingSeconds = 20L
+    const val WebSocketConnectTimeoutMs = 5_000L
+    const val WebSocketBackoffInitialMs = 1_000L
+    const val WebSocketBackoffMaxMs = 30_000L
+    const val WebSocketBackoffSliceMs = 500L
+    const val WebSocketBackoffJitterMs = 500L
     const val StatusPollSeconds = 5L
     const val QueueFallbackPollSeconds = 2L
 

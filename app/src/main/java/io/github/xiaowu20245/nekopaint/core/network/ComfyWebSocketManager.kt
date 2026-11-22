@@ -1,9 +1,11 @@
 package io.github.xiaowu20245.nekopaint.core.network
 
+import io.github.xiaowu20245.nekopaint.core.common.AppLog
 import io.github.xiaowu20245.nekopaint.core.datastore.ClientIdStore
 import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +29,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 enum class ComfyConnectionState {
@@ -90,7 +93,11 @@ class ComfyWebSocketManager(
     private val clientIdStore: ClientIdStore,
 ) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
+            AppLog.w("websocket scope failed", throwable)
+        },
+    )
     private val _connection = MutableStateFlow(ComfyConnectionState.Offline)
     val connection: StateFlow<ComfyConnectionState> = _connection.asStateFlow()
 
@@ -101,11 +108,8 @@ class ComfyWebSocketManager(
 
     private val lifecycleGate = WebSocketLifecycleGate()
 
-    @Volatile
-    private var connectionToken: Long = 0L
-
-    @Volatile
-    private var socketToken: Long = 0L
+    private val connectionToken = AtomicLong(0L)
+    private val socketToken = AtomicLong(0L)
 
     private var job: Job? = null
     private var socket: WebSocket? = null
@@ -114,7 +118,7 @@ class ComfyWebSocketManager(
         if (job?.isActive == true) return
         job = scope.launch {
             serverConfigStore.config.collectLatest { config ->
-                val token = ++connectionToken
+                val token = connectionToken.incrementAndGet()
                 socket?.close(1000, null)
                 socket = null
                 if (config == null) {
@@ -132,7 +136,7 @@ class ComfyWebSocketManager(
     }
 
     fun isCurrentConnection(token: Long, socket: Long): Boolean =
-        token == connectionToken && socket == socketToken
+        token == connectionToken.get() && socket == socketToken.get()
 
     /**
      * 宿主前后台切换。
@@ -144,8 +148,8 @@ class ComfyWebSocketManager(
     }
 
     fun stop() {
-        connectionToken++
-        socketToken++
+        connectionToken.incrementAndGet()
+        socketToken.incrementAndGet()
         job?.cancel()
         job = null
         socket?.close(1000, null)
@@ -154,19 +158,20 @@ class ComfyWebSocketManager(
     }
 
     private suspend fun connectLoop(endpoint: ServerEndpoint, token: Long) {
-        var backoffMs = 1_000L
+        var backoffMs = NetworkConfig.WebSocketBackoffInitialMs
         while (currentCoroutineContext().isActive) {
             lifecycleGate.awaitForeground()
-            val attemptToken = ++socketToken
+            val attemptToken = socketToken.incrementAndGet()
             _connection.value = ComfyConnectionState.Connecting
             val clientId = try {
                 clientIdStore.getOrCreate()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                AppLog.w("websocket client id unavailable", error)
                 _connection.value = ComfyConnectionState.Reconnecting
                 backoffDelay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+                backoffMs = (backoffMs * 2).coerceAtMost(NetworkConfig.WebSocketBackoffMaxMs)
                 continue
             }
             val connected = CompletableDeferred<Unit>()
@@ -174,14 +179,14 @@ class ComfyWebSocketManager(
 
             val listener = object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    if (token != connectionToken || attemptToken != socketToken) return
-                    backoffMs = 1_000L
+                    if (token != connectionToken.get() || attemptToken != socketToken.get()) return
+                    backoffMs = NetworkConfig.WebSocketBackoffInitialMs
                     _connection.value = ComfyConnectionState.Online
                     connected.complete(Unit)
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    if (token != connectionToken || attemptToken != socketToken) return
+                    if (token != connectionToken.get() || attemptToken != socketToken.get()) return
                     eventParser.parse(text)?.let {
                         _events.tryEmit(
                             ComfyEventEnvelope(endpoint.endpointKey, token, attemptToken, it),
@@ -198,12 +203,12 @@ class ComfyWebSocketManager(
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    if (token != connectionToken || attemptToken != socketToken) return
+                    if (token != connectionToken.get() || attemptToken != socketToken.get()) return
                     closed.complete(Unit)
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (token != connectionToken || attemptToken != socketToken) return
+                    if (token != connectionToken.get() || attemptToken != socketToken.get()) return
                     closed.complete(Unit)
                 }
             }
@@ -221,23 +226,25 @@ class ComfyWebSocketManager(
             } catch (invalid: IllegalArgumentException) {
                 _connection.value = ComfyConnectionState.Unconfigured
                 return
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                AppLog.w("websocket open failed", error)
                 _connection.value = ComfyConnectionState.Reconnecting
                 backoffDelay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+                backoffMs = (backoffMs * 2).coerceAtMost(NetworkConfig.WebSocketBackoffMaxMs)
                 continue
             }
             socket = ws
 
             try {
-                withTimeout(5_000) { connected.await() }
+                withTimeout(NetworkConfig.WebSocketConnectTimeoutMs) { connected.await() }
                 closed.await()
             } catch (cancelled: CancellationException) {
                 ws.cancel()
                 // withTimeout 超时也会抛 CancellationException，但协程本身没被取消；
                 // 只有父 Job 真的取消时才退出重连循环。
                 if (!currentCoroutineContext().isActive) throw cancelled
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                AppLog.w("websocket wait failed", error)
                 ws.cancel()
             } finally {
                 if (socket === ws) socket = null
@@ -245,7 +252,7 @@ class ComfyWebSocketManager(
                     _connection.value = ComfyConnectionState.Reconnecting
                     // 加少量抖动，避免多个客户端同时重连。
                     backoffDelay(backoffMs)
-                    backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+                    backoffMs = (backoffMs * 2).coerceAtMost(NetworkConfig.WebSocketBackoffMaxMs)
                 }
             }
         }
@@ -256,15 +263,12 @@ class ComfyWebSocketManager(
      * 回前台后无需等完剩余退避时间即可立即重连。
      */
     private suspend fun backoffDelay(backoffMs: Long) {
-        var remainingMs = backoffMs + Random.nextLong(0, 500)
+        var remainingMs = backoffMs + Random.nextLong(0, NetworkConfig.WebSocketBackoffJitterMs)
         while (remainingMs > 0 && lifecycleGate.isForeground) {
-            val slice = remainingMs.coerceAtMost(BACKOFF_SLICE_MS)
+            val slice = remainingMs.coerceAtMost(NetworkConfig.WebSocketBackoffSliceMs)
             delay(slice)
             remainingMs -= slice
         }
     }
 
-    private companion object {
-        const val BACKOFF_SLICE_MS = 500L
-    }
 }
