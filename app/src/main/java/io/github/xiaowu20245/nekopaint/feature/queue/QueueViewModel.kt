@@ -52,7 +52,7 @@ class QueueViewModel(
     private val retryController = QueuePendingRetryController(
         scope = operationScope,
         retrySubmission = workflowRepository::retryUnknown,
-        refresh = taskManager::refresh,
+        refresh = taskManager::refreshSilently,
     )
 
     private val taskData = combine(
@@ -130,6 +130,8 @@ class QueueViewModel(
     }
 
     fun refresh() = taskManager.refresh()
+
+    fun refreshSilently() = taskManager.refreshSilently()
 
     fun interrupt(promptId: String) = taskManager.interrupt(promptId)
 

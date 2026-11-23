@@ -153,7 +153,7 @@ fun QueueScreen(
             delay(250)
             var offlineAttempt = 0
             while (isActive) {
-                viewModel.refresh()
+                viewModel.refreshSilently()
                 val connection = currentConnection
                 delay(QueueOfflineBackoffPolicy.delayMs(connection, offlineAttempt))
                 offlineAttempt = QueueOfflineBackoffPolicy.nextAttempt(connection, offlineAttempt)

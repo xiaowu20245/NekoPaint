@@ -125,7 +125,7 @@ class WorkflowDetailViewModel(
             // 服务器可能切换过，旧模板的缺失节点缓存不一定适用于当前主机；每次打开都复核一次。
             template?.let { refreshCompatibility(it) }
         }
-        taskManager.refresh()
+        taskManager.refreshSilently()
         viewModelScope.launch {
             operationCenter.states
                 .map { states ->

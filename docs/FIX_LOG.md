@@ -1917,3 +1917,23 @@ git diff --check
 - **复审**：审核会话 **APPROVED**；四项 CONDITIONAL 均已修正并复核。
 - **提交**：本批提交为 `fix: 收口中文文案与术语`。
 - **非阻塞**：`ChatViewModelFactory` / `ChatToolRegistry` 的 AI 系统提示词仍有“写操作”“确认卡片”“主机”等词，可能影响 AI 回复用词；后续单独调整提示词。
+
+
+## 87. 任务页后台刷新静默化（2026-11-22）
+
+- **范围**：`feat/ui-tasks-palette-motion`；基于 `219ca83`；未提交。
+- **问题**：Queue 每 5s、History 每 10s、HistoryDetail 每 10s 自动调用 `TaskManager.refresh()`，共用 `_refreshing`，任务页顶栏/PullToRefresh/内联刷新指示反复出现，造成闪烁。
+- **改动**
+  - `TaskManager` 新增 `refreshSilently()`，内部 `refresh(silent)`；静默刷新周期不主动显示刷新指示。
+  - 定时轮询、WebSocket 重连、任务事件、恢复连接、中断/删除后刷新、历史重提、设置开关和聊天动作触发的刷新改为静默。
+  - 手动刷新按钮、下拉刷新、错误重试仍走 `refresh()`，保留刷新指示。
+  - `refreshJob` / `refreshJobSilent` 统一由 `refreshLock` 保护，启动使用 `CoroutineStart.LAZY` 并在锁内登记，完成回调也在同一把锁内清理，避免并发调用启动双请求；切换服务器时的取消与复位同样走该锁。
+  - 静默轮询期间手动刷新到来时，不新建并发任务，而是原子地把当前周期升级为手动并补 `_refreshing = true`；清理由 `invokeOnCompletion` 负责，异常、取消和提前返回都不会卡住指示。
+  - `QueueViewModel` / `HistoryViewModel` 暴露 `refreshSilently()`；`QueueScreen`、`HistoryScreen`、`HistoryDetailScreen` 的自动轮询改用静默刷新。
+  - 首次进入仍由 ViewModel init 的普通 `refresh()` 负责首屏加载，不会把“首次加载”误当成“后台刷新”。
+- **验证**
+  - JVM：**170 suites / 938 tests / 0 failures / 0 errors / 0 skipped**。
+  - lint：**0 errors / 14 warnings / 3 hints**；`assembleDebug`、`git diff --check` 通过。
+  - API37：队列空闲和运行中分别录制 12s，自动轮询期间进度/实时预览正常更新，无刷新 spinner 或闪烁；历史页自动轮询不再出现刷新指示。
+- **复审**：**APPROVED**（审核会话三轮复核；两轮 CONDITIONAL 的手动刷新吞并、完成状态清理与并发窗口均已收口为 `refreshLock` 锁内单飞）。
+- **提交**：尚未提交。

@@ -318,6 +318,8 @@ class HistoryViewModel(
 
     fun refresh() = taskManager.refresh()
 
+    fun refreshSilently() = taskManager.refreshSilently()
+
     fun resubmit(task: TaskRecord) {
         if (resubmitState.value.submitting) return
         resubmitState.value = ResubmitState(submitting = true)
@@ -329,7 +331,7 @@ class HistoryViewModel(
             if (result is WorkflowSubmitResult.Success ||
                 result is WorkflowSubmitResult.Unknown
             ) {
-                taskManager.refresh()
+                taskManager.refreshSilently()
             }
         }
     }

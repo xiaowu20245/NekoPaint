@@ -222,7 +222,7 @@ fun HistoryScreen(
             }
             delay(250)
             while (isActive) {
-                viewModel.refresh()
+                viewModel.refreshSilently()
                 delay(10_000)
             }
         }

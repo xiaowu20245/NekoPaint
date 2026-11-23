@@ -15,6 +15,7 @@ import io.github.xiaowu20245.nekopaint.core.network.ComfyEvent
 import io.github.xiaowu20245.nekopaint.core.network.ComfyWebSocketManager
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -86,7 +87,7 @@ class TaskManager(
         progressController = taskProgress,
         updateTask = { promptId, transform -> updateTask(promptId) { transform(it) } },
         onTaskFinished = onTaskFinished,
-        refresh = ::refresh,
+        refresh = ::refreshSilently,
     )
 
     private val _localClientId = MutableStateFlow<String?>(null)
@@ -112,7 +113,11 @@ class TaskManager(
 
     val connection: StateFlow<ComfyConnectionState> = webSocketManager.connection
 
+    private val refreshLock = Any()
+
+    // 以下刷新任务状态统一由 refreshLock 保护。
     private var refreshJob: Job? = null
+    private var refreshJobSilent = false
 
     private var historyLimit = HISTORY_PAGE_SIZE
 
@@ -185,7 +190,7 @@ class TaskManager(
                             }
                         }
                         if (recoveredFromBlock) {
-                            refresh()
+                            refreshSilently()
                         }
                         return@collectLatest
                     }
@@ -326,7 +331,7 @@ class TaskManager(
         scope.launch {
             // 重连成功后主动校准一次，避免断线期间的状态丢失。
             webSocketManager.connection.collect { state ->
-                if (state == ComfyConnectionState.Online) refresh()
+                if (state == ComfyConnectionState.Online) refreshSilently()
             }
         }
         webSocketManager.start()
@@ -339,8 +344,12 @@ class TaskManager(
     }
 
     private fun clearIsolationState() {
-        refreshJob?.cancel()
-        _refreshing.value = false
+        synchronized(refreshLock) {
+            refreshJob?.cancel()
+            refreshJob = null
+            refreshJobSilent = false
+            _refreshing.value = false
+        }
         _tasks.value = emptyList()
         _history.value = emptyList()
         _queue.value = null
@@ -447,75 +456,98 @@ class TaskManager(
         }
     }
 
-    fun refresh() {
-        if (refreshJob?.isActive == true) return
-        refreshJob = scope.launch {
-            val snapshot = currentSnapshot ?: return@launch
-            val identity = snapshot.identity
-            if (isBlocked(identity)) return@launch
-            val generation = identityGeneration
-            val serverId = identity.serverId
-            val config = snapshot.config
-            if (!RemoteRefreshPolicy.shouldRefreshRemotely(config)) {
+    /** 用户主动刷新：显示刷新状态。 */
+    fun refresh() = refresh(silent = false)
+
+    /** 轮询、重连或后台事件触发的刷新：不改变 refreshing，避免任务页闪烁。 */
+    fun refreshSilently() = refresh(silent = true)
+
+    private fun refresh(silent: Boolean) {
+        synchronized(refreshLock) {
+            if (refreshJob?.isActive == true) {
+                // 手动刷新在静默轮询期间到来时，合并到当前任务并补上刷新指示。
+                if (!silent && refreshJobSilent) {
+                    refreshJobSilent = false
+                    _refreshing.value = true
+                }
+                return
+            }
+            refreshJobSilent = silent
+            _refreshing.value = !silent
+            // LAZY + 锁内登记，确保启动前就能安全处理并发调用与完成回调。
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                val snapshot = currentSnapshot ?: return@launch
+                val identity = snapshot.identity
+                if (isBlocked(identity)) return@launch
+                val generation = identityGeneration
+                val serverId = identity.serverId
+                val config = snapshot.config
+                if (!RemoteRefreshPolicy.shouldRefreshRemotely(config)) {
+                    if (!isCurrent(identity, generation)) return@launch
+                    reloadTasks(serverId, identity, generation)
+                    withCurrentState(identity, generation) {
+                        val message = TaskErrorPolicy.serverConfigInvalid()
+                        _queueError.value = message
+                        _historyError.value = message
+                    }
+                    return@launch
+                }
                 if (!isCurrent(identity, generation)) return@launch
                 reloadTasks(serverId, identity, generation)
-                withCurrentState(identity, generation) {
-                    val message = TaskErrorPolicy.serverConfigInvalid()
-                    _queueError.value = message
-                    _historyError.value = message
-                    _refreshing.value = false
-                }
-                return@launch
-            }
-            if (withCurrentState(identity, generation) { _refreshing.value = true } == null) {
-                return@launch
-            }
-            reloadTasks(serverId, identity, generation)
-            queueRepository.queue(config)
-                .onSuccess { snapshot ->
-                    withCurrentState(identity, generation) {
-                        _queue.value = snapshot
-                        _queueError.value = null
-                        taskProgress.syncQueue(snapshot)
-                        // 队列快照到达后才知道工作流节点总数，重算一次总进度。
-                        taskProgress.refreshOverall()
-                    }
-                    taskEventCoordinator.flushPendingUpdates()
-                }
-                .onFailure { throwable ->
-                    withCurrentState(identity, generation) {
-                        // 失败时保留上次队列，界面据此标记为过期。
-                        _queueError.value = TaskErrorPolicy.queueRefreshFailed()
-                    }
-                }
-            queueRepository.history(historyLimit + 1, config)
-                .onSuccess { fetched ->
-                    withCurrentState(identity, generation) {
-                        val hasMore = fetched.size > historyLimit
-                        val entries = (if (hasMore) fetched.take(historyLimit) else fetched)
-                            .map { entry -> entry.copy(serverId = serverId) }
-                        val previous = _history.value
-                        val merged = mergeHistory(previous, entries)
-                        _history.value = merged
-                        _hasMoreHistory.value = hasMore
-                        _historyError.value = null
-                        taskProgress.syncHistory(entries)
-                        // 只有内容变化时才写盘，避免每 5 秒轮询都重复写。
-                        if (previous != merged) {
-                            historyStore.save(serverId, merged)
+                queueRepository.queue(config)
+                    .onSuccess { snapshot ->
+                        withCurrentState(identity, generation) {
+                            _queue.value = snapshot
+                            _queueError.value = null
+                            taskProgress.syncQueue(snapshot)
+                            // 队列快照到达后才知道工作流节点总数，重算一次总进度。
+                            taskProgress.refreshOverall()
                         }
-                        // 自动保存设置开启时，补齐历史中尚未保存到相册的 output 图片。
-                        scope.launch { historyAutoSaver.saveNew(serverId, merged) }
+                        taskEventCoordinator.flushPendingUpdates()
                     }
-                }
-                .onFailure { throwable ->
-                    withCurrentState(identity, generation) {
-                        _historyError.value = TaskErrorPolicy.historyRefreshFailed()
+                    .onFailure { throwable ->
+                        withCurrentState(identity, generation) {
+                            // 失败时保留上次队列，界面据此标记为过期。
+                            _queueError.value = TaskErrorPolicy.queueRefreshFailed()
+                        }
                     }
-                }
-            withCurrentState(identity, generation) {
-                _refreshing.value = false
+                queueRepository.history(historyLimit + 1, config)
+                    .onSuccess { fetched ->
+                        withCurrentState(identity, generation) {
+                            val hasMore = fetched.size > historyLimit
+                            val entries = (if (hasMore) fetched.take(historyLimit) else fetched)
+                                .map { entry -> entry.copy(serverId = serverId) }
+                            val previous = _history.value
+                            val merged = mergeHistory(previous, entries)
+                            _history.value = merged
+                            _hasMoreHistory.value = hasMore
+                            _historyError.value = null
+                            taskProgress.syncHistory(entries)
+                            // 只有内容变化时才写盘，避免每 5 秒轮询都重复写。
+                            if (previous != merged) {
+                                historyStore.save(serverId, merged)
+                            }
+                            // 自动保存设置开启时，补齐历史中尚未保存到相册的 output 图片。
+                            scope.launch { historyAutoSaver.saveNew(serverId, merged) }
+                        }
+                    }
+                    .onFailure { throwable ->
+                        withCurrentState(identity, generation) {
+                            _historyError.value = TaskErrorPolicy.historyRefreshFailed()
+                        }
+                    }
             }
+            refreshJob = job
+            job.invokeOnCompletion {
+                synchronized(refreshLock) {
+                    if (refreshJob === job) {
+                        refreshJob = null
+                        refreshJobSilent = false
+                        _refreshing.value = false
+                    }
+                }
+            }
+            job.start()
         }
     }
 
@@ -533,7 +565,7 @@ class TaskManager(
                     }
                 }
             if (isCurrent(identity, generation)) {
-                refresh()
+                refreshSilently()
             }
         }
     }
@@ -552,7 +584,7 @@ class TaskManager(
                     }
                 }
             if (isCurrent(identity, generation)) {
-                refresh()
+                refreshSilently()
             }
         }
     }

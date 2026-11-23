@@ -150,7 +150,7 @@ class SettingsViewModel(
     fun setAutoSaveHistoryImages(value: Boolean) {
         viewModelScope.launch {
             settingsStore.setAutoSaveHistoryImages(value)
-            if (value) taskManager.refresh()
+            if (value) taskManager.refreshSilently()
         }
     }
 

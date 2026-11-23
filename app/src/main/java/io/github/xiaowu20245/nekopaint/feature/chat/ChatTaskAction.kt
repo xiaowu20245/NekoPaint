@@ -422,6 +422,6 @@ class DefaultChatTaskActionDataSource(
         runCatching { workflowRepository.updateTemplate(template) }
 
     override fun refresh() {
-        taskManager.refresh()
+        taskManager.refreshSilently()
     }
 }

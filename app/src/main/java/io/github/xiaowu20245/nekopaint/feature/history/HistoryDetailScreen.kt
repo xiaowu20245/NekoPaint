@@ -156,11 +156,11 @@ fun HistoryDetailScreen(
                 return@repeatOnLifecycle
             }
             delay(250)
-            viewModel.refresh()
+            viewModel.refreshSilently()
             // 页面可见期间保持刷新，直到找到记录或用户离开。
             while (isActive) {
                 kotlinx.coroutines.delay(10_000)
-                viewModel.refresh()
+                viewModel.refreshSilently()
             }
         }
     }

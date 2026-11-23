@@ -604,6 +604,7 @@
 | 2026-11-22 | V1.1 | 提交通知、历史参数与预览开关 | 已完成 | 提交成功/快捷提交等一次性通知改用 snapshotFlow 稳定 collector，避免切页后重复；新增 HistoryPromptMetadataParser，兼容 standard/positive/negative/text_g 输入，从 /history 完整 prompt 提取提示词/采样器/步数/模型/尺寸；实时采样预览新增设置开关（默认开启）；170 suites / 938 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 历史卡与开关验证 |
 | 2026-11-22 | V1.1 | 一次性通知生命周期与自定义提示词 | 已完成 | 一次性通知改为 `LaunchedEffect(viewModel)+snapshotFlow` 稳定 collector，清状态不再取消 Snackbar；HistoryPromptMetadataParser 支持 positive/negative/text_g/text_l；170 suites / 938 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 快捷提交与历史卡验证 |
 | 2026-11-22 | V1.1 | 中文文案与术语收口 | 已完成 | 修正语病/事实/范围文案；统一服务器、草稿预览图、成图、本机任务等术语；103 条 strings + 硬编码文案；170 suites / 938 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 服务器/历史/队列/外观/AI 页验证 |
+| 2026-11-22 | V1.1 | 任务页后台刷新静默化 | 已完成 | TaskManager 新增 refreshSilently；Queue/History/Detail 自动轮询、重连、事件与操作后刷新不再置 refreshing；refreshJob 由 refreshLock 保护并 LAZY 锁内登记，手动刷新在静默轮询期间原子合并补指示，完成回调与切服取消统一清理；170 suites / 938 tests、Lint 0 errors / 14 warnings / 3 hints、assembleDebug/diff 通过；API37 队列空闲/运行中 12s 录屏无闪烁 |
 | 2026-11-05 | 验收 | Android 8/9 权限 | 已完成 | API 28：拒绝显示说明+设置入口；允许后保存成功；重复保存生成 `(1)` |
 | 2026-11-04 | V0.0 | 验证失败/上传/重连 | 未开始 | 中断与队列删除已验证；失败/重连仍待验证 |
 
