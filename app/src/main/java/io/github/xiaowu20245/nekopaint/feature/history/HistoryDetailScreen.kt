@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -37,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
+import io.github.xiaowu20245.nekopaint.core.ui.component.nekoVerticalScrollbar
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -75,6 +77,7 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryEntry
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
+import io.github.xiaowu20245.nekopaint.core.workflow.ImageWorkflowTarget
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -107,6 +110,13 @@ fun HistoryDetailScreen(
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     var pendingSaveImage by remember { mutableStateOf<HistoryImage?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var sendWorkflowImage by remember { mutableStateOf<HistoryImage?>(null) }
+    var sendWorkflowTargets by remember { mutableStateOf<List<ImageWorkflowTarget>?>(null) }
+    val openSendWorkflow: (HistoryImage) -> Unit = { image ->
+        sendWorkflowImage = image
+        sendWorkflowTargets = null
+        viewModel.loadImageWorkflowTargets { sendWorkflowTargets = it }
+    }
     val permissionDeniedMessage = stringResource(R.string.image_save_permission_denied)
     val openSettingsLabel = stringResource(R.string.image_save_open_settings)
     val refillFailedTemplate = stringResource(R.string.history_refill_failed)
@@ -220,6 +230,9 @@ fun HistoryDetailScreen(
                     is SaveNotice.Failure -> snackbarHostState.showSnackbar(
                         resources.getString(R.string.image_save_failed, notice.message),
                     )
+                    SaveNotice.Cooldown -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.image_save_cooldown),
+                    )
                 }
 
                 is HistoryEvent.Share -> when (val notice = event.notice) {
@@ -314,6 +327,8 @@ fun HistoryDetailScreen(
                 deleting = promptId in state.deletingPromptIds,
                 readOnly = isReadOnly,
                 readOnlyHostName = hostName,
+                isFavorite = promptId in state.favoritePromptIds,
+                onToggleFavorite = { viewModel.toggleFavorite(promptId) },
                 savingImageUrl = state.savingImageUrl,
                 sharingImageUrl = state.sharingImageUrl,
                 onResubmit = { task?.let(viewModel::resubmit) },
@@ -337,23 +352,48 @@ fun HistoryDetailScreen(
                 onOpenImage = { viewerIndex = it },
                 onSaveImage = requestSaveImage,
                 onShareImage = viewModel::shareImage,
+                onSendToWorkflow = openSendWorkflow,
                 onAskNekoI = { onAskNekoI(promptId) },
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(16.dp),
-        )
+        if (viewerIndex == null) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+            )
+        }
+    }
+
+    val viewerOpen = viewerIndex != null
+    var previousViewerOpen by remember { mutableStateOf(viewerOpen) }
+    LaunchedEffect(viewerOpen) {
+        if (previousViewerOpen != viewerOpen) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            previousViewerOpen = viewerOpen
+        }
     }
 
     viewerIndex?.let { index ->
         ImagePreviewDialog(
             images = images,
             initialIndex = index,
+            snackbarHostState = snackbarHostState,
             onDismiss = { viewerIndex = null },
+        )
+    }
+
+    sendWorkflowImage?.let { image ->
+        HistorySendToWorkflowSheet(
+            image = image,
+            targets = sendWorkflowTargets,
+            onSelectTarget = { target ->
+                sendWorkflowImage = null
+                viewModel.sendImageToWorkflow(target, image, onOpenWorkflow)
+            },
+            onDismiss = { sendWorkflowImage = null },
         )
     }
 
@@ -380,6 +420,8 @@ private fun HistoryDetailContent(
     deleting: Boolean,
     readOnly: Boolean,
     readOnlyHostName: String,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     savingImageUrl: String?,
     sharingImageUrl: String?,
     onResubmit: () -> Unit,
@@ -388,11 +430,20 @@ private fun HistoryDetailContent(
     onOpenImage: (Int) -> Unit,
     onSaveImage: (HistoryImage) -> Unit,
     onShareImage: (HistoryImage) -> Unit,
+    onSendToWorkflow: (HistoryImage) -> Unit,
     onAskNekoI: () -> Unit,
 ) {
     val metadata = HistoryMetadataExtractor.extract(task, entry)
+    val listState = rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .nekoVerticalScrollbar(
+                state = listState,
+                topPadding = 8.dp,
+                bottomPadding = 80.dp,
+            ),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -422,6 +473,8 @@ private fun HistoryDetailContent(
                 resubmitting = resubmitting,
                 deleting = deleting,
                 readOnly = readOnly,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
                 onResubmit = onResubmit,
                 onRefillWorkflow = onRefillWorkflow,
                 onDelete = onDelete,
@@ -447,6 +500,7 @@ private fun HistoryDetailContent(
                 onOpenImage = onOpenImage,
                 onSaveImage = onSaveImage,
                 onShareImage = onShareImage,
+                onSendToWorkflow = onSendToWorkflow,
             )
         }
 

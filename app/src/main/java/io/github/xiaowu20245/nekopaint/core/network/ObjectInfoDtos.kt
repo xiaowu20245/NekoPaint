@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 data class NodeInfoDto(
     val input: NodeInputsDto? = null,
+    val output: List<JsonElement> = emptyList(),
     val name: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     val category: String? = null,

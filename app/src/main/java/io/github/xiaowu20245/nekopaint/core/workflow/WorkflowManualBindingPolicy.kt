@@ -3,6 +3,7 @@ package io.github.xiaowu20245.nekopaint.core.workflow
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
+import io.github.xiaowu20245.nekopaint.core.workflow.lora.LoraStackCodec
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -78,6 +79,7 @@ object WorkflowManualBindingPolicy {
         -> ParameterGroup.PROMPT
 
         ParameterType.IMAGE -> ParameterGroup.IMAGE
+        ParameterType.LORA_STACK -> ParameterGroup.MODEL
         ParameterType.INT,
         ParameterType.FLOAT,
         ParameterType.BOOLEAN,
@@ -117,7 +119,7 @@ object WorkflowManualBindingPolicy {
         val trimmed = value.trim()
         return when (type) {
             ParameterType.INT -> trimmed.toLongOrNull() != null
-            ParameterType.FLOAT -> trimmed.toDoubleOrNull() != null
+            ParameterType.FLOAT -> trimmed.toDoubleOrNull()?.isFinite() == true
             ParameterType.BOOLEAN -> trimmed.toBooleanStrictOrNull() != null
             ParameterType.ENUM -> options.isEmpty() || trimmed in options
             ParameterType.IMAGE,
@@ -125,6 +127,8 @@ object WorkflowManualBindingPolicy {
             ParameterType.TEXT,
             ParameterType.UNKNOWN,
             -> trimmed.isNotEmpty() || type != ParameterType.IMAGE
+
+            ParameterType.LORA_STACK -> LoraStackCodec.parse(trimmed) != null
         }
     }
 

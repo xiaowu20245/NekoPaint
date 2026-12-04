@@ -316,6 +316,22 @@ V1 只支持用户通过系统文件选择器手动导入 API 格式 JSON。
 - [ ] 重启 App 后绑定和参数值恢复。
 - [ ] 模板 JSON 更新后，失效绑定被标记而不是崩溃。
 
+### FR-PARAM-05 LoRA 管理（P1 / V1.1 / 已完成）
+
+- 自动识别常见 LoRA 节点：WeiLin `lora_str` 堆、rgthree `Lora Loader Stack`、CR `CR LoRA Stack`、标准 `LoraLoader` / `LoraLoaderModelOnly`。
+- 支持搜索选择服务器 `/models/loras` 文件、添加/移除/排序、模型与 CLIP 权重编辑。
+- 不插入、删除或重接节点；标准 `LoraLoader` 链只编辑现有节点。
+- `lora_str` 解析失败时回退原始文本；LoRA 列表失败时回退缓存或手动输入。
+- 选项来源显示网络/缓存/不支持/错误，缺失文件给出警告。
+
+验收：
+
+- [x] WeiLin `lora_str` 可增删、排序、编辑双权重，并按 JSON 数组写回。
+- [x] rgthree 4 槽与 CR 3 槽可填充空槽、清空槽位。
+- [x] 标准 `LoraLoader` 可编辑现有 LoRA，但明确提示不能增删。
+- [x] 旧模板 `lora_str` 修复时保留已配置值。
+- [x] 真实 LoRA 工作流提交验证（2026-11-30 用户实测通过）。
+
 ---
 
 ## 2.5 生成任务（GEN）

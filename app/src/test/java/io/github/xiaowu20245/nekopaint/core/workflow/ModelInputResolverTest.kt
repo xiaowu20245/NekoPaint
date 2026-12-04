@@ -17,6 +17,26 @@ class ModelInputResolverTest {
     }
 
     @Test
+    fun mapsLoraStackAndFixedSlotInputs() {
+        assertEquals(
+            "loras",
+            ModelInputResolver.folderFor("WeiLinPromptUIOnlyLoraStack", "lora_str"),
+        )
+        assertEquals(
+            "loras",
+            ModelInputResolver.folderFor("Lora Loader Stack (rgthree)", "lora_01"),
+        )
+        assertEquals(
+            "loras",
+            ModelInputResolver.folderFor("CR LoRA Stack", "lora_name_1"),
+        )
+        assertEquals(
+            "loras",
+            ModelInputResolver.folderFor("easy loraStack", "lora_1_name"),
+        )
+    }
+
+    @Test
     fun ignoresUnknownInputsAndNodes() {
         assertNull(ModelInputResolver.folderFor("CheckpointLoaderSimple", "config_name"))
         assertNull(ModelInputResolver.folderFor("MysteryLoader", "model_name"))

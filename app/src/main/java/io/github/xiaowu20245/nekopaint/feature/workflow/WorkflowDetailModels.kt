@@ -61,11 +61,15 @@ data class WorkflowDetailUiState(
     val uploadedImageName: String? = null,
     val uploadedImageSources: List<HistoryImage> = emptyList(),
     val imageUploadError: NekoMessage? = null,
+    val serverBaseUrl: String? = null,
     val rawJsonVisible: Boolean = false,
     val rawJson: String? = null,
     val checkingNodes: Boolean = false,
+    val refreshingModels: Boolean = false,
     val repairing: Boolean = false,
     val repairError: NekoMessage? = null,
+    val dynamicLoraOptions: List<String> = emptyList(),
+    val dynamicLoraOptionsSource: String? = null,
     @param:StringRes val errorRes: Int? = null,
 ) {
     val visibleCandidates: List<ParameterCandidate>

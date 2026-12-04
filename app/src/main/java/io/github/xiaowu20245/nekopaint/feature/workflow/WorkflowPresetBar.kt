@@ -58,204 +58,11 @@ import io.github.xiaowu20245.nekopaint.data.repository.WorkflowSubmitResult
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
-internal fun WorkflowPresetSection(
-    template: WorkflowTemplate,
-    dirty: Boolean,
-    onSelectPreset: (String?) -> Unit,
-    onRequestAddPreset: () -> Unit,
-    onRequestRenamePreset: (String) -> Unit,
-    onDeleteActivePreset: () -> Unit,
-) {
-    val activePreset = template.presets.firstOrNull { it.id == template.activePresetId }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(NekoRadius.lg),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        ),
-        border = null,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = NekoIcons.Bookmark,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.workflow_preset_title),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    if (dirty) {
-                        Surface(
-                            shape = RoundedCornerShape(NekoRadius.xs),
-                            color = NekoTheme.colors.warningContainer,
-                            contentColor = NekoTheme.colors.onWarningContainer,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.workflow_preset_modified),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (activePreset != null) {
-                        Surface(
-                            shape = RoundedCornerShape(NekoRadius.sm),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(NekoRadius.sm))
-                                .clickable { onRequestRenamePreset(activePreset.name) },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Edit,
-                                    contentDescription = stringResource(R.string.workflow_rename),
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.workflow_rename),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(NekoRadius.sm),
-                            color = NekoTheme.colors.dangerContainer.copy(alpha = 0.7f),
-                            contentColor = NekoTheme.colors.onDangerContainer,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(NekoRadius.sm))
-                                .clickable(onClick = onDeleteActivePreset),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.workflow_preset_delete),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.sm),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(NekoRadius.sm))
-                            .clickable(onClick = onRequestAddPreset),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.workflow_preset_add),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresetChip(
-                    label = stringResource(R.string.workflow_preset_default),
-                    selected = template.activePresetId == null,
-                    onClick = { onSelectPreset(null) },
-                )
-                template.presets.forEach { preset ->
-                    PresetChip(
-                        label = preset.name,
-                        selected = template.activePresetId == preset.id,
-                        onClick = { onSelectPreset(preset.id) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PresetChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(NekoRadius.smPlus),
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        modifier = Modifier
-            .clip(RoundedCornerShape(NekoRadius.smPlus))
-            .clickable(onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            ),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
-    }
-}
-
-@Composable
 internal fun ModeControlRow(
     selectedCount: Int,
     totalCount: Int,
     advanced: Boolean,
     editing: Boolean,
-    compactPresetName: String? = null,
     onSelectMode: (Int) -> Unit,
     onStartEditing: () -> Unit,
     onFinishEditing: () -> Unit,
@@ -302,68 +109,46 @@ internal fun ModeControlRow(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (compactPresetName != null) {
+        if (!advanced) {
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(NekoRadius.smPlus))
+                    .clickable(
+                        onClick = if (editing) onFinishEditing else onStartEditing,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
                 Surface(
-                    shape = RoundedCornerShape(NekoRadius.sm),
+                    shape = RoundedCornerShape(NekoRadius.smPlus),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ) {
-                    Text(
-                        text = stringResource(
-                            R.string.workflow_preset_current_short,
-                            compactPresetName,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            if (!advanced) {
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(NekoRadius.smPlus))
-                        .clickable(
-                            onClick = if (editing) onFinishEditing else onStartEditing,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.smPlus),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.primary,
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = null,
                             modifier = Modifier.size(13.dp),
                         )
-                            Text(
-                                text = stringResource(
-                                    if (editing) {
-                                        R.string.workflow_done
-                                    } else {
-                                        R.string.workflow_manage_selected
-                                    },
-                                ),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                            )
-                        }
+                        Text(
+                            text = stringResource(
+                                if (editing) {
+                                    R.string.workflow_done
+                                } else {
+                                    R.string.workflow_manage_selected
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                        )
                     }
                 }
             }

@@ -17,6 +17,7 @@ enum class ParameterType {
     BOOLEAN,
     ENUM,
     IMAGE,
+    LORA_STACK,
     UNKNOWN,
 }
 
@@ -76,7 +77,14 @@ enum class WorkflowMode {
     MASK_INPAINT,
     AUTO_DETAIL,
     VIDEO,
+    AUDIO,
+    THREE_D,
+    OTHER,
     UNKNOWN,
+    ;
+
+    val isNonImageMode: Boolean
+        get() = this == VIDEO || this == AUDIO || this == THREE_D || this == OTHER
 }
 
 @Serializable
@@ -85,6 +93,8 @@ enum class WorkflowCapability {
     UPSCALE,
     DETAILER,
     VIDEO,
+    AUDIO,
+    THREE_D,
 }
 
 enum class WorkflowSlotKind {
@@ -115,6 +125,53 @@ data class WorkflowIssue(
 )
 
 @Serializable
+data class DynamicLoraItem(
+    val file: String,
+    val modelStrength: Double = 1.0,
+    val clipStrength: Double = 1.0,
+)
+
+@Serializable
+data class DynamicLoraTarget(
+    val sourceNodeId: String,
+    val sourceClassType: String,
+    val supportsClip: Boolean,
+)
+
+@Serializable
+data class DynamicReferenceImageTarget(
+    val samplerNodeId: String,
+    val samplerClassType: String,
+    val latentNodeId: String,
+    val latentClassType: String,
+    val vaeSourceNodeId: String,
+    val vaeSourceOutputIndex: Int,
+)
+
+@Serializable
+data class DynamicReferenceImageConfig(
+    val enabled: Boolean = true,
+    val image: String = "",
+    val denoise: Double = DEFAULT_DENOISE,
+) {
+    val isActiveForSubmit: Boolean
+        get() = enabled && image.isNotBlank() && denoise.isFinite() && denoise in 0.01..1.0
+
+    companion object {
+        const val VIRTUAL_CANDIDATE_ID = "__dynamic_reference_image__"
+        const val DEFAULT_DENOISE = 0.75
+    }
+}
+
+/**
+ * 可选参考图字段的补丁包装：`null` 表示不修改当前字段，`DynamicReferencePatch(null)` 表示移除，
+ * `DynamicReferencePatch(config)` 表示覆盖写入。
+ */
+data class DynamicReferencePatch(
+    val value: DynamicReferenceImageConfig?,
+)
+
+@Serializable
 data class WorkflowCompatibility(
     val mode: WorkflowMode = WorkflowMode.UNKNOWN,
     val capabilities: Set<WorkflowCapability> = emptySet(),
@@ -123,6 +180,8 @@ data class WorkflowCompatibility(
     val issues: List<WorkflowIssue> = emptyList(),
     val catalogChecked: Boolean = false,
     val analyzerVersion: Int = 0,
+    val dynamicLoraTarget: DynamicLoraTarget? = null,
+    val dynamicReferenceTarget: DynamicReferenceImageTarget? = null,
 )
 
 @Serializable
@@ -152,6 +211,8 @@ data class WorkflowPreset(
     val id: String,
     val name: String,
     val entries: List<PresetValueEntry> = emptyList(),
+    val dynamicLoras: List<DynamicLoraItem> = emptyList(),
+    val dynamicReferenceImage: DynamicReferenceImageConfig? = null,
     val updatedAt: Long = 0L,
 )
 
@@ -195,7 +256,10 @@ data class WorkflowTemplate(
     val presets: List<WorkflowPreset> = emptyList(),
     val activePresetId: String? = null,
     val promptTagGroups: List<PromptTagGroup> = emptyList(),
+    val seedStrategy: SeedStrategy = SeedStrategy.RANDOM,
     val repairRequired: Boolean = false,
+    val dynamicLoras: List<DynamicLoraItem> = emptyList(),
+    val dynamicReferenceImage: DynamicReferenceImageConfig? = null,
 ) {
     val selectedCandidates: List<ParameterCandidate>
         get() = candidates.filter { it.selected && !it.readOnly }

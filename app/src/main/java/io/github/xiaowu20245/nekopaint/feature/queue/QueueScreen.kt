@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
@@ -63,6 +64,7 @@ import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
 import io.github.xiaowu20245.nekopaint.data.repository.TaskStatus
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
+import io.github.xiaowu20245.nekopaint.core.ui.component.nekoVerticalScrollbar
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoEmptyState
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoIconButton
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoStatusBadge
@@ -83,9 +85,9 @@ import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 fun QueueScreen(
     onOpenHistory: () -> Unit = {},
     onOpenWorkflows: () -> Unit = {},
+    onOpenWorkflow: (String) -> Unit = {},
     onOpenServer: () -> Unit = {},
     onTopBarIconActionsChange: (List<NekoTopBarIconAction>) -> Unit = {},
-    onActiveCountChange: (Int) -> Unit = {},
     embeddedInTasks: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -100,11 +102,6 @@ fun QueueScreen(
     var interruptTarget by remember { mutableStateOf<QueueItem?>(null) }
     var deleteTarget by remember { mutableStateOf<QueueItem?>(null) }
     val queueErrorMessage = state.error?.asString()
-    val activeQueueCount = (state.queue?.running?.size ?: 0) + (state.queue?.pending?.size ?: 0)
-
-    LaunchedEffect(activeQueueCount) {
-        onActiveCountChange(activeQueueCount)
-    }
 
     if (embeddedInTasks) {
         val refreshDescription = stringResource(R.string.queue_refresh)
@@ -162,13 +159,21 @@ fun QueueScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val listState = rememberLazyListState()
         PullToRefreshBox(
             isRefreshing = state.refreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
         ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .nekoVerticalScrollbar(
+                    state = listState,
+                    topPadding = 8.dp,
+                    bottomPadding = 16.dp,
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -217,6 +222,19 @@ fun QueueScreen(
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            }
+
+            if (state.configured) {
+                state.latestTask?.let { lastTask ->
+                    item(key = "last_task_quick_action") {
+                        LastTaskQuickActionCard(
+                            task = lastTask,
+                            regenerating = state.regenerating,
+                            onRegenerate = viewModel::regenerateLast,
+                            onEdit = { viewModel.editLastTask(onOpenWorkflow) },
                         )
                     }
                 }
@@ -374,6 +392,8 @@ fun QueueScreen(
 
     interruptTarget?.let { item ->
         val isOwn = item.clientId != null && item.clientId == state.localClientId
+        val targetTask = state.tasks.firstOrNull { it.promptId == item.promptId }
+        val canRegenerate = QueueQuickActionPolicy.canRegenerate(targetTask)
         NekoConfirmDialog(
             title = stringResource(R.string.queue_interrupt),
             message = stringResource(
@@ -388,6 +408,20 @@ fun QueueScreen(
                 viewModel.interrupt(item.promptId)
                 interruptTarget = null
             },
+            secondaryLabel = if (canRegenerate) {
+                stringResource(R.string.queue_interrupt_regenerate)
+            } else {
+                null
+            },
+            onSecondary = if (canRegenerate && targetTask != null) {
+                {
+                    viewModel.interruptAndRegenerate(item.promptId, targetTask)
+                    interruptTarget = null
+                }
+            } else {
+                null
+            },
+            secondaryDestructive = false,
             onDismiss = { interruptTarget = null },
         )
     }
@@ -430,6 +464,32 @@ private fun queueNoticeMessage(
             append("；").append(warning.asString(context))
         }
     }
+    is QueueNotice.Regenerated -> buildString {
+        append(
+            context.getString(
+                R.string.queue_regenerated_submitted,
+                notice.promptId.take(8),
+            ),
+        )
+        notice.warning?.let { warning ->
+            append("；").append(warning.asString(context))
+        }
+    }
+    is QueueNotice.InterruptRegenerated -> buildString {
+        append(
+            context.getString(
+                R.string.queue_interrupt_regenerated,
+                notice.promptId.take(8),
+            ),
+        )
+        notice.warning?.let { warning ->
+            append("；").append(warning.asString(context))
+        }
+    }
+    is QueueNotice.InterruptFailed -> context.getString(
+        R.string.queue_interrupt_regenerate_failed,
+        notice.message.asString(context),
+    )
     is QueueNotice.Unknown -> context.getString(
         R.string.queue_retry_unknown,
         notice.message.asString(context),

@@ -3,10 +3,17 @@ package io.github.xiaowu20245.nekopaint.core.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** 顶栏的纯文字操作，例如历史页的「选择」。 */
+/**
+ * 顶栏操作：默认渲染为纯文字按钮；
+ * 提供 [leadingIcon] 或 [showDropdownArrow] 时渲染为紧凑胶囊选择器（如工作流预设切换）。
+ */
 data class NekoTopBarAction(
     val label: String,
     val enabled: Boolean = true,
+    val leadingIcon: ImageVector? = null,
+    val showDropdownArrow: Boolean = false,
+    val showBadgeDot: Boolean = false,
+    val contentDescription: String? = null,
     val onClick: () -> Unit,
 )
 

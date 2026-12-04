@@ -4,11 +4,18 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +36,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -37,6 +47,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -113,13 +128,15 @@ internal fun ManualBindingDialog(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ParameterType.entries.forEach { option ->
-                        FilterChip(
-                            selected = typeName == option.name,
-                            onClick = { typeName = option.name },
-                            label = { Text(option.name) },
-                        )
-                    }
+                    ParameterType.entries
+                        .filter { it != ParameterType.LORA_STACK }
+                        .forEach { option ->
+                            FilterChip(
+                                selected = typeName == option.name,
+                                onClick = { typeName = option.name },
+                                label = { Text(option.name) },
+                            )
+                        }
                 }
                 Text(
                     text = stringResource(R.string.workflow_manual_binding_group),
@@ -202,7 +219,8 @@ internal fun CompactOverviewStrip(
         border = null,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        // 右侧两个图标按钮自带 48dp 触控热区，这里收紧垂直内边距避免概览条变厚。
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -293,27 +311,44 @@ internal fun CompactOverviewStrip(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.sm),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.primary,
+                    val overviewDesc = stringResource(R.string.workflow_overview_toggle)
+                    val jsonDesc = stringResource(R.string.workflow_raw_json_title)
+                    Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .semantics { contentDescription = jsonDesc }
                             .clip(RoundedCornerShape(NekoRadius.sm))
-                            .clickable(onClick = onToggleExpanded),
+                            .clickable(role = Role.Button, onClick = onShowRawJson),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        Surface(
+                            shape = RoundedCornerShape(NekoRadius.sm),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.primary,
                         ) {
                             Text(
-                                text = stringResource(R.string.workflow_overview_toggle),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
+                                text = "{ }",
+                                style = NekoMonoSmall.copy(fontWeight = FontWeight.Medium),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .semantics { contentDescription = overviewDesc }
+                            .clip(RoundedCornerShape(NekoRadius.sm))
+                            .clickable(role = Role.Button, onClick = onToggleExpanded),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(NekoRadius.sm),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ) {
                             Icon(
                                 imageVector = if (expanded) {
                                     Icons.Outlined.KeyboardArrowUp
@@ -321,24 +356,11 @@ internal fun CompactOverviewStrip(
                                     Icons.Outlined.KeyboardArrowDown
                                 },
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .size(16.dp),
                             )
                         }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.sm),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(NekoRadius.sm))
-                            .clickable(onClick = onShowRawJson),
-                    ) {
-                        Text(
-                            text = "{ } ${stringResource(R.string.workflow_json_short)}",
-                            style = NekoMonoSmall.copy(fontWeight = FontWeight.Medium),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
                     }
                 }
             }
@@ -367,137 +389,231 @@ private fun OverviewDetailPanel(
     template: WorkflowTemplate,
     compatibility: WorkflowCompatibility?,
 ) {
+    val listState = rememberLazyListState()
+    val capabilities = compatibility?.capabilities.orEmpty()
+    val imageSlots = compatibility?.imageSlots.orEmpty()
+    val maskSlots = compatibility?.maskSlots.orEmpty()
+    val issues = compatibility?.issues?.take(5).orEmpty()
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(top = 6.dp),
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        Text(
-            text = if (template.name == template.sourceFileName) {
-                template.name
-            } else {
-                "${template.name} (${template.sourceFileName})"
-            },
-            style = NekoMonoSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = "${stringResource(R.string.workflow_nodes)} ${template.nodeCount} · ${
-                stringResource(R.string.workflow_reachable)
-            } ${template.reachableNodeCount} · ${
-                stringResource(R.string.workflow_selected)
-            } ${template.selectedCount}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (template.outputNodeIds.isNotEmpty()) {
-            Text(
-                text = "${stringResource(R.string.workflow_outputs)}: #${template.outputNodeIds.joinToString(", #")}",
-                style = NekoMonoSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (template.missingNodeTypes.isNotEmpty()) {
-            Text(
-                text = template.missingNodeTypes.joinToString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        if (template.nodeSummaries.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.workflow_node_list_title),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Medium,
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .overviewVerticalScrollbar(
+                    state = listState,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                 ),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            template.nodeSummaries.forEach { node ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(key = "meta") {
+                Column(
+                    modifier = Modifier.padding(end = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "#${node.id}",
-                        style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
+                        text = if (template.name == template.sourceFileName) {
+                            template.name
+                        } else {
+                            "${template.name} (${template.sourceFileName})"
+                        },
+                        style = NekoMonoSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = node.title,
+                        text = "${stringResource(R.string.workflow_nodes)} ${template.nodeCount} · ${
+                            stringResource(R.string.workflow_reachable)
+                        } ${template.reachableNodeCount} · ${
+                            stringResource(R.string.workflow_selected)
+                        } ${template.selectedCount}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (node.missing) {
-                            MaterialTheme.colorScheme.error
-                        } else if (!node.reachable) {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (node.missing) {
+                    if (template.outputNodeIds.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.workflow_node_missing),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    } else if (!node.reachable) {
-                        Text(
-                            text = stringResource(R.string.workflow_node_unreachable),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "${stringResource(R.string.workflow_outputs)}: #${template.outputNodeIds.joinToString(", #")}",
+                            style = NekoMonoSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-            }
-        }
-        compatibility?.capabilities?.takeIf { it.isNotEmpty() }?.let { capabilities ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                capabilities.forEach { capability ->
-                    Surface(
-                        shape = NekoShape.pill,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
+                    if (template.missingNodeTypes.isNotEmpty()) {
                         Text(
-                            text = workflowCapabilityLabel(capability),
+                            text = template.missingNodeTypes.joinToString(),
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
             }
-        }
-        compatibility?.imageSlots?.forEach { slot ->
-            Text(
-                text = "• 图片槽 #${slot.nodeId} · ${slot.title}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        compatibility?.maskSlots?.forEach { slot ->
-            Text(
-                text = "• 蒙版槽 #${slot.nodeId} · ${slot.title}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        compatibility?.issues?.take(5)?.forEach { issue ->
-            Text(
-                text = "• ${issue.message}",
-                style = MaterialTheme.typography.labelSmall,
-                color = when (issue.severity) {
-                    WorkflowIssueSeverity.ERROR -> MaterialTheme.colorScheme.error
-                    WorkflowIssueSeverity.WARNING -> NekoTheme.colors.onWarningContainer
-                    WorkflowIssueSeverity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+
+            if (template.nodeSummaries.isNotEmpty()) {
+                item(key = "node_list_title") {
+                    Text(
+                        text = "${stringResource(R.string.workflow_node_list_title)} (${template.nodeSummaries.size})",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp, end = 6.dp),
+                    )
+                }
+                itemsIndexed(
+                    items = template.nodeSummaries,
+                    key = { index, node -> "node:${node.id}:$index" },
+                ) { _, node ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "#${node.id}",
+                            style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = node.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (node.missing) {
+                                MaterialTheme.colorScheme.error
+                            } else if (!node.reachable) {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (node.missing) {
+                            Text(
+                                text = stringResource(R.string.workflow_node_missing),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (!node.reachable) {
+                            Text(
+                                text = stringResource(R.string.workflow_node_unreachable),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (capabilities.isNotEmpty()) {
+                item(key = "capabilities") {
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        capabilities.forEach { capability ->
+                            Surface(
+                                shape = NekoShape.pill,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Text(
+                                    text = workflowCapabilityLabel(capability),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            itemsIndexed(
+                items = imageSlots,
+                key = { index, _ -> "img:$index" },
+            ) { _, slot ->
+                Text(
+                    text = "• 图片槽 #${slot.nodeId} · ${slot.title}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+            }
+
+            itemsIndexed(
+                items = maskSlots,
+                key = { index, _ -> "mask:$index" },
+            ) { _, slot ->
+                Text(
+                    text = "• 蒙版槽 #${slot.nodeId} · ${slot.title}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+            }
+
+            itemsIndexed(
+                items = issues,
+                key = { index, _ -> "issue:$index" },
+            ) { _, issue ->
+                Text(
+                    text = "• ${issue.message}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when (issue.severity) {
+                        WorkflowIssueSeverity.ERROR -> MaterialTheme.colorScheme.error
+                        WorkflowIssueSeverity.WARNING -> NekoTheme.colors.onWarningContainer
+                        WorkflowIssueSeverity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+            }
         }
     }
+}
+
+private fun Modifier.overviewVerticalScrollbar(
+    state: LazyListState,
+    color: Color,
+): Modifier = drawWithContent {
+    drawContent()
+    if (!state.canScrollForward && !state.canScrollBackward) return@drawWithContent
+    val layoutInfo = state.layoutInfo
+    val totalItems = layoutInfo.totalItemsCount
+    val visibleItems = layoutInfo.visibleItemsInfo
+    if (visibleItems.isEmpty() || totalItems <= 0) return@drawWithContent
+
+    val viewportHeight = layoutInfo.viewportSize.height.toFloat()
+    if (viewportHeight <= 0f) return@drawWithContent
+
+    val barWidthPx = 3.dp.toPx()
+    val endPaddingPx = 2.dp.toPx()
+    val verticalPaddingPx = 4.dp.toPx()
+    val trackHeight = (viewportHeight - verticalPaddingPx * 2f).coerceAtLeast(1f)
+    val avgItemHeight = (visibleItems.sumOf { it.size }.toFloat() / visibleItems.size).coerceAtLeast(1f)
+    val estimatedTotalHeight = (avgItemHeight * totalItems).coerceAtLeast(viewportHeight + 1f)
+    val minThumb = minOf(18.dp.toPx(), trackHeight)
+    val thumbHeight = (trackHeight * (viewportHeight / estimatedTotalHeight))
+        .coerceIn(minThumb, trackHeight)
+
+    val maxScrollPx = (estimatedTotalHeight - viewportHeight).coerceAtLeast(1f)
+    val firstItem = visibleItems.first()
+    val currentScrollPx = (firstItem.index * avgItemHeight - firstItem.offset).coerceIn(0f, maxScrollPx)
+    val scrolledFraction = (currentScrollPx / maxScrollPx).coerceIn(0f, 1f)
+    val thumbTop = verticalPaddingPx + (trackHeight - thumbHeight) * scrolledFraction
+
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(size.width - barWidthPx - endPaddingPx, thumbTop),
+        size = Size(barWidthPx, thumbHeight),
+        cornerRadius = CornerRadius(barWidthPx / 2f, barWidthPx / 2f),
+    )
 }
 

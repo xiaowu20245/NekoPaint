@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import io.github.xiaowu20245.nekopaint.core.common.AtomicFileWriter
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
+import io.github.xiaowu20245.nekopaint.core.workflow.CustomPromptTag
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptLexiconEntry
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptLexiconParser
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagCatalog
@@ -24,7 +25,7 @@ import java.io.File
 data class PromptLexiconState(
     val externalCount: Int = 0,
     val customCount: Int = 0,
-    val customTags: List<String> = emptyList(),
+    val customTags: List<CustomPromptTag> = emptyList(),
     val fileName: String = "",
     val importedAt: Long = 0L,
 ) {
@@ -41,18 +42,36 @@ data class PromptImportResult(
 )
 
 /**
- * 外部词库的本地持久化与应用。
+ * 外部词库与用户自定义标签的本地持久化与应用。
  *
- * 外部词条保存为应用私有目录下的 JSON，启动时加载并写入 PromptTagCatalog；
- * 导入/清空后立即刷新覆盖层，无需重启应用。
+ * 保存在应用私有目录下的 JSON，启动时加载并写入 PromptTagCatalog；
+ * 导入/清空外部词表或编辑自定义标签后立即刷新覆盖层，无需重启应用。
  */
-class PromptLexiconRepository(
-    context: Context,
+class PromptLexiconRepository private constructor(
+    private val appContext: Context?,
+    filesDir: File,
     private val json: Json,
 ) {
 
-    private val appContext = context.applicationContext
-    private val file = File(appContext.filesDir, "prompt_lexicon/external_lexicon.json")
+    constructor(
+        context: Context,
+        json: Json,
+    ) : this(
+        appContext = context.applicationContext,
+        filesDir = context.applicationContext.filesDir,
+        json = json,
+    )
+
+    internal constructor(
+        filesDir: File,
+        json: Json,
+    ) : this(
+        appContext = null,
+        filesDir = filesDir,
+        json = json,
+    )
+
+    private val file = File(filesDir, "prompt_lexicon/external_lexicon.json")
     private val mutex = Mutex()
     private var stored = StoredLexicon()
 
@@ -82,10 +101,11 @@ class PromptLexiconRepository(
     suspend fun import(uri: Uri): Result<PromptImportResult> = withContext(Dispatchers.IO) {
         mutex.withLock {
             runCatching {
+                val context = appContext ?: error("缺少上下文")
                 val displayName = queryDisplayName(uri)
                     ?: uri.lastPathSegment?.substringAfterLast('/')
                     ?: "外部词表"
-                val content = appContext.contentResolver.openInputStream(uri)
+                val content = context.contentResolver.openInputStream(uri)
                     ?.bufferedReader(Charsets.UTF_8)
                     ?.use { it.readText() }
                     ?: error("无法读取所选文件")
@@ -130,41 +150,88 @@ class PromptLexiconRepository(
         }
     }
 
-    suspend fun addCustomTag(tag: String, zh: String = ""): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            mutex.withLock {
-                runCatching {
-                    val value = tag.trim()
-                    require(value.isNotBlank()) { "标签不能为空" }
-                    require(value.length <= MAX_CUSTOM_TAG_LENGTH) {
-                        "标签不能超过 $MAX_CUSTOM_TAG_LENGTH 个字符"
-                    }
-                    require(stored.customEntries.size < MAX_CUSTOM_TAGS) {
-                        "自定义标签已达到上限"
-                    }
-                    require(
-                        stored.customEntries.none { it.tag.equals(value, ignoreCase = true) },
-                    ) {
-                        "标签已存在"
-                    }
-                    require(
-                        PromptTagCatalog.suggestions.none { it.tag.equals(value, ignoreCase = true) },
-                    ) {
-                        "标签已存在于词库"
-                    }
-                    stored = stored.copy(
-                        version = 2,
-                        customEntries = stored.customEntries + StoredEntry(
-                            tag = value,
-                            zh = zh.trim(),
-                            category = "custom",
-                        ),
-                    )
-                    persist()
-                    applyStored(stored)
+    suspend fun addCustomTag(
+        tag: String,
+        zh: String = "",
+        aliases: List<String> = emptyList(),
+    ): Result<CustomPromptTag> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            runCatching {
+                val value = tag.trim()
+                require(value.isNotBlank()) { "标签不能为空" }
+                require(value.length <= MAX_CUSTOM_TAG_LENGTH) {
+                    "标签不能超过 $MAX_CUSTOM_TAG_LENGTH 个字符"
                 }
+                require(stored.customEntries.size < MAX_CUSTOM_TAGS) {
+                    "自定义标签已达到上限"
+                }
+                require(
+                    stored.customEntries.none { it.tag.equals(value, ignoreCase = true) },
+                ) {
+                    "自定义标签已存在"
+                }
+                val normalizedZh = zh.trim()
+                val normalizedAliases = normalizeCustomAliases(aliases, normalizedZh)
+                stored = stored.copy(
+                    version = 2,
+                    customEntries = stored.customEntries + StoredEntry(
+                        tag = value,
+                        zh = normalizedZh,
+                        aliases = normalizedAliases,
+                        category = "custom",
+                    ),
+                )
+                persist()
+                applyStored(stored)
+                CustomPromptTag(tag = value, zh = normalizedZh, aliases = normalizedAliases)
             }
         }
+    }
+
+    suspend fun updateCustomTag(
+        originalTag: String,
+        newTag: String,
+        zh: String = "",
+        aliases: List<String> = emptyList(),
+    ): Result<CustomPromptTag> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            runCatching {
+                val original = originalTag.trim()
+                val value = newTag.trim()
+                require(value.isNotBlank()) { "标签不能为空" }
+                require(value.length <= MAX_CUSTOM_TAG_LENGTH) {
+                    "标签不能超过 $MAX_CUSTOM_TAG_LENGTH 个字符"
+                }
+                val targetIndex = stored.customEntries.indexOfFirst {
+                    it.tag.equals(original, ignoreCase = true)
+                }
+                require(targetIndex >= 0) { "未找到要编辑的标签" }
+                require(
+                    stored.customEntries.withIndex().none { (index, entry) ->
+                        index != targetIndex && entry.tag.equals(value, ignoreCase = true)
+                    },
+                ) {
+                    "自定义标签已存在"
+                }
+                val normalizedZh = zh.trim()
+                val normalizedAliases = normalizeCustomAliases(aliases, normalizedZh)
+                val updatedEntries = stored.customEntries.toMutableList()
+                updatedEntries[targetIndex] = StoredEntry(
+                    tag = value,
+                    zh = normalizedZh,
+                    aliases = normalizedAliases,
+                    category = "custom",
+                )
+                stored = stored.copy(
+                    version = 2,
+                    customEntries = updatedEntries,
+                )
+                persist()
+                applyStored(stored)
+                CustomPromptTag(tag = value, zh = normalizedZh, aliases = normalizedAliases)
+            }
+        }
+    }
 
     suspend fun removeCustomTag(tag: String): Result<Unit> = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -172,7 +239,7 @@ class PromptLexiconRepository(
                 stored = stored.copy(
                     version = 2,
                     customEntries = stored.customEntries.filterNot {
-                        it.tag.equals(tag, ignoreCase = true)
+                        it.tag.equals(tag.trim(), ignoreCase = true)
                     },
                 )
                 persist()
@@ -186,6 +253,7 @@ class PromptLexiconRepository(
         groups: List<PromptTagGroup>,
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            val context = appContext ?: error("缺少上下文")
             if (groups.isEmpty()) error("没有可导出的标签组")
             val backup = TagGroupBackup(
                 exportedAt = System.currentTimeMillis(),
@@ -193,7 +261,7 @@ class PromptLexiconRepository(
                     StoredTagGroup(name = group.name, tags = group.tags)
                 },
             )
-            appContext.contentResolver.openOutputStream(uri)
+            context.contentResolver.openOutputStream(uri)
                 ?.bufferedWriter(Charsets.UTF_8)
                 ?.use { it.write(json.encodeToString(backup)) }
                 ?: error("无法写入所选位置")
@@ -207,24 +275,47 @@ class PromptLexiconRepository(
         fileName: String,
         importedAt: Long,
     ) {
-        val suggestions = (externalEntries + customEntries)
-            .distinctBy { it.tag.lowercase() }
-            .map { entry ->
-                PromptTagSuggestion(
+        val externalSuggestions = externalEntries.map { entry ->
+            PromptTagSuggestion(
+                tag = entry.tag,
+                zh = entry.zh,
+                aliases = entry.aliases,
+            )
+        }
+        val customSuggestions = customEntries.map { entry ->
+            PromptTagSuggestion(
+                tag = entry.tag,
+                zh = entry.zh,
+                aliases = entry.aliases,
+            )
+        }
+        PromptTagCatalog.setOverlaySuggestions(
+            external = externalSuggestions,
+            custom = customSuggestions,
+        )
+        _state.value = PromptLexiconState(
+            externalCount = externalEntries.size,
+            customCount = customEntries.size,
+            customTags = customEntries.map { entry ->
+                CustomPromptTag(
                     tag = entry.tag,
                     zh = entry.zh,
                     aliases = entry.aliases,
                 )
-            }
-        PromptTagCatalog.setExternalSuggestions(suggestions)
-        _state.value = PromptLexiconState(
-            externalCount = externalEntries.size,
-            customCount = customEntries.size,
-            customTags = customEntries.map { it.tag },
+            },
             fileName = fileName,
             importedAt = importedAt,
         )
     }
+
+    private fun normalizeCustomAliases(aliases: List<String>, excludeZh: String): List<String> =
+        aliases.map { it.trim() }
+            .filter { token ->
+                token.isNotBlank() &&
+                    (excludeZh.isEmpty() || !token.equals(excludeZh, ignoreCase = true))
+            }
+            .distinctBy { it.lowercase() }
+            .take(MAX_CUSTOM_ALIASES)
 
     private fun persist() {
         val hasContent = stored.entries.isNotEmpty() || stored.customEntries.isNotEmpty()
@@ -235,9 +326,10 @@ class PromptLexiconRepository(
         AtomicFileWriter.writeText(file, json.encodeToString(stored))
     }
 
-    private fun queryDisplayName(uri: Uri): String? =
-        runCatching {
-            appContext.contentResolver.query(
+    private fun queryDisplayName(uri: Uri): String? {
+        val context = appContext ?: return null
+        return runCatching {
+            context.contentResolver.query(
                 uri,
                 arrayOf(OpenableColumns.DISPLAY_NAME),
                 null,
@@ -251,6 +343,7 @@ class PromptLexiconRepository(
                 }
             }
         }.getOrNull()
+    }
 
     @Serializable
     private data class StoredLexicon(
@@ -297,5 +390,6 @@ class PromptLexiconRepository(
         const val MAX_FILE_CHARS = 20 * 1024 * 1024
         const val MAX_CUSTOM_TAGS = 200
         const val MAX_CUSTOM_TAG_LENGTH = 64
+        const val MAX_CUSTOM_ALIASES = 12
     }
 }

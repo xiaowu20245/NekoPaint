@@ -13,6 +13,8 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
 import io.github.xiaowu20245.nekopaint.core.network.ComfyEvent
 import io.github.xiaowu20245.nekopaint.core.network.ComfyWebSocketManager
+import io.github.xiaowu20245.nekopaint.core.network.ServerEndpointValidator
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -78,6 +80,8 @@ class TaskManager(
     private val _queueRemaining = MutableStateFlow(0)
     val queueRemaining: StateFlow<Int> = _queueRemaining.asStateFlow()
 
+    private val queueStatusVersion = AtomicLong(0L)
+
     private val taskEvents = TaskEventReducer(
         tasks = _tasks,
         progress = _progress,
@@ -88,6 +92,7 @@ class TaskManager(
         updateTask = { promptId, transform -> updateTask(promptId) { transform(it) } },
         onTaskFinished = onTaskFinished,
         refresh = ::refreshSilently,
+        onQueueStatus = { queueStatusVersion.incrementAndGet() },
     )
 
     private val _localClientId = MutableStateFlow<String?>(null)
@@ -118,6 +123,7 @@ class TaskManager(
     // 以下刷新任务状态统一由 refreshLock 保护。
     private var refreshJob: Job? = null
     private var refreshJobSilent = false
+    private var refreshPending = false
 
     private var historyLimit = HISTORY_PAGE_SIZE
 
@@ -194,7 +200,6 @@ class TaskManager(
                         }
                         return@collectLatest
                     }
-                    val previous = currentSnapshot?.identity
                     taskPersistenceQueue.flush()
                     var blockReason: NekoMessage? = null
                     val generation = stateMutex.withLock {
@@ -204,19 +209,15 @@ class TaskManager(
                         if (identity != null) {
                             val persistedEndpoint = cache[identity.serverId]
                             val cacheUnknown = persistedEndpoint == null
-                            if (cacheUnknown || persistedEndpoint != identity.endpointKey) {
+                            val cacheMismatch = cacheUnknown || persistedEndpoint != identity.endpointKey
+                            if (cacheMismatch) {
                                 blockedIdentities += identity.cacheKey()
-                            }
-                            val endpointChangedWithSameId =
-                                previous != null &&
-                                    previous.serverId == identity.serverId &&
-                                    previous.endpointKey != identity.endpointKey
-                            if (endpointChangedWithSameId ||
-                                blockedIdentities.contains(identity.cacheKey())
-                            ) {
                                 blockReason = TaskErrorPolicy.serverBlock(cacheUnknown)
                                 _queueError.value = blockReason
                                 _historyError.value = blockReason
+                            } else {
+                                // 经由 updateServerEndpointInPlace 原子更新后的同 ID 新地址合法放行。
+                                blockedIdentities.remove(identity.cacheKey())
                             }
                         }
                         identityGeneration
@@ -240,13 +241,22 @@ class TaskManager(
                         AppLog.w("task list load failed for $serverId", error)
                         emptyList()
                     }
-                    val history = try {
+                    val loadedHistory = try {
                         historyStore.load(serverId)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Throwable) {
                         AppLog.w("history load failed for $serverId", error)
                         emptyList()
+                    }
+                    // 同机更新 IP 后兜底将缓存图片 URL 重写为当前 baseUrl，避免与写盘竞态。
+                    val history = ServerEndpointValidator.parse(snapshot.config)
+                        .getOrNull()
+                        ?.baseUrl
+                        ?.let { baseUrl -> HistoryImageUrlRewriter.rewrite(loadedHistory, baseUrl) }
+                        ?: loadedHistory
+                    if (history != loadedHistory) {
+                        runCatching { historyStore.save(serverId, history) }
                     }
                     stateMutex.withLock {
                         if (currentSnapshot?.identity == identity &&
@@ -348,11 +358,13 @@ class TaskManager(
             refreshJob?.cancel()
             refreshJob = null
             refreshJobSilent = false
+            refreshPending = false
             _refreshing.value = false
         }
         _tasks.value = emptyList()
         _history.value = emptyList()
         _queue.value = null
+        queueStatusVersion.incrementAndGet()
         _queueRemaining.value = 0
         _progress.value = emptyMap()
         _preview.value = null
@@ -412,6 +424,7 @@ class TaskManager(
         val generation = identityGeneration
         val serverId = identity.serverId
         val config = snapshot.config
+        val statusVersionBeforeQueue = queueStatusVersion.get()
 
         return PendingRecheckPolicy.recheck(
             promptId = promptId,
@@ -419,9 +432,7 @@ class TaskManager(
             loadHistory = { queueRepository.historyItem(promptId, config) },
             applyQueue = { queueSnapshot ->
                 withCurrentState(identity, generation) {
-                    _queue.value = queueSnapshot
-                    _queueError.value = null
-                    taskProgress.syncQueue(queueSnapshot)
+                    applyQueueSnapshotLocked(queueSnapshot, statusVersionBeforeQueue)
                 }
             },
             applyHistory = { entry ->
@@ -465,6 +476,9 @@ class TaskManager(
     private fun refresh(silent: Boolean) {
         synchronized(refreshLock) {
             if (refreshJob?.isActive == true) {
+                // 运行中若收到新的刷新请求，记为挂起，待本次完成后补跑一次静默校准，
+                // 避免在长耗时 /history 请求期间漏掉刚到达的队列变更。
+                refreshPending = true
                 // 手动刷新在静默轮询期间到来时，合并到当前任务并补上刷新指示。
                 if (!silent && refreshJobSilent) {
                     refreshJobSilent = false
@@ -494,12 +508,11 @@ class TaskManager(
                 }
                 if (!isCurrent(identity, generation)) return@launch
                 reloadTasks(serverId, identity, generation)
+                val statusVersionBeforeQueue = queueStatusVersion.get()
                 queueRepository.queue(config)
                     .onSuccess { snapshot ->
                         withCurrentState(identity, generation) {
-                            _queue.value = snapshot
-                            _queueError.value = null
-                            taskProgress.syncQueue(snapshot)
+                            applyQueueSnapshotLocked(snapshot, statusVersionBeforeQueue)
                             // 队列快照到达后才知道工作流节点总数，重算一次总进度。
                             taskProgress.refreshOverall()
                         }
@@ -539,35 +552,64 @@ class TaskManager(
             }
             refreshJob = job
             job.invokeOnCompletion {
+                var rerunSilent = false
                 synchronized(refreshLock) {
                     if (refreshJob === job) {
                         refreshJob = null
                         refreshJobSilent = false
                         _refreshing.value = false
+                        if (refreshPending) {
+                            refreshPending = false
+                            rerunSilent = true
+                        }
                     }
                 }
+                if (rerunSilent) refresh(silent = true)
             }
             job.start()
         }
     }
 
+    private fun applyQueueSnapshotLocked(
+        snapshot: QueueSnapshot,
+        statusVersionBeforeQueue: Long,
+    ) {
+        _queue.value = snapshot
+        _queueError.value = null
+        // 仅在 /queue 请求期间未收到更新的 WebSocket status 事件时，才由快照回填剩余总数。
+        if (queueStatusVersion.get() == statusVersionBeforeQueue) {
+            _queueRemaining.value = snapshot.running.size + snapshot.pending.size
+        }
+        taskProgress.syncQueue(snapshot)
+    }
+
     fun interrupt(promptId: String) {
-        scope.launch {
-            val snapshot = currentSnapshot ?: return@launch
-            val identity = snapshot.identity
-            if (isBlocked(identity)) return@launch
-            val generation = identityGeneration
-            if (!isCurrent(identity, generation)) return@launch
-            queueRepository.interrupt(promptId, snapshot.config)
-                .onFailure { throwable ->
-                    withCurrentState(identity, generation) {
-                        _actionError.value = TaskErrorPolicy.queueInterruptFailed()
-                    }
-                }
-            if (isCurrent(identity, generation)) {
-                refreshSilently()
+        scope.launch { interruptAndAwait(promptId, reportError = true) }
+    }
+
+    /** 串行中断当前任务并返回结果，供“中断并重新生成”在确认中断后再提交新任务。 */
+    suspend fun interruptAndAwait(
+        promptId: String,
+        reportError: Boolean = false,
+    ): Result<Unit> {
+        val snapshot = currentSnapshot
+            ?: return Result.failure(NekoException(TaskErrorPolicy.serverNotConfigured()))
+        val identity = snapshot.identity
+        if (isBlocked(identity)) {
+            return Result.failure(NekoException(TaskErrorPolicy.serverBlock(cacheUnknown = false)))
+        }
+        val generation = identityGeneration
+        if (!isCurrent(identity, generation)) {
+            return Result.failure(NekoException(TaskErrorPolicy.serverSwitched()))
+        }
+        val result = queueRepository.interrupt(promptId, snapshot.config)
+        if (reportError && result.isFailure) {
+            withCurrentState(identity, generation) {
+                _actionError.value = TaskErrorPolicy.queueInterruptFailed()
             }
         }
+        if (isCurrent(identity, generation)) refreshSilently()
+        return result
     }
 
     fun deletePending(promptId: String) {

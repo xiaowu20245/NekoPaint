@@ -117,6 +117,12 @@ data class ServerUiState(
         get() = formTesting || formSaving
 }
 
+enum class ServerCommitMode {
+    SAVE,
+    UPDATE_ENDPOINT_IN_PLACE,
+    REPLACE_ENDPOINT_NEW_ID,
+}
+
 data class PendingEndpointChange(
     val oldProfile: ServerProfile,
     val newProfile: ServerProfile,

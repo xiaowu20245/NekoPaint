@@ -37,6 +37,27 @@ class NodeCatalog(
     fun missingTypes(classTypes: Collection<String>): List<String> =
         classTypes.filterNot { it in nodes }.distinct().sorted()
 
+    /** 读取 `/object_info` 节点的 RETURN_TYPES，用于识别 VIDEO / AUDIO / MESH 等非生图工作流。 */
+    fun outputTypes(classType: String): Set<String> =
+        nodes[classType]
+            ?.output
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.uppercase() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty()
+
+    /** 读取节点必填/可选输入中声明的类型名（非枚举数组）。 */
+    fun inputTypes(classType: String): Set<String> {
+        val input = nodes[classType]?.input ?: return emptySet()
+        return (input.required.values + input.optional.values)
+            .mapNotNull { element ->
+                val array = element as? JsonArray ?: return@mapNotNull null
+                (array.getOrNull(0) as? JsonPrimitive)?.contentOrNull?.trim()?.uppercase()
+            }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
     private fun parseSchema(raw: JsonElement): InputSchema {
         val array = raw as? JsonArray ?: return InputSchema(ParameterType.UNKNOWN)
         val typeElement = array.getOrNull(0) ?: return InputSchema(ParameterType.UNKNOWN)
@@ -64,9 +85,14 @@ class NodeCatalog(
         }
 
         val defaultText = options?.get("default")?.toDisplayText()
-        val min = options?.get("min")?.asDoubleOrNull()
-        val max = options?.get("max")?.asDoubleOrNull()
-        val step = options?.get("step")?.asDoubleOrNull()
+        val rawMin = options?.get("min")?.asDoubleOrNull()
+        val rawMax = options?.get("max")?.asDoubleOrNull()
+        val (min, max) = if (rawMin != null && rawMax != null && rawMin > rawMax) {
+            null to null
+        } else {
+            rawMin to rawMax
+        }
+        val step = options?.get("step")?.asDoubleOrNull()?.takeIf { it > 0.0 }
 
         return InputSchema(
             type = type,
@@ -82,7 +108,7 @@ class NodeCatalog(
 }
 
 private fun JsonElement.asDoubleOrNull(): Double? = when (this) {
-    is JsonPrimitive -> doubleOrNull
+    is JsonPrimitive -> doubleOrNull?.takeIf { it.isFinite() }
     else -> null
 }
 

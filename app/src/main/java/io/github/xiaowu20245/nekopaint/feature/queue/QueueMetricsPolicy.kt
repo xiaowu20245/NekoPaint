@@ -40,7 +40,7 @@ object QueueMetricsPolicy {
             batchCount = batchCount,
             showBatch = showBatch,
             showOverall = (progress?.totalNodes ?: 0) > 0,
-            showNodeProgress = value != null && max != null && max > 0,
+            showNodeProgress = value != null && value.isFinite() && max != null && max.isFinite() && max > 0.0,
             status = NekoStatusMapper.task(progress?.status ?: task?.status),
             etaMillis = etaMillis(progress, now),
         )
@@ -48,14 +48,14 @@ object QueueMetricsPolicy {
 
     fun etaMillis(progress: TaskProgress?, now: Long): Long? {
         val startedAt = progress?.nodeStartedAt ?: return null
-        val value = progress.value ?: return null
-        val max = progress.max ?: return null
+        val value = progress.value?.takeIf { it.isFinite() } ?: return null
+        val max = progress.max?.takeIf { it.isFinite() } ?: return null
         if (value <= 0 || max <= value) return null
         val elapsedMillis = (now - startedAt).coerceAtLeast(1L)
         val perSecond = value / (elapsedMillis / 1000.0)
-        if (perSecond <= 0) return null
-        return (((max - value) / perSecond) * 1000.0)
-            .toLong()
-            .coerceAtLeast(0L)
+        if (!perSecond.isFinite() || perSecond <= 0.0) return null
+        val eta = ((max - value) / perSecond) * 1000.0
+        if (!eta.isFinite() || eta <= 0.0) return null
+        return eta.toLong().coerceAtLeast(0L)
     }
 }

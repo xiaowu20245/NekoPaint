@@ -143,4 +143,21 @@ class ServerSensitiveHostProviderTest {
         archived.value = emptyList()
         assertEquals(setOf("comfy.local"), provider.hosts())
     }
+
+    @Test
+    fun includesHistoricalHostsAfterInPlaceEndpointUpdate() = runTest {
+        val servers = MutableStateFlow(
+            listOf(ServerProfile(id = "one", host = "192.168.1.45")),
+        )
+        val historical = MutableStateFlow(setOf("192.168.1.23"))
+        val provider = ServerSensitiveHostProvider(
+            servers = servers,
+            scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+            archivedServers = flowOf(emptyList()),
+            historicalHosts = historical,
+        )
+
+        assertTrue(provider.awaitReady())
+        assertEquals(setOf("192.168.1.45", "192.168.1.23"), provider.hosts())
+    }
 }

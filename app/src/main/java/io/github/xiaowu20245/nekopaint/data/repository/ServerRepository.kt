@@ -6,6 +6,7 @@ import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
 import io.github.xiaowu20245.nekopaint.core.model.ServerProfile
 import io.github.xiaowu20245.nekopaint.core.network.ComfyApiFactory
 import io.github.xiaowu20245.nekopaint.core.network.FreeMemoryRequestDto
+import io.github.xiaowu20245.nekopaint.core.network.ServerEndpointValidator
 import io.github.xiaowu20245.nekopaint.data.mapper.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -17,6 +18,7 @@ class ServerRepository(
     private val store: ServerConfigStore,
     private val apiFactory: ComfyApiFactory,
     private val managerApiFactory: ComfyApiFactory? = null,
+    private val historyStore: HistoryStore? = null,
 ) {
 
     val servers = store.servers
@@ -41,6 +43,25 @@ class ServerRepository(
         store.replaceServerEndpoint(oldProfile, newProfile, activate).onSuccess {
             apiFactory.clear()
             managerApiFactory?.clear()
+        }
+
+    /**
+     * 同一服务器因局域网 IP 变动就地更新地址：保留原 serverId，并重写本地历史缓存中的图片 URL。
+     */
+    suspend fun updateServerEndpointInPlace(
+        oldProfile: ServerProfile,
+        updatedProfile: ServerProfile,
+        activate: Boolean,
+    ): Result<Unit> =
+        store.updateServerEndpointInPlace(oldProfile, updatedProfile, activate).onSuccess {
+            apiFactory.clear()
+            managerApiFactory?.clear()
+            val baseUrl = ServerEndpointValidator.parse(updatedProfile.toConfig())
+                .getOrNull()
+                ?.baseUrl
+            if (baseUrl != null) {
+                runCatching { historyStore?.rewriteImageUrls(updatedProfile.id, baseUrl) }
+            }
         }
 
     suspend fun deleteServer(id: String) {

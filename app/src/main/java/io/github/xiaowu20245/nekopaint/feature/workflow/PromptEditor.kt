@@ -1,13 +1,9 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,17 +14,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -67,12 +60,15 @@ import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
+import io.github.xiaowu20245.nekopaint.core.workflow.PromptPartWeightCodec
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagCatalog
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagExpander
+import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoIconButton
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
@@ -82,13 +78,12 @@ import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
  *
  * AI 翻译/润色入口在未配置服务时回退到本地词库或提示。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PromptEditorDialog(
     candidate: ParameterCandidate,
     groups: List<PromptTagGroup>,
     onValueChange: (String) -> Unit,
-    onSaveTagGroup: (String, List<String>) -> Unit,
+    onSaveTagGroup: (editingId: String?, name: String, tags: List<String>) -> Unit,
     onDeleteTagGroup: (String) -> Unit,
     onOpenAiSettings: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -110,42 +105,95 @@ internal fun PromptEditorDialog(
     }
     val value = textFieldValue.text
     var suggestionsVisible by remember { mutableStateOf(false) }
+    var assistSuggestionsVisible by remember { mutableStateOf(false) }
     var managerOpen by remember { mutableStateOf(false) }
-    var newGroupName by remember { mutableStateOf("") }
-    var newGroupValues by remember { mutableStateOf("") }
-    var assistInput by remember { mutableStateOf("") }
+    var editingPartIndex by remember { mutableStateOf<Int?>(null) }
+    var assistInputValue by remember { mutableStateOf(TextFieldValue("")) }
+    val assistInput = assistInputValue.text
     var assistResult by remember { mutableStateOf<String?>(null) }
     var assistFallback by remember { mutableStateOf(false) }
     var assistLoading by remember { mutableStateOf(false) }
     var assistError by remember { mutableStateOf<String?>(null) }
     var assistIsPolish by remember { mutableStateOf(false) }
+    var copiedFeedback by remember { mutableStateOf(false) }
+    var clearConfirmOpen by remember { mutableStateOf(false) }
     val emptyInputMessage = stringResource(R.string.prompt_editor_ai_empty_input)
     val loadingMessage = stringResource(R.string.prompt_editor_ai_loading)
 
     val parts = remember(value) {
-        value.split(',').map { it.trim() }.filter { it.isNotBlank() }
+        PromptPartWeightCodec.splitPromptParts(value)
     }
-    val query = remember(value) {
-        value.substringAfterLast(',', "").trim()
+    val cursorSegment = remember(textFieldValue.text, textFieldValue.selection) {
+        extractCursorSegment(textFieldValue.text, textFieldValue.selection)
     }
+    val query = cursorSegment?.query.orEmpty()
     val groupQuery = query.removePrefix("#").trim()
-    val tagSuggestions = remember(query) {
+    val externalLexiconCount = PromptTagCatalog.externalCount
+    val tagSuggestions = remember(query, externalLexiconCount) {
         if (query.startsWith("#")) {
             emptyList()
         } else {
-            PromptTagCatalog.search(query, limit = 6)
+            PromptTagCatalog.searchAll(query)
         }
     }
     val groupSuggestions = remember(groupQuery, groups) {
         if (groupQuery.isBlank()) {
             emptyList()
         } else {
-            groups.filter { it.name.contains(groupQuery, ignoreCase = true) }.take(4)
+            val matched = groups.filter { it.name.contains(groupQuery, ignoreCase = true) }
+            val (exact, rest) = matched.partition { it.name.equals(groupQuery, ignoreCase = true) }
+            val (prefix, contains) = rest.partition { it.name.startsWith(groupQuery, ignoreCase = true) }
+            exact + prefix + contains
+        }
+    }
+    val suggestionItems = remember(groupSuggestions, tagSuggestions, query) {
+        buildList(groupSuggestions.size + tagSuggestions.size) {
+            groupSuggestions.forEach { group ->
+                add(
+                    PromptSuggestionItem(
+                        key = "group:${group.id}",
+                        primary = "#${group.name}",
+                        secondary = group.tags.joinToString(", "),
+                        insertValue = "#${group.name}",
+                    ),
+                )
+            }
+            tagSuggestions.forEach { suggestion ->
+                add(
+                    PromptSuggestionItem(
+                        key = "tag:${suggestion.tag}",
+                        primary = suggestion.tag,
+                        secondary = formatSuggestionSecondary(suggestion, query),
+                        insertValue = suggestion.tag,
+                    ),
+                )
+            }
+        }
+    }
+    val assistCursorSegment = remember(assistInputValue.text, assistInputValue.selection) {
+        extractCursorSegment(assistInputValue.text, assistInputValue.selection)
+    }
+    val assistQuery = assistCursorSegment?.query.orEmpty()
+    val assistSuggestionItems = remember(assistQuery, externalLexiconCount) {
+        PromptTagCatalog.searchAll(assistQuery).map { suggestion ->
+            PromptSuggestionItem(
+                key = "assist:${suggestion.tag}",
+                primary = suggestion.tag,
+                secondary = formatSuggestionSecondary(suggestion, assistQuery),
+                insertValue = suggestion.tag,
+            )
         }
     }
     val tokenCount = PromptTagExpander.estimateTokenCount(
         PromptTagExpander.expand(value, groups),
     )
+
+    LaunchedEffect(copiedFeedback) {
+        if (copiedFeedback) {
+            delay(1600)
+            copiedFeedback = false
+        }
+    }
 
     fun applyValue(next: String) {
         val normalized = normalizePromptCommas(next)
@@ -153,17 +201,25 @@ internal fun PromptEditorDialog(
             text = normalized,
             selection = TextRange(normalized.length),
         )
+        copiedFeedback = false
         onValueChange(normalized)
     }
 
     fun appendSuggestion(insert: String) {
-        val lastComma = value.lastIndexOf(',')
-        val prefix = if (lastComma >= 0) {
-            value.substring(0, lastComma + 1) + " "
+        val segment = cursorSegment
+        if (segment != null) {
+            val replaced = replaceCursorSegment(value, segment, insert)
+            textFieldValue = replaced
+            onValueChange(replaced.text)
         } else {
-            ""
+            val lastComma = value.lastIndexOf(',')
+            val prefix = if (lastComma >= 0) {
+                value.substring(0, lastComma + 1) + " "
+            } else {
+                ""
+            }
+            applyValue(prefix + insert + ", ")
         }
-        applyValue(prefix + insert + ", ")
         suggestionsVisible = false
     }
 
@@ -196,6 +252,7 @@ internal fun PromptEditorDialog(
     }
 
     fun requestTranslate() {
+        assistSuggestionsVisible = false
         val input = assistInput.trim()
         if (input.isBlank()) {
             assistError = emptyInputMessage
@@ -224,6 +281,7 @@ internal fun PromptEditorDialog(
     }
 
     fun requestPolish() {
+        assistSuggestionsVisible = false
         val input = assistInput.trim().ifBlank { value.trim() }
         if (input.isBlank()) {
             assistError = emptyInputMessage
@@ -245,7 +303,7 @@ internal fun PromptEditorDialog(
     }
 
     fun finish() {
-        val cleaned = normalizePromptCommas(value).trim().trimEnd(',').trim()
+        val cleaned = cleanPromptForOutput(value)
         if (cleaned != candidate.value) {
             onValueChange(cleaned)
         }
@@ -367,151 +425,41 @@ internal fun PromptEditorDialog(
                 }
 
                 if (!managerOpen) {
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.mdPlus),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            BasicTextField(
-                                value = textFieldValue,
-                                onValueChange = { newValue ->
-                                    val normalized = normalizePromptTextFieldValue(newValue)
-                                    textFieldValue = normalized
-                                    suggestionsVisible = true
-                                    onValueChange(normalized.text)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    .heightIn(min = 52.dp),
-                                textStyle = NekoMonoSmall.copy(
-                                    fontSize = NekoFontSize.label,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                maxLines = 6,
-                                decorationBox = { innerTextField ->
-                                    Box(contentAlignment = Alignment.TopStart) {
-                                        if (value.isBlank()) {
-                                            Text(
-                                                text = stringResource(R.string.prompt_editor_empty),
-                                                style = NekoMonoSmall.copy(fontSize = NekoFontSize.label),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        innerTextField()
-                                    }
-                                },
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(NekoRadius.xs),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ) {
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.prompt_editor_token_count,
-                                            tokenCount,
-                                            tokenCount,
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        modifier = Modifier.padding(
-                                            horizontal = 6.dp,
-                                            vertical = 2.dp,
-                                        ),
-                                    )
-                                }
+                    PromptEditorInputCard(
+                        textFieldValue = textFieldValue,
+                        tokenCount = tokenCount,
+                        copied = copiedFeedback,
+                        onTextFieldValueChange = { newValue ->
+                            val normalized = normalizePromptTextFieldValue(newValue)
+                            val textChanged = normalized.text != value
+                            textFieldValue = normalized
+                            if (textChanged) {
+                                suggestionsVisible = true
+                                assistSuggestionsVisible = false
+                                copiedFeedback = false
+                                onValueChange(normalized.text)
                             }
-                        }
-                    }
+                        },
+                        onCopyClick = {
+                            val cleaned = cleanPromptForOutput(value)
+                            if (cleaned.isNotEmpty() && copyPromptTextToClipboard(context, cleaned)) {
+                                copiedFeedback = true
+                            }
+                        },
+                        onClearClick = {
+                            if (value.isNotBlank()) {
+                                clearConfirmOpen = true
+                            }
+                        },
+                    )
 
-                    if (suggestionsVisible && query.isNotBlank() &&
-                        (groupSuggestions.isNotEmpty() || tagSuggestions.isNotEmpty())
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(NekoRadius.md),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                            ),
-                        ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.prompt_editor_suggestion_title,
-                                            query,
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            .clickable { suggestionsVisible = false },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = "×",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                var suggestionIndex = 0
-                                groupSuggestions.forEach { group ->
-                                    if (suggestionIndex > 0) {
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                        )
-                                    }
-                                    SuggestionRow(
-                                        primary = "#${group.name}",
-                                        secondary = group.tags.joinToString(", "),
-                                        highlighted = suggestionIndex == 0,
-                                        onClick = { appendSuggestion("#${group.name}") },
-                                    )
-                                    suggestionIndex++
-                                }
-                                tagSuggestions.forEach { suggestion ->
-                                    if (suggestionIndex > 0) {
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                        )
-                                    }
-                                    SuggestionRow(
-                                        primary = suggestion.tag,
-                                        secondary = suggestion.zh,
-                                        highlighted = suggestionIndex == 0,
-                                        onClick = { appendSuggestion(suggestion.tag) },
-                                    )
-                                    suggestionIndex++
-                                }
-                            }
-                        }
+                    if (suggestionsVisible && query.isNotBlank() && suggestionItems.isNotEmpty()) {
+                        PromptSuggestionPanel(
+                            query = query,
+                            items = suggestionItems,
+                            onSelect = { item -> appendSuggestion(item.insertValue) },
+                            onDismiss = { suggestionsVisible = false },
+                        )
                     }
 
                     Surface(
@@ -551,16 +499,22 @@ internal fun PromptEditorDialog(
                                             )
                                         }
                                         BasicTextField(
-                                            value = assistInput,
-                                            onValueChange = {
-                                                assistInput = it
-                                                assistResult = null
-                                                assistFallback = false
-                                                assistError = null
-                                                assistIsPolish = false
+                                            value = assistInputValue,
+                                            onValueChange = { newValue ->
+                                                val textChanged = newValue.text != assistInput
+                                                assistInputValue = newValue
+                                                if (textChanged) {
+                                                    assistSuggestionsVisible = true
+                                                    suggestionsVisible = false
+                                                    assistResult = null
+                                                    assistFallback = false
+                                                    assistError = null
+                                                    assistIsPolish = false
+                                                }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
                                             singleLine = true,
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             textStyle = MaterialTheme.typography.bodySmall.copy(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             ),
@@ -581,6 +535,26 @@ internal fun PromptEditorDialog(
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     enabled = !assistLoading,
                                     onClick = { requestPolish() },
+                                )
+                            }
+                            if (assistSuggestionsVisible &&
+                                assistQuery.isNotBlank() &&
+                                assistSuggestionItems.isNotEmpty()
+                            ) {
+                                PromptSuggestionPanel(
+                                    query = assistQuery,
+                                    items = assistSuggestionItems,
+                                    titleRes = R.string.prompt_editor_assist_suggestion_title,
+                                    onSelect = { item ->
+                                        appendWhole(item.insertValue)
+                                        assistInputValue = assistCursorSegment?.let { seg ->
+                                            removeCursorSegment(assistInput, seg)
+                                        } ?: TextFieldValue("")
+                                        assistSuggestionsVisible = false
+                                        assistFallback = false
+                                        assistError = null
+                                    },
+                                    onDismiss = { assistSuggestionsVisible = false },
                                 )
                             }
                             if (assistLoading) {
@@ -630,9 +604,7 @@ internal fun PromptEditorDialog(
                                         )
                                         if (assistIsPolish) {
                                             CompactActionButton(
-                                                label = stringResource(
-                                                    R.string.prompt_editor_replace_all,
-                                                ),
+                                                label = stringResource(R.string.prompt_editor_replace_all),
                                                 containerColor = MaterialTheme.colorScheme.primary,
                                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                                                 height = 30.dp,
@@ -643,9 +615,7 @@ internal fun PromptEditorDialog(
                                                 },
                                             )
                                             CompactActionButton(
-                                                label = stringResource(
-                                                    R.string.prompt_editor_append,
-                                                ),
+                                                label = stringResource(R.string.prompt_editor_append),
                                                 icon = Icons.Outlined.Add,
                                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -674,10 +644,7 @@ internal fun PromptEditorDialog(
                             }
                             assistError?.let { message ->
                                 Text(
-                                    text = stringResource(
-                                        R.string.prompt_editor_ai_error,
-                                        message,
-                                    ),
+                                    text = stringResource(R.string.prompt_editor_ai_error, message),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
@@ -700,9 +667,7 @@ internal fun PromptEditorDialog(
                                             modifier = Modifier.weight(1f),
                                         )
                                         CompactActionButton(
-                                            label = stringResource(
-                                                R.string.prompt_editor_ai_config,
-                                            ),
+                                            label = stringResource(R.string.prompt_editor_ai_config),
                                             containerColor = NekoTheme.colors.warningContainer,
                                             contentColor = NekoTheme.colors.onWarningContainer,
                                             height = 28.dp,
@@ -717,72 +682,96 @@ internal fun PromptEditorDialog(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.md),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.prompt_editor_selected_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = stringResource(R.string.prompt_editor_expand_hint),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                    PromptSelectedPartsCard(
+                        parts = parts,
+                        groups = groups,
+                        onLongClickPart = { index -> editingPartIndex = index },
+                        onRemovePart = { index ->
+                            val next = parts.toMutableList().apply { removeAt(index) }
+                            applyValue(next.joinToString(", "))
+                            suggestionsVisible = false
+                            if (editingPartIndex == index) {
+                                editingPartIndex = null
+                            } else if ((editingPartIndex ?: -1) > index) {
+                                editingPartIndex = editingPartIndex?.minus(1)
                             }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                parts.forEachIndexed { index, part ->
-                                    val group = groups.firstOrNull {
-                                        part == "#${it.name}"
-                                    }
-                                    PromptPartChip(
-                                        part = part,
-                                        group = group,
-                                        onRemove = {
-                                            val next = parts.toMutableList().apply {
-                                                removeAt(index)
-                                            }
-                                            applyValue(next.joinToString(", "))
-                                            suggestionsVisible = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        },
+                    )
                 } else {
                     PromptTagManager(
                         groups = groups,
-                        newGroupName = newGroupName,
-                        newGroupValues = newGroupValues,
-                        onNewGroupNameChange = { newGroupName = it },
-                        onNewGroupValuesChange = { newGroupValues = it },
-                        onSave = { name, values ->
-                            onSaveTagGroup(
-                                name,
-                                values.split(',').map { it.trim() }.filter { it.isNotBlank() },
-                            )
-                            newGroupName = ""
-                            newGroupValues = ""
+                        currentPromptParts = parts,
+                        onSave = { editingId, name, tags, replacePicked, renamedFrom ->
+                            onSaveTagGroup(editingId, name, tags)
+                            if (renamedFrom != null && !renamedFrom.equals(name, ignoreCase = false)) {
+                                applyValue(renameGroupReferenceInPrompt(value, renamedFrom, name))
+                            } else if (!replacePicked.isNullOrEmpty()) {
+                                applyValue(replacePromptPartsWithGroup(parts, replacePicked, name))
+                            }
+                        },
+                        onInsertGroup = { group ->
+                            appendWhole("#${group.name}")
+                            managerOpen = false
                         },
                         onDelete = onDeleteTagGroup,
                     )
                 }
             }
         }
+    }
+
+    val activeEditIndex = editingPartIndex
+    val editingPart = activeEditIndex?.let { parts.getOrNull(it) }
+    if (activeEditIndex != null && editingPart != null) {
+        val editingGroup = groups.firstOrNull { editingPart == "#${it.name}" }
+        PromptPartActionDialog(
+            part = editingPart,
+            group = editingGroup,
+            index = activeEditIndex,
+            totalCount = parts.size,
+            onApplyPart = { updated ->
+                val next = parts.toMutableList().apply { this[activeEditIndex] = updated }
+                applyValue(next.joinToString(", "))
+                suggestionsVisible = false
+                editingPartIndex = null
+            },
+            onMove = { delta ->
+                val target = activeEditIndex + delta
+                if (target in parts.indices) {
+                    val moved = PromptPartWeightCodec.movePart(parts, activeEditIndex, delta)
+                    applyValue(moved.joinToString(", "))
+                    suggestionsVisible = false
+                    editingPartIndex = target
+                }
+            },
+            onExpandGroup = { group ->
+                val expanded = PromptPartWeightCodec.expandGroupPart(parts, activeEditIndex, group)
+                applyValue(expanded.joinToString(", "))
+                suggestionsVisible = false
+                editingPartIndex = null
+            },
+            onDelete = {
+                val next = parts.toMutableList().apply { removeAt(activeEditIndex) }
+                applyValue(next.joinToString(", "))
+                suggestionsVisible = false
+                editingPartIndex = null
+            },
+            onDismiss = { editingPartIndex = null },
+        )
+    }
+
+    if (clearConfirmOpen) {
+        NekoConfirmDialog(
+            title = stringResource(R.string.prompt_editor_clear_confirm_title),
+            message = stringResource(R.string.prompt_editor_clear_confirm_message),
+            confirmLabel = stringResource(R.string.prompt_editor_clear_confirm_action),
+            onConfirm = {
+                clearConfirmOpen = false
+                applyValue("")
+                suggestionsVisible = false
+                editingPartIndex = null
+            },
+            onDismiss = { clearConfirmOpen = false },
+        )
     }
 }

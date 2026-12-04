@@ -661,6 +661,7 @@ V0.3 建议：先请求 `/history?max_items=50`，失败则请求 `/history` 并
 - `type`：`output`（SaveImage）、`temp`（PreviewImage）、`input`。
 - `subfolder` 可能为空字符串。
 - 打开图片用 `/view`。
+- 非生图节点输出键（如视频 `gifs`/`videos`、音频 `audio`、3D `3d`/`mesh`、文本 `text`）基于 ComfyUI 标准协议及社区节点常见结构接入只读摘要解析，**真实非生图服务响应结构仍待验证**。
 
 ### 使用
 
@@ -781,6 +782,7 @@ GET /view?filename=ComfyUI_00012_.png&subfolder=&type=output
 - 响应可能几 MB，缓存到本地（带版本/时间），不要每次打开页面都拉。
 - 单节点查询 `/object_info/{class}` 更轻量。
 - 解析要容忍字段缺失；不同版本结构略有差异。
+- `output`（节点 `RETURN_TYPES`）用于识别 `VIDEO`/`AUDIO`/`MESH`/`3D` 等非生图工作流模式，非生图节点声明形态**待真实服务验证**。
 
 ---
 

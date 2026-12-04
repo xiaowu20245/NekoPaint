@@ -193,4 +193,35 @@ class WorkflowPresetMatcherTest {
         assertEquals("keep-b", applied.first { it.id == "11:text" }.value)
         assertFalse(applied.any { it.selected })
     }
+
+    @Test
+    fun `applySeedForRun INCREMENT wraps safely near Long MAX_VALUE`() {
+        val template = WorkflowTemplate(
+            id = "t1",
+            name = "Test",
+            sourceFileName = "test.json",
+            sourceHash = "abc",
+            importedAt = 1L,
+            nodeCount = 1,
+            reachableNodeCount = 1,
+            candidates = listOf(
+                sampleCandidate(
+                    "3",
+                    "seed",
+                    "随机种子",
+                    "KSampler",
+                    defaultValue = Long.MAX_VALUE.toString(),
+                    value = Long.MAX_VALUE.toString(),
+                ),
+            ),
+        )
+
+        val run1 = WorkflowPresetMatcher.applySeedForRun(template, SeedStrategy.INCREMENT, runIndex = 1)
+        val run2 = WorkflowPresetMatcher.applySeedForRun(template, SeedStrategy.INCREMENT, runIndex = 2)
+        val v1 = run1.candidates.single().value.toLong()
+        val v2 = run2.candidates.single().value.toLong()
+
+        assertTrue(v1 >= 1L)
+        assertTrue(v2 > v1)
+    }
 }

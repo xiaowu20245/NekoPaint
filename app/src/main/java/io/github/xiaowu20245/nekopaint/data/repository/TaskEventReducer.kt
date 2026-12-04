@@ -23,11 +23,21 @@ internal class TaskEventReducer(
     private val updateTask: suspend (String, (TaskRecord) -> TaskRecord) -> Unit,
     private val onTaskFinished: (String?, Boolean, String) -> Unit,
     private val refresh: () -> Unit,
+    private val onQueueStatus: () -> Unit = {},
 ) {
 
     suspend fun handle(event: ComfyEvent) {
         when (event) {
-            is ComfyEvent.Status -> queueRemaining.value = event.queueRemaining
+            is ComfyEvent.Status -> {
+                val normalized = event.queueRemaining.coerceAtLeast(0)
+                val changed = queueRemaining.value != normalized
+                queueRemaining.value = normalized
+                onQueueStatus()
+                val snapshotCount = queue.value?.let { it.running.size + it.pending.size }
+                if (changed || (snapshotCount != null && snapshotCount != normalized)) {
+                    refresh()
+                }
+            }
 
             is ComfyEvent.ExecutionStart -> {
                 // 新任务开始，重置节点完成集合，避免 promptId 复用时串数据。
@@ -146,6 +156,7 @@ internal class TaskEventReducer(
                     )
                 }
                 onTaskFinished(templateName, false, event.promptId)
+                refresh()
             }
 
             is ComfyEvent.Interrupted -> {
@@ -157,6 +168,7 @@ internal class TaskEventReducer(
                         finishedAt = System.currentTimeMillis(),
                     )
                 }
+                refresh()
             }
 
             is ComfyEvent.ExecutionCached -> {

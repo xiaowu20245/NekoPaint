@@ -13,8 +13,8 @@ import androidx.compose.ui.res.stringResource
 /**
  * 统一确认弹窗。破坏性操作确认按钮使用 error 语义色，取消在左、确认在右。
  *
- * 可选 [secondaryLabel]/[onSecondary] 用于“放弃修改”等第三种选择；
- * 第三个动作使用 error 语义色，因为它同样会丢弃用户输入。
+ * 可选 [secondaryLabel]/[onSecondary] 用于“放弃修改”“重新生成”等第三种选择；
+ * [secondaryDestructive] 控制中间按钮是否使用 error 语义色（默认为 true 以兼容放弃修改）。
  * 按钮顺序固定为：取消（最左） → 次要动作 → 确认（最右）。
  */
 @Composable
@@ -27,6 +27,7 @@ fun NekoConfirmDialog(
     destructive: Boolean = true,
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
+    secondaryDestructive: Boolean = true,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -40,9 +41,13 @@ fun NekoConfirmDialog(
                 if (secondaryLabel != null && onSecondary != null) {
                     TextButton(
                         onClick = onSecondary,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
+                        colors = if (secondaryDestructive) {
+                            ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            )
+                        } else {
+                            ButtonDefaults.textButtonColors()
+                        },
                     ) {
                         Text(secondaryLabel)
                     }

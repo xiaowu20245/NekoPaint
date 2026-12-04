@@ -25,4 +25,36 @@ object ComfyImageUrlBuilder {
             .build()
             .toString()
     }.getOrNull()
+
+    /**
+     * 根据 ComfyUI 图片引用值（如 `foo.png`、`sub/foo.png [output]`）构造 `/view` 预览地址。
+     */
+    fun buildInputPreview(
+        baseUrl: String,
+        reference: String,
+    ): String? {
+        val raw = reference.trim()
+        if (raw.isEmpty()) return null
+        val lower = raw.lowercase()
+        val (type, cleanPath) = when {
+            lower.endsWith(" [output]") -> "output" to raw.dropLast(" [output]".length).trimEnd()
+            lower.endsWith(" [temp]") -> "temp" to raw.dropLast(" [temp]".length).trimEnd()
+            lower.endsWith(" [input]") -> "input" to raw.dropLast(" [input]".length).trimEnd()
+            else -> "input" to raw
+        }
+        val normalized = cleanPath.replace('\\', '/')
+        val lastSlash = normalized.lastIndexOf('/')
+        val (subfolder, filename) = if (lastSlash >= 0) {
+            normalized.substring(0, lastSlash).trim('/') to normalized.substring(lastSlash + 1)
+        } else {
+            "" to normalized
+        }
+        if (filename.isBlank()) return null
+        return build(
+            baseUrl = baseUrl,
+            filename = filename,
+            subfolder = subfolder,
+            type = type,
+        )
+    }
 }

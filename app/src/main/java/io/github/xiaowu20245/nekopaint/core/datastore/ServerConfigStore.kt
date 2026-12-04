@@ -49,6 +49,11 @@ class ServerConfigStore(
         decodeArchivedServers(preferences)
     }
 
+    /** 同机原地更新 IP 后保留过的旧 host，仅供 AI 隐私脱敏使用，不作为历史主机展示。 */
+    val historicalHosts: Flow<Set<String>> = dataStore.data.map { preferences ->
+        decodeHistoricalHosts(preferences)
+    }
+
     val cacheIdentities: Flow<Map<String, String>> = dataStore.data.map { preferences ->
         decodeCacheIdentities(preferences)
     }
@@ -202,6 +207,45 @@ class ServerConfigStore(
         return result
     }
 
+    /**
+     * 同一台服务器地址变动时就地更新配置：保留原 serverId 与本地任务/历史，
+     * 并在同一事务中同步更新 cacheIdentities 和脱敏历史 host 集合。
+     */
+    suspend fun updateServerEndpointInPlace(
+        oldProfile: ServerProfile,
+        updatedProfile: ServerProfile,
+        activate: Boolean,
+    ): Result<Unit> {
+        var result: Result<Unit> = Result.failure(
+            ServerConfigException(ServerConfigFailure.ReplaceTargetMissing, "replace target missing"),
+        )
+        dataStore.edit { preferences ->
+            val replacement = ServerConfigReplacementPlanner.updateEndpointInPlace(
+                servers = decodeServers(preferences),
+                archivedServers = decodeArchivedServers(preferences),
+                oldProfile = oldProfile,
+                updatedProfile = updatedProfile,
+                activeId = preferences[Keys.ActiveId],
+                activate = activate,
+            ).getOrElse { error ->
+                result = Result.failure(error)
+                return@edit
+            }
+            writeReplacement(preferences, replacement)
+            val cacheIdentities = decodeCacheIdentities(preferences).toMutableMap()
+            cacheIdentities[updatedProfile.id] = updatedProfile.endpointKey
+            preferences[Keys.CacheIdentitiesJson] =
+                json.encodeToString(cacheIdentities)
+            val oldHost = oldProfile.host.trim()
+            if (oldHost.isNotBlank()) {
+                val hosts = decodeHistoricalHosts(preferences) + oldHost
+                preferences[Keys.HistoricalHostsJson] = json.encodeToString(hosts.toList())
+            }
+            result = Result.success(Unit)
+        }
+        return result
+    }
+
     suspend fun deleteServer(id: String) {
         dataStore.edit { preferences ->
             val replacement = ServerConfigReplacementPlanner.delete(
@@ -246,6 +290,16 @@ class ServerConfigStore(
             }.getOrDefault(emptyMap())
         }.orEmpty()
 
+    private fun decodeHistoricalHosts(preferences: Preferences): Set<String> =
+        preferences[Keys.HistoricalHostsJson]?.let { raw ->
+            runCatching {
+                json.decodeFromString<List<String>>(raw)
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .toSet()
+            }.getOrDefault(emptySet())
+        }.orEmpty()
+
     private fun writeReplacement(
         preferences: MutablePreferences,
         replacement: ServerConfigReplacement,
@@ -271,6 +325,7 @@ class ServerConfigStore(
         val ServersJson = stringPreferencesKey("servers_json")
         val ArchivedServersJson = stringPreferencesKey("archived_servers_json")
         val CacheIdentitiesJson = stringPreferencesKey("cache_identities_json")
+        val HistoricalHostsJson = stringPreferencesKey("historical_hosts_json")
         val ActiveId = stringPreferencesKey("active_server_id")
         // 旧版本字段，只用于迁移。
         val Name = stringPreferencesKey("name")

@@ -27,10 +27,11 @@ class ServerSensitiveHostProvider(
     servers: Flow<List<ServerProfile>>,
     scope: CoroutineScope,
     archivedServers: Flow<List<ArchivedServer>> = flowOf(emptyList()),
+    historicalHosts: Flow<Set<String>> = flowOf(emptySet()),
 ) : SensitiveHostProvider {
 
     constructor(store: ServerConfigStore, scope: CoroutineScope) :
-        this(store.servers, scope, store.archivedServers)
+        this(store.servers, scope, store.archivedServers, store.historicalHosts)
 
     private val hosts = MutableStateFlow<Set<String>>(emptySet())
     private val ready = CompletableDeferred<Unit>()
@@ -38,8 +39,10 @@ class ServerSensitiveHostProvider(
     init {
         scope.launch {
             try {
-                combine(servers, archivedServers) { current, archived ->
-                    current.map { it.host.trim() } + archived.map { it.host.trim() }
+                combine(servers, archivedServers, historicalHosts) { current, archived, historical ->
+                    current.map { it.host.trim() } +
+                        archived.map { it.host.trim() } +
+                        historical.map { it.trim() }
                 }.collect { values ->
                     hosts.value = values
                         .filter { it.isNotBlank() }

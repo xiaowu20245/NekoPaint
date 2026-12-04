@@ -1,6 +1,7 @@
 package io.github.xiaowu20245.nekopaint.core.workflow
 
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
+import io.github.xiaowu20245.nekopaint.core.workflow.lora.LoraStackCodec
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
@@ -63,6 +64,14 @@ internal object WorkflowCandidateSafety {
      */
     fun canReuseValue(old: ParameterCandidate, new: ParameterCandidate): Boolean {
         if (old.readOnly || new.readOnly) return false
+        // 旧模板的 lora_str 可能还是普通文本；修复时按 LoRA 堆重新识别，
+        // 只要旧值能解析，就保留用户已经配置的 LoRA，不因类型升级清零。
+        if (new.type == ParameterType.LORA_STACK &&
+            old.inputName == "lora_str" &&
+            LoraStackCodec.parse(old.value) != null
+        ) {
+            return true
+        }
         if (old.type != new.type || old.group != new.group) return false
         if (old.classType.isNotBlank() &&
             new.classType.isNotBlank() &&
@@ -92,7 +101,11 @@ internal object WorkflowCandidateSafety {
                 val target = resolvePresetTarget(entry.candidateId, entry.classType, entry.inputName, entry.label, byId, candidates)
                 target != null && !target.readOnly && isScalarValue(target.type, entry.value)
             }
-            if (entries.isEmpty()) null else preset.copy(entries = entries)
+            if (entries.isEmpty() && preset.dynamicLoras.isEmpty()) {
+                null
+            } else {
+                preset.copy(entries = entries)
+            }
         }
     }
 
@@ -141,6 +154,8 @@ internal object WorkflowCandidateSafety {
             ParameterType.IMAGE,
             ParameterType.UNKNOWN,
             -> true
+
+            ParameterType.LORA_STACK -> LoraStackCodec.parse(trimmed) != null
         }
     }
 

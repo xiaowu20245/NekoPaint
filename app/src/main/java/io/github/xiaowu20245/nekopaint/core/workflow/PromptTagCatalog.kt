@@ -11,6 +11,31 @@ data class PromptTagSuggestion(
     val aliases: List<String> = emptyList(),
 )
 
+data class CustomPromptTag(
+    val tag: String,
+    val zh: String = "",
+    val aliases: List<String> = emptyList(),
+)
+
+private const val MAX_CUSTOM_ALIAS_ITEMS = 12
+private val customAliasSplitter = Regex("[,，、;；\\n]+")
+
+/**
+ * 解析用户输入的搜索别名字符串。
+ *
+ * 仅按中英文逗号、顿号、分号或换行拆词，保留英文短语内部空格；并去除与中文主释义重复的项。
+ */
+fun parseCustomAliases(raw: String, excludeZh: String = ""): List<String> {
+    val excluded = excludeZh.trim()
+    return raw.split(customAliasSplitter)
+        .map { it.trim() }
+        .filter { token ->
+            token.isNotBlank() && (excluded.isEmpty() || !token.equals(excluded, ignoreCase = true))
+        }
+        .distinctBy { it.lowercase() }
+        .take(MAX_CUSTOM_ALIAS_ITEMS)
+}
+
 object PromptTagCatalog {
 
     val builtInSuggestions: List<PromptTagSuggestion> = listOf(
@@ -46,12 +71,15 @@ object PromptTagCatalog {
         PromptTagSuggestion("original", "原创"),
     )
 
-    /** 外部导入词覆盖层；由 PromptLexiconRepository 在启动与导入后写入。 */
+    /** 外部导入词与自定义覆盖层；由 PromptLexiconRepository 在启动、导入和编辑后写入。 */
     @Volatile
     private var mergedSuggestions: List<PromptTagSuggestion> = builtInSuggestions
 
     @Volatile
     private var externalSuggestions: List<PromptTagSuggestion> = emptyList()
+
+    @Volatile
+    private var customSuggestions: List<PromptTagSuggestion> = emptyList()
 
     @Volatile
     private var searchIndex = PromptLexiconIndex(builtInSuggestions)
@@ -65,22 +93,81 @@ object PromptTagCatalog {
     val externalCount: Int
         get() = externalSuggestions.size
 
+    val customCount: Int
+        get() = customSuggestions.size
+
     @Synchronized
     fun setExternalSuggestions(external: List<PromptTagSuggestion>) {
+        setOverlaySuggestions(external = external, custom = customSuggestions)
+    }
+
+    /**
+     * 按 `自定义 > 内置 > 外部` 优先级重建词库联想与中文释义索引。
+     *
+     * 自定义条目的中文留空时自动沿用底层（内置/外部）释义，搜索别名与底层合并，
+     * 便于用户在不丢失原有词条信息的前提下微调翻译或补充中文别名。
+     */
+    @Synchronized
+    fun setOverlaySuggestions(
+        external: List<PromptTagSuggestion>,
+        custom: List<PromptTagSuggestion>,
+    ) {
         externalSuggestions = external
-        // 同名 tag 以内置词为准，避免社区词库覆盖精选翻译。
-        val builtInTags = builtInSuggestions.mapTo(HashSet()) { it.tag.lowercase() }
-        mergedSuggestions = builtInSuggestions + external.filter {
-            it.tag.lowercase() !in builtInTags
+        customSuggestions = custom
+        val baseMap = LinkedHashMap<String, PromptTagSuggestion>()
+        builtInSuggestions.forEach { entry ->
+            baseMap.putIfAbsent(entry.tag.lowercase(), entry)
+        }
+        external.forEach { entry ->
+            val key = entry.tag.lowercase()
+            if (key !in baseMap) {
+                baseMap[key] = entry
+            }
+        }
+
+        val uniqueCustom = custom.distinctBy { it.tag.lowercase() }
+        val customKeys = uniqueCustom.mapTo(HashSet()) { it.tag.lowercase() }
+        val customMerged = uniqueCustom.map { entry ->
+            val base = baseMap[entry.tag.lowercase()]
+            val effectiveZh = entry.zh.trim().ifBlank { base?.zh.orEmpty() }
+            val effectiveAliases = (entry.aliases + base?.aliases.orEmpty())
+                .map { it.trim() }
+                .filter { alias ->
+                    alias.isNotBlank() &&
+                        (effectiveZh.isEmpty() || !alias.equals(effectiveZh, ignoreCase = true))
+                }
+                .distinctBy { it.lowercase() }
+            PromptTagSuggestion(
+                tag = entry.tag,
+                zh = effectiveZh,
+                aliases = effectiveAliases,
+            )
+        }
+
+        mergedSuggestions = customMerged + baseMap.values.filter {
+            it.tag.lowercase() !in customKeys
         }
         searchIndex = PromptLexiconIndex(mergedSuggestions)
+    }
+
+    /** 查找底层（内置或外部）词条，用于识别自定义标签是否在覆盖已有词条。 */
+    fun findBaseSuggestion(tag: String): PromptTagSuggestion? {
+        val trimmed = tag.trim()
+        if (trimmed.isBlank()) return null
+        return builtInSuggestions.firstOrNull { it.tag.equals(trimmed, ignoreCase = true) }
+            ?: externalSuggestions.firstOrNull { it.tag.equals(trimmed, ignoreCase = true) }
     }
 
     fun search(query: String, limit: Int = PromptLexiconIndex.DEFAULT_LIMIT): List<PromptTagSuggestion> =
         searchIndex.search(query, limit)
 
+    fun searchAll(query: String): List<PromptTagSuggestion> =
+        searchIndex.searchAll(query)
+
     fun zhFor(tag: String): String? =
-        suggestions.firstOrNull { it.tag.equals(tag.trim(), ignoreCase = true) }?.zh
+        suggestions.firstOrNull { it.tag.equals(tag.trim(), ignoreCase = true) }
+            ?.zh
+            ?.takeIf { it.isNotBlank() }
 
     /**
      * 本地词库中文/别名 -> 英文 tag。全部词条命中才返回，否则交给 AI 兜底。

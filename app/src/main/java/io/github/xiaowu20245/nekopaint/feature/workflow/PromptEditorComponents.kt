@@ -1,8 +1,11 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,8 +44,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +54,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
@@ -61,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -71,11 +86,14 @@ import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
+import io.github.xiaowu20245.nekopaint.core.workflow.PromptPartSpecialKind
+import io.github.xiaowu20245.nekopaint.core.workflow.PromptPartWeightCodec
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagCatalog
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagExpander
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoIconButton
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 import kotlinx.coroutines.launch
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoFontSize
@@ -174,27 +192,12 @@ internal fun PromptSummaryCard(
                     style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(NekoRadius.sm))
-                        .clickable(onClick = onOpen),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.sm),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.prompt_editor_smart_edit),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+                NekoIconButton(
+                    icon = Icons.Outlined.Edit,
+                    contentDescription = stringResource(R.string.prompt_editor_smart_edit),
+                    onClick = onOpen,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
             }
 
             Text(
@@ -251,6 +254,153 @@ internal fun PromptSummaryCard(
 }
 
 
+internal data class PromptSuggestionItem(
+    val key: String,
+    val primary: String,
+    val secondary: String,
+    val insertValue: String,
+)
+
+@Composable
+internal fun PromptSuggestionPanel(
+    query: String,
+    items: List<PromptSuggestionItem>,
+    @StringRes titleRes: Int = R.string.prompt_editor_suggestion_title,
+    onSelect: (PromptSuggestionItem) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val closeDescription = stringResource(R.string.prompt_editor_suggestion_close)
+    val listState = rememberLazyListState()
+    LaunchedEffect(query) {
+        listState.scrollToItem(0)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(NekoRadius.md),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+        ),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        titleRes,
+                        query,
+                        items.size,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onDismiss)
+                        .semantics { contentDescription = closeDescription },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "×",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 240.dp)
+                    .suggestionVerticalScrollbar(
+                        state = listState,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    ),
+            ) {
+                itemsIndexed(
+                    items = items,
+                    key = { index, item -> "${item.key}:$index" },
+                ) { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                    }
+                    SuggestionRow(
+                        primary = item.primary,
+                        secondary = item.secondary,
+                        highlighted = index == 0,
+                        onClick = { onSelect(item) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.suggestionVerticalScrollbar(
+    state: LazyListState,
+    color: Color,
+): Modifier = drawWithContent {
+    drawContent()
+    if (!state.canScrollForward && !state.canScrollBackward) return@drawWithContent
+    val layoutInfo = state.layoutInfo
+    val totalItems = layoutInfo.totalItemsCount
+    val visibleItems = layoutInfo.visibleItemsInfo
+    if (visibleItems.isEmpty() || totalItems <= 0) return@drawWithContent
+
+    val viewportHeight = layoutInfo.viewportSize.height.toFloat()
+    if (viewportHeight <= 0f) return@drawWithContent
+
+    val barWidthPx = 3.dp.toPx()
+    val endPaddingPx = 2.dp.toPx()
+    val verticalPaddingPx = 4.dp.toPx()
+    val trackHeight = (viewportHeight - verticalPaddingPx * 2f).coerceAtLeast(1f)
+    val avgItemHeight = (visibleItems.sumOf { it.size }.toFloat() / visibleItems.size).coerceAtLeast(1f)
+    val estimatedTotalHeight = (avgItemHeight * totalItems).coerceAtLeast(viewportHeight + 1f)
+    val minThumb = minOf(18.dp.toPx(), trackHeight)
+    val thumbHeight = (trackHeight * (viewportHeight / estimatedTotalHeight))
+        .coerceIn(minThumb, trackHeight)
+
+    val maxScrollPx = (estimatedTotalHeight - viewportHeight).coerceAtLeast(1f)
+    val firstItem = visibleItems.first()
+    val currentScrollPx = (firstItem.index * avgItemHeight - firstItem.offset).coerceIn(0f, maxScrollPx)
+    val scrolledFraction = (currentScrollPx / maxScrollPx).coerceIn(0f, 1f)
+    val thumbTop = verticalPaddingPx + (trackHeight - thumbHeight) * scrolledFraction
+
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(size.width - barWidthPx - endPaddingPx, thumbTop),
+        size = Size(barWidthPx, thumbHeight),
+        cornerRadius = CornerRadius(barWidthPx / 2f, barWidthPx / 2f),
+    )
+}
+
 @Composable
 internal fun SuggestionRow(
     primary: String,
@@ -301,6 +451,28 @@ internal fun SuggestionRow(
     }
 }
 
+@Preview(showBackground = true)
+@Composable
+private fun PromptSuggestionPanelPreview() {
+    NekoPaintTheme(darkTheme = false, dynamicColor = false) {
+        Box(modifier = Modifier.padding(12.dp)) {
+            PromptSuggestionPanel(
+                query = "fox",
+                items = (1..12).map { index ->
+                    PromptSuggestionItem(
+                        key = "tag:$index",
+                        primary = "fox tag $index",
+                        secondary = "狐狸词条 $index",
+                        insertValue = "fox tag $index",
+                    )
+                },
+                onSelect = {},
+                onDismiss = {},
+            )
+        }
+    }
+}
+
 @Composable
 internal fun CompactActionButton(
     label: String,
@@ -344,77 +516,201 @@ internal fun CompactActionButton(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PromptSelectedPartsCard(
+    parts: List<String>,
+    groups: List<PromptTagGroup>,
+    onLongClickPart: (Int) -> Unit,
+    onRemovePart: (Int) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(NekoRadius.md),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.prompt_editor_selected_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.prompt_editor_expand_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                parts.forEachIndexed { index, part ->
+                    val group = groups.firstOrNull { part == "#${it.name}" }
+                    PromptPartChip(
+                        part = part,
+                        group = group,
+                        onLongClick = { onLongClickPart(index) },
+                        onRemove = { onRemovePart(index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PromptPartChip(
     part: String,
     group: PromptTagGroup?,
+    onLongClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val isGroup = group != null
-    val zh = if (isGroup) null else PromptTagCatalog.zhFor(part)
-    val matched = zh != null
+    val parsed = remember(part) { PromptPartWeightCodec.parsePart(part) }
+    val special = remember(parsed.text, isGroup) {
+        if (isGroup) PromptPartSpecialKind.Normal else PromptPartWeightCodec.classifyPart(parsed.text)
+    }
+    val zh = if (isGroup || special !is PromptPartSpecialKind.Normal) {
+        null
+    } else {
+        PromptTagCatalog.zhFor(parsed.text)
+    }
+    val recognized = zh != null || special !is PromptPartSpecialKind.Normal
+    val displayPrimary = when {
+        isGroup -> part
+        special is PromptPartSpecialKind.Embedding -> special.name
+        special is PromptPartSpecialKind.InlineLora -> special.name
+        special is PromptPartSpecialKind.Artist -> special.name
+        special is PromptPartSpecialKind.Character -> special.name
+        else -> parsed.text
+    }
+    val badgeWeight = when {
+        isGroup -> null
+        special is PromptPartSpecialKind.InlineLora -> special.modelWeight
+        parsed.hasCustomWeight -> parsed.weight
+        else -> null
+    }
+    val displaySecondary = when {
+        isGroup -> stringResource(R.string.prompt_editor_tag_group_count, group.tags.size)
+        special is PromptPartSpecialKind.Embedding -> stringResource(R.string.prompt_editor_special_embedding)
+        special is PromptPartSpecialKind.InlineLora -> stringResource(R.string.prompt_editor_special_inline_lora)
+        special is PromptPartSpecialKind.DynamicChoice ->
+            stringResource(R.string.prompt_editor_special_dynamic_choice, special.optionCount)
+        special is PromptPartSpecialKind.Artist -> stringResource(R.string.prompt_editor_special_artist)
+        special is PromptPartSpecialKind.Character -> stringResource(R.string.prompt_editor_special_character)
+        special is PromptPartSpecialKind.BreakToken -> stringResource(R.string.prompt_editor_special_break)
+        else -> zh ?: stringResource(R.string.prompt_editor_custom_tag)
+    }
     val removeDescription = stringResource(R.string.prompt_lexicon_custom_delete, part)
+    val longClickLabel = stringResource(R.string.prompt_editor_part_action_open)
+    val haptics = LocalHapticFeedback.current
     val backgroundColor = when {
         isGroup -> MaterialTheme.colorScheme.primary
-        matched -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        recognized -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val contentColor = when {
         isGroup -> MaterialTheme.colorScheme.onPrimary
-        matched -> MaterialTheme.colorScheme.onSecondaryContainer
+        recognized -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Box {
-        Surface(
-            shape = RoundedCornerShape(NekoRadius.smPlus),
-            color = backgroundColor,
-            contentColor = contentColor,
-            modifier = Modifier.align(Alignment.TopStart),
+    Surface(
+        shape = RoundedCornerShape(NekoRadius.smPlus),
+        color = backgroundColor,
+        contentColor = contentColor,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                modifier = Modifier.padding(start = 8.dp, end = 34.dp, top = 5.dp, bottom = 5.dp),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(NekoRadius.smPlus))
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongClick()
+                        },
+                        onLongClickLabel = longClickLabel,
+                    )
+                    .padding(start = 8.dp, end = 2.dp, top = 5.dp, bottom = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = displayPrimary,
+                        style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (badgeWeight != null) {
+                        val isWarning = badgeWeight < PromptPartWeightCodec.DEFAULT_WEIGHT - PromptPartWeightCodec.WEIGHT_EPSILON
+                        Surface(
+                            shape = RoundedCornerShape(NekoRadius.xs),
+                            color = if (!isWarning) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                NekoTheme.colors.warning
+                            },
+                            contentColor = if (!isWarning) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                NekoTheme.colors.onWarning
+                            },
+                        ) {
+                            Text(
+                                text = PromptPartWeightCodec.formatWeightLabel(badgeWeight),
+                                style = NekoMonoSmall.copy(
+                                    fontSize = NekoFontSize.micro,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
-                    text = part,
-                    style = NekoMonoSmall.copy(fontSize = NekoFontSize.caption),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = if (isGroup) {
-                        stringResource(R.string.prompt_editor_tag_group_count, group.tags.size)
-                    } else {
-                        zh ?: stringResource(R.string.prompt_editor_custom_tag)
-                    },
+                    text = displaySecondary,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = NekoFontSize.micro),
                     color = when {
                         isGroup -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                        matched -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                        recognized -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(NekoRadius.xs))
-                .clickable(role = Role.Button, onClick = onRemove)
-                .semantics { contentDescription = removeDescription },
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Text(
-                text = "×",
-                style = MaterialTheme.typography.labelMedium,
-                color = contentColor.copy(alpha = 0.75f),
+            Box(
                 modifier = Modifier
-                    .padding(top = 8.dp)
-                    .clearAndSetSemantics {},
-            )
+                    .padding(end = 4.dp, top = 4.dp, bottom = 4.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onRemove)
+                    .semantics { contentDescription = removeDescription },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "×",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentColor.copy(alpha = 0.75f),
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
         }
     }
 }

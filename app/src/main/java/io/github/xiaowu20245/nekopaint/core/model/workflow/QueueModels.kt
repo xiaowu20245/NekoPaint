@@ -18,6 +18,22 @@ data class QueueSnapshot(
 )
 
 @Serializable
+enum class HistoryOutputKind {
+    VIDEO,
+    AUDIO,
+    THREE_D,
+    TEXT,
+    FILE,
+}
+
+@Serializable
+data class HistoryOutputItem(
+    val kind: HistoryOutputKind,
+    val label: String,
+    val type: String = "output",
+)
+
+@Serializable
 data class HistoryImage(
     val filename: String,
     val subfolder: String,
@@ -35,6 +51,7 @@ data class HistoryEntry(
     val startedAt: Long?,
     val finishedAt: Long?,
     val images: List<HistoryImage>,
+    val otherOutputs: List<HistoryOutputItem> = emptyList(),
     val errorNodeId: String?,
     val errorMessage: String?,
     val prompt: String? = null,

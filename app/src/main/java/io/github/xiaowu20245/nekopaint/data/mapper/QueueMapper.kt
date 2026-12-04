@@ -2,6 +2,8 @@ package io.github.xiaowu20245.nekopaint.data.mapper
 
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryEntry
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
+import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryOutputItem
+import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryOutputKind
 import io.github.xiaowu20245.nekopaint.core.model.workflow.QueueItem
 import io.github.xiaowu20245.nekopaint.core.model.workflow.QueueSnapshot
 import io.github.xiaowu20245.nekopaint.core.network.ComfyImageUrlBuilder
@@ -9,6 +11,7 @@ import io.github.xiaowu20245.nekopaint.core.network.HistoryItemDto
 import io.github.xiaowu20245.nekopaint.core.network.QueueDto
 import io.github.xiaowu20245.nekopaint.core.workflow.HistoryPromptMetadataParser
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -81,6 +84,7 @@ object QueueMapper {
                 )
             }
         }
+        val otherOutputs = extractOtherOutputs(outputs.values)
 
         val messageData = status?.messages.orEmpty().mapNotNull { message ->
             val array = message as? JsonArray ?: return@mapNotNull null
@@ -128,6 +132,7 @@ object QueueMapper {
             startedAt = startedAt,
             finishedAt = finishedAt,
             images = images,
+            otherOutputs = otherOutputs,
             errorNodeId = (errorData?.get("node_id") as? JsonPrimitive)?.contentOrNull,
             errorMessage = errorMessage,
             prompt = metadata.prompt,
@@ -141,6 +146,62 @@ object QueueMapper {
             width = metadata.width,
             height = metadata.height,
         )
+    }
+
+    private fun extractOtherOutputs(outputs: Collection<JsonElement>): List<HistoryOutputItem> =
+        outputs.flatMap { element ->
+            val obj = element as? JsonObject ?: return@flatMap emptyList()
+            obj.entries.flatMap { (key, value) ->
+                if (key == "images" || value !is JsonArray) {
+                    emptyList()
+                } else {
+                    extractOutputsForField(key.lowercase(), value)
+                }
+            }
+        }.distinctBy { it.kind to it.label }
+
+    private fun extractOutputsForField(
+        key: String,
+        array: JsonArray,
+    ): List<HistoryOutputItem> = when (key) {
+        "gifs", "videos", "video" -> extractNamedFiles(array) { HistoryOutputKind.VIDEO }
+        "audio", "audios" -> extractNamedFiles(array) { HistoryOutputKind.AUDIO }
+        "3d", "mesh", "meshes", "glb", "gltf" -> extractNamedFiles(array) { HistoryOutputKind.THREE_D }
+        "text", "string", "strings" -> array.mapNotNull { item ->
+            val raw = (item as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (raw.isEmpty()) return@mapNotNull null
+            val snippet = if (raw.length > 60) "${raw.take(60)}…" else raw
+            HistoryOutputItem(
+                kind = HistoryOutputKind.TEXT,
+                label = snippet,
+            )
+        }
+        else -> extractNamedFiles(array, ::inferKindFromFilename)
+    }
+
+    private fun extractNamedFiles(
+        array: JsonArray,
+        kindForFilename: (String) -> HistoryOutputKind,
+    ): List<HistoryOutputItem> = array.mapNotNull { item ->
+        val obj = item as? JsonObject ?: return@mapNotNull null
+        val filename = (obj["filename"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (filename.isEmpty()) return@mapNotNull null
+        val type = (obj["type"] as? JsonPrimitive)?.contentOrNull ?: "output"
+        HistoryOutputItem(
+            kind = kindForFilename(filename),
+            label = filename,
+            type = type,
+        )
+    }
+
+    private fun inferKindFromFilename(filename: String): HistoryOutputKind {
+        val ext = filename.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "mp4", "webm", "mov", "mkv", "gif", "webp", "apng" -> HistoryOutputKind.VIDEO
+            "wav", "mp3", "flac", "ogg", "opus", "m4a", "aac" -> HistoryOutputKind.AUDIO
+            "glb", "gltf", "obj", "ply", "stl", "fbx" -> HistoryOutputKind.THREE_D
+            else -> HistoryOutputKind.FILE
+        }
     }
 
     private fun JsonObject.timestamp(): Long? =

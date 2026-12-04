@@ -104,11 +104,14 @@ fun MaskEditorDialog(
     images: List<HistoryImage>,
     uploading: Boolean,
     uploadError: NekoMessage?,
+    initialImage: HistoryImage? = null,
     dimensionReader: ImageDimensionReader? = null,
     onDismiss: () -> Unit,
     onUpload: (List<MaskStroke>, IntSize, Boolean) -> Unit,
 ) {
-    var selectedImage by remember { mutableStateOf<HistoryImage?>(null) }
+    var selectedImage by remember(initialImage?.url) {
+        mutableStateOf(initialImage?.takeIf { !it.url.isNullOrBlank() })
+    }
     var sourceSize by remember { mutableStateOf<IntSize?>(null) }
     var decodedSize by remember { mutableStateOf<IntSize?>(null) }
     var imageLoadFailed by remember { mutableStateOf(false) }

@@ -19,7 +19,12 @@ import kotlinx.serialization.json.intOrNull
 
 object ParameterDetector {
 
-    private val samplerTypes = setOf("KSampler", "KSamplerAdvanced")
+    private val samplerTypes = setOf(
+        "KSampler",
+        "KSamplerAdvanced",
+        "SamplerCustom",
+        "SamplerCustomAdvanced",
+    )
 
     private val promptSourceTypes = setOf(
         "WeiLinPromptUI",
@@ -79,7 +84,7 @@ object ParameterDetector {
             for ((inputName, value) in node.inputs) {
                 val link = value.asNodeLink(graph.nodes.keys)
                 when {
-                    node.classType == "CLIPTextEncode" && inputName == "text" -> {
+                    promptEncodeInputNames[node.classType] == inputName -> {
                         val role = promptRoles[node.id] ?: roleFromTitle(node.title)
                         if (link == null) {
                             if (value.isScalarInput()) {
@@ -125,15 +130,15 @@ object ParameterDetector {
                             } else {
                                 add(
                                     ParameterCandidate(
-                                        id = "${node.id}:text",
+                                        id = "${node.id}:$inputName",
                                         nodeId = node.id,
-                                        inputName = "text",
+                                        inputName = inputName,
                                         label = "${role.label()}（由工作流内部生成）",
                                         type = ParameterType.MULTILINE_TEXT,
                                         group = ParameterGroup.PROMPT,
                                         source = BindingSource.UPSTREAM,
                                         upstreamNodeId = link.first,
-                                        upstreamInput = "text",
+                                        upstreamInput = inputName,
                                         confidence = DetectionConfidence.LOW,
                                         selected = false,
                                         readOnly = true,
@@ -145,7 +150,7 @@ object ParameterDetector {
                     }
 
                     link != null &&
-                        node.classType == "EmptyLatentImage" &&
+                        node.classType in latentSizeNodeTypes &&
                         (inputName == "width" || inputName == "height") -> {
                         val upstream = resolveUpstreamScalar(graph, link.first)
                         if (upstream != null) {
@@ -206,9 +211,9 @@ object ParameterDetector {
                 if (inputName in blockedInputs) continue
                 if (value.asNodeLink(graph.nodes.keys) != null) continue
                 if (!value.isScalarInput()) continue
-                if (node.classType == "CLIPTextEncode" && inputName == "text") continue
+                if (promptEncodeInputNames[node.classType] == inputName) continue
 
-                val known = knownInput(node.classType, inputName, stageLabels[node.id], node.title)
+                val known = resolveKnownInput(node.classType, inputName, stageLabels[node.id], node.title)
                 if (known != null) {
                     add(
                         buildCandidate(
@@ -313,199 +318,6 @@ object ParameterDetector {
         )
     }
 
-    private data class KnownInput(
-        val label: String,
-        val type: ParameterType,
-        val group: ParameterGroup,
-        val confidence: DetectionConfidence = DetectionConfidence.HIGH,
-        val selected: Boolean = true,
-        val constraints: ParameterConstraints? = null,
-    )
-
-    private fun samplingLabel(label: String, stageLabel: String?): String =
-        if (!stageLabel.isNullOrBlank()) "$stageLabel $label" else label
-
-    private fun knownInput(
-        classType: String,
-        inputName: String,
-        stageLabel: String?,
-        nodeTitle: String,
-    ): KnownInput? = when (classType) {
-        "KSampler" -> when (inputName) {
-            "seed" -> KnownInput(samplingLabel("种子", stageLabel), ParameterType.INT, ParameterGroup.SAMPLING)
-            "steps" -> KnownInput(samplingLabel("步数", stageLabel), ParameterType.INT, ParameterGroup.SAMPLING)
-            "cfg" -> KnownInput(samplingLabel("CFG", stageLabel), ParameterType.FLOAT, ParameterGroup.SAMPLING)
-            "sampler_name" -> KnownInput(
-                samplingLabel("采样器", stageLabel),
-                ParameterType.ENUM,
-                ParameterGroup.SAMPLING,
-                selected = false,
-            )
-            "scheduler" -> KnownInput(
-                samplingLabel("调度器", stageLabel),
-                ParameterType.ENUM,
-                ParameterGroup.SAMPLING,
-                selected = false,
-            )
-            "denoise" -> KnownInput(samplingLabel("重绘幅度", stageLabel), ParameterType.FLOAT, ParameterGroup.SAMPLING)
-            else -> null
-        }
-
-        "KSamplerAdvanced" -> when (inputName) {
-            "noise_seed" -> KnownInput(samplingLabel("种子", stageLabel), ParameterType.INT, ParameterGroup.SAMPLING)
-            "steps" -> KnownInput(samplingLabel("步数", stageLabel), ParameterType.INT, ParameterGroup.SAMPLING)
-            "cfg" -> KnownInput(samplingLabel("CFG", stageLabel), ParameterType.FLOAT, ParameterGroup.SAMPLING)
-            "sampler_name" -> KnownInput(
-                samplingLabel("采样器", stageLabel),
-                ParameterType.ENUM,
-                ParameterGroup.SAMPLING,
-                selected = false,
-            )
-            "scheduler" -> KnownInput(
-                samplingLabel("调度器", stageLabel),
-                ParameterType.ENUM,
-                ParameterGroup.SAMPLING,
-                selected = false,
-            )
-            "start_at_step" -> KnownInput(
-                samplingLabel("起始步", stageLabel),
-                ParameterType.INT,
-                ParameterGroup.SAMPLING,
-                selected = false,
-            )
-            "end_at_step" -> KnownInput(
-                samplingLabel("结束步", stageLabel),
-                ParameterType.INT,
-                ParameterGroup.SAMPLING,
-                selected = false,
-            )
-            else -> null
-        }
-
-        "EmptyLatentImage" -> when (inputName) {
-            "width" -> KnownInput("宽度", ParameterType.INT, ParameterGroup.IMAGE)
-            "height" -> KnownInput("高度", ParameterType.INT, ParameterGroup.IMAGE)
-            "batch_size" -> KnownInput(
-                "批次",
-                ParameterType.INT,
-                ParameterGroup.IMAGE,
-                selected = false,
-            )
-            else -> null
-        }
-
-        "CheckpointLoaderSimple" -> if (inputName == "ckpt_name") {
-            KnownInput("模型", ParameterType.ENUM, ParameterGroup.MODEL)
-        } else null
-
-        "UNETLoader" -> if (inputName == "unet_name") {
-            KnownInput("UNet 模型", ParameterType.ENUM, ParameterGroup.MODEL)
-        } else null
-
-        "CLIPLoader" -> if (inputName == "clip_name") {
-            KnownInput("CLIP 模型", ParameterType.ENUM, ParameterGroup.MODEL, selected = false)
-        } else null
-
-        "VAELoader" -> if (inputName == "vae_name") {
-            KnownInput("VAE", ParameterType.ENUM, ParameterGroup.MODEL, selected = false)
-        } else null
-
-        "LoraLoader", "LoraLoaderModelOnly" -> when (inputName) {
-            "lora_name" -> KnownInput("LoRA", ParameterType.ENUM, ParameterGroup.MODEL, selected = false)
-            "strength_model" -> KnownInput("LoRA 模型强度", ParameterType.FLOAT, ParameterGroup.MODEL, selected = false)
-            "strength_clip" -> KnownInput("LoRA CLIP 强度", ParameterType.FLOAT, ParameterGroup.MODEL, selected = false)
-            else -> null
-        }
-
-        "LoadImage" -> if (inputName == "image") {
-            KnownInput("输入图片", ParameterType.IMAGE, ParameterGroup.IMAGE)
-        } else null
-
-        "LoadImageMask" -> if (inputName == "image") {
-            KnownInput("输入蒙版", ParameterType.IMAGE, ParameterGroup.IMAGE)
-        } else null
-
-        "SaveImage" -> if (inputName == "filename_prefix") {
-            KnownInput(
-                "输出前缀",
-                ParameterType.TEXT,
-                ParameterGroup.OTHER,
-                confidence = DetectionConfidence.MEDIUM,
-                selected = false,
-            )
-        } else null
-
-        "ImageResizeKJv2" -> when (inputName) {
-            "width" -> KnownInput("最终宽度", ParameterType.INT, ParameterGroup.IMAGE, selected = false)
-            "height" -> KnownInput("最终高度", ParameterType.INT, ParameterGroup.IMAGE, selected = false)
-            "upscale_method" -> KnownInput(
-                "缩放算法",
-                ParameterType.ENUM,
-                ParameterGroup.IMAGE,
-                confidence = DetectionConfidence.MEDIUM,
-                selected = false,
-            )
-            else -> null
-        }
-
-        "ImageScaleBy" -> when (inputName) {
-            "scale_by" -> KnownInput("放大倍数", ParameterType.FLOAT, ParameterGroup.IMAGE, selected = false)
-            "upscale_method" -> KnownInput(
-                "放大算法",
-                ParameterType.ENUM,
-                ParameterGroup.IMAGE,
-                confidence = DetectionConfidence.MEDIUM,
-                selected = false,
-            )
-            else -> null
-        }
-
-        "ControlNetApplyAdvanced" -> if (inputName == "strength") {
-            KnownInput("ControlNet 强度", ParameterType.FLOAT, ParameterGroup.SAMPLING, selected = false)
-        } else null
-
-        "WeiLinPromptUI", "WeiLinPromptUIWithoutLora" -> if (inputName == "positive") {
-            KnownInput("提示词", ParameterType.MULTILINE_TEXT, ParameterGroup.PROMPT)
-        } else null
-
-        "CR Text" -> if (inputName == "text") {
-            KnownInput(
-                nodeTitle.ifBlank { "文本" },
-                ParameterType.MULTILINE_TEXT,
-                ParameterGroup.PROMPT,
-                selected = false,
-            )
-        } else null
-
-        "INTConstant" -> if (inputName == "value") {
-            KnownInput(
-                "整数常量",
-                ParameterType.INT,
-                ParameterGroup.ADVANCED,
-                confidence = DetectionConfidence.LOW,
-                selected = false,
-            )
-        } else null
-
-        "PrimitiveInt" -> if (inputName == "value") {
-            KnownInput("整数", ParameterType.INT, ParameterGroup.ADVANCED, confidence = DetectionConfidence.MEDIUM, selected = false)
-        } else null
-
-        "PrimitiveFloat" -> if (inputName == "value") {
-            KnownInput("小数", ParameterType.FLOAT, ParameterGroup.ADVANCED, confidence = DetectionConfidence.MEDIUM, selected = false)
-        } else null
-
-        "PrimitiveString" -> if (inputName == "value") {
-            KnownInput("文本", ParameterType.MULTILINE_TEXT, ParameterGroup.ADVANCED, confidence = DetectionConfidence.MEDIUM, selected = false)
-        } else null
-
-        "PrimitiveBoolean" -> if (inputName == "value") {
-            KnownInput("开关", ParameterType.BOOLEAN, ParameterGroup.ADVANCED, confidence = DetectionConfidence.MEDIUM, selected = false)
-        } else null
-
-        else -> null
-    }
-
     private data class PromptSource(
         val nodeId: String,
         val inputName: String,
@@ -589,15 +401,65 @@ object ParameterDetector {
 
     private fun promptRoleMap(graph: WorkflowGraph): Map<String, PromptRole> {
         val roles = mutableMapOf<String, PromptRole>()
+        val positiveSeeds = mutableListOf<String>()
+        val negativeSeeds = mutableListOf<String>()
+        val nodeIds = graph.nodes.keys
         for (nodeId in graph.reachableNodeIds) {
             val node = graph.nodes[nodeId] ?: continue
-            if (node.classType !in samplerTypes) continue
-            val positive = node.inputs["positive"]?.asNodeLink(graph.nodes.keys)?.first
-            val negative = node.inputs["negative"]?.asNodeLink(graph.nodes.keys)?.first
-            if (positive != null) roles.putIfAbsent(positive, PromptRole.POSITIVE)
-            if (negative != null) roles.putIfAbsent(negative, PromptRole.NEGATIVE)
+            when (node.classType) {
+                "KSampler", "KSamplerAdvanced", "SamplerCustom", "CFGGuider" -> {
+                    node.inputs["positive"]?.asNodeLink(nodeIds)?.first?.let { positiveSeeds += it }
+                    node.inputs["negative"]?.asNodeLink(nodeIds)?.first?.let { negativeSeeds += it }
+                }
+                "BasicGuider" -> {
+                    node.inputs["conditioning"]?.asNodeLink(nodeIds)?.first?.let { positiveSeeds += it }
+                }
+            }
         }
+        tracePromptRoleSeeds(
+            graph = graph,
+            seeds = positiveSeeds,
+            role = PromptRole.POSITIVE,
+            followKeys = listOf("conditioning", "conditioning_1", "conditioning_2", "positive", "cond"),
+            roles = roles,
+        )
+        tracePromptRoleSeeds(
+            graph = graph,
+            seeds = negativeSeeds,
+            role = PromptRole.NEGATIVE,
+            followKeys = listOf("conditioning", "conditioning_1", "conditioning_2", "negative"),
+            roles = roles,
+        )
         return roles
+    }
+
+    private fun tracePromptRoleSeeds(
+        graph: WorkflowGraph,
+        seeds: List<String>,
+        role: PromptRole,
+        followKeys: List<String>,
+        roles: MutableMap<String, PromptRole>,
+    ) {
+        val nodeIds = graph.nodes.keys
+        for (startId in seeds) {
+            val visited = mutableSetOf<String>()
+            val queue = ArrayDeque<Pair<String, Int>>()
+            queue.add(startId to 0)
+            while (queue.isNotEmpty()) {
+                val (curId, depth) = queue.removeFirst()
+                if (depth > 6 || !visited.add(curId)) continue
+                val node = graph.nodes[curId] ?: continue
+                if (node.classType == "ConditioningZeroOut") continue
+                if (node.classType in promptEncodeInputNames) {
+                    roles.putIfAbsent(curId, role)
+                    continue
+                }
+                for (key in followKeys) {
+                    val nextId = node.inputs[key]?.asNodeLink(nodeIds)?.first ?: continue
+                    queue.add(nextId to depth + 1)
+                }
+            }
+        }
     }
 
     private fun roleFromTitle(title: String): PromptRole {

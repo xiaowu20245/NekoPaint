@@ -132,7 +132,13 @@ object WorkflowPresetMatcher {
                     val base = candidate.value.trim().toLongOrNull()
                         ?: candidate.defaultValue.trim().toLongOrNull()
                         ?: 1L
-                    (base + runIndex).coerceAtLeast(0L)
+                    val safeBase = base.coerceAtLeast(0L)
+                    val delta = runIndex.coerceAtLeast(0).toLong()
+                    if (safeBase > Long.MAX_VALUE - delta) {
+                        (delta - (Long.MAX_VALUE - safeBase)).coerceAtLeast(1L)
+                    } else {
+                        safeBase + delta
+                    }
                 }
                 SeedStrategy.FIXED -> return@map candidate
             }

@@ -103,7 +103,7 @@ flowchart TB
 - `feature` 依赖 `data` 仓库与 `core` 的模型/策略/UI 组件；页面状态由 ViewModel 暴露。
 - `data` 负责模板、任务、历史、节点目录、服务器与提交流程，依赖 `core/network`、DataStore、私有目录 JSON 和 MediaStore。
 - `core/network` 只放传输、DTO、超时与日志脱敏；业务规则放在 `core/workflow` 或 `data/repository`。
-- `core/workflow` 放可 JVM 单测的解析、参数识别、兼容性分析、catalog 与提交/重试策略。
+- `core/workflow` 放可 JVM 单测的解析、参数识别、兼容性分析、catalog、LoRA 适配与提交/重试策略。
 - 持久化不使用 Room：服务器/设置用 DataStore，模板/任务/历史用 `filesDir` 下的 JSON + `AtomicFileWriter`，图片走 MediaStore/应用缓存。
 - UI 不直接接触 DTO；由 mapper 转为领域模型。
 - ViewModel 不持有 `Context`、`Activity`、`View`；需要应用上下文的存储由仓库接收 `applicationContext`。
@@ -136,7 +136,7 @@ NekoPaint/
 │     │  ├─ privacy/                 # 诊断与隐私脱敏
 │     │  ├─ security/                # Keystore / SecretCipher
 │     │  ├─ ui/                      # 主题、通用组件、图标、导航
-│     │  └─ workflow/                # 解析、参数识别、兼容性、catalog、策略
+│     │  └─ workflow/                # 解析、参数识别、兼容性、catalog、LoRA、策略
 │     ├─ data/
 │     │  ├─ mapper/                  # DTO <-> 领域模型
 │     │  ├─ operation/               # 批量提交与 OperationCenter
@@ -509,6 +509,7 @@ data class ParameterConstraints(
 - 自动识别使用 `class_type` 白名单；无法识别时允许手动添加。
 - 应用参数时校验类型：文本→String，整数→Int/Long，小数→Double，枚举→String，布尔→Boolean。
 - 保留 `_meta.title` 作为显示名；缺失时用 `class_type`。
+- LoRA 堆使用 `ParameterType.LORA_STACK`；`lora_str` 按 JSON 字符串写回，不展开为节点。
 
 ### 10.3 提交时应用参数
 
@@ -524,6 +525,17 @@ templateJson (只读)
 - 不把 `client_id` 写进节点图。
 - 若服务器支持客户端指定 `prompt_id`，可传入 UUID 以实现幂等重试（版本相关，待验证）。
 - 提交前做“节点类型存在性”检查（可选，依赖 `/object_info`）。
+
+### 10.4 LoRA 管理（V1.1 已实施）
+
+- `core/workflow/lora/LoraStackCodec` 解析/写回 WeiLin `lora_str` 的 JSON 数组，保留未知字段；解析失败回退原始文本。
+- `LoraEditorPolicy` 把不同节点归一为可编辑段落：
+  - WeiLin `WeiLinPromptUI` / `WeiLinPromptUIOnlyLoraStack`：可增删、排序、双权重。
+  - rgthree `Lora Loader Stack`：4 个固定槽位，可填充/清空。
+  - CR `CR LoRA Stack`：3 个固定槽位，按 `switch` 开关增删。
+  - 标准 `LoraLoader` / `LoraLoaderModelOnly`：只编辑现有节点，不插入/删除节点。
+- 选项来自 `/models/loras`，复用 `ModelsRepository` 的网络/缓存/不支持/错误状态与手动输入回退。
+- 所有操作只修改现有输入值，不改变节点图；新增 LoRA 到普通工作流仍需要电脑端改图（D-031/D-066）。
 
 ---
 

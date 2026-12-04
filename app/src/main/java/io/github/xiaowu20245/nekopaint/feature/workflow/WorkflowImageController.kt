@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessageKey
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicReferenceImageConfig
+import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.UploadedImageRef
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
 import kotlinx.coroutines.CancellationException
@@ -19,12 +21,17 @@ internal class WorkflowImageController(
     private val repository: WorkflowRepository,
     private val state: MutableStateFlow<WorkflowDetailUiState>,
     private val maskState: MutableStateFlow<MaskExportState>,
+    private val sketchState: MutableStateFlow<SketchExportState>,
     private val maskScope: CoroutineScope,
     private val uploadScope: CoroutineScope,
 ) {
 
     fun uploadImage(candidateId: String, uri: Uri) {
         uploadToCandidate(candidateId) { repository.uploadImage(uri) }
+    }
+
+    fun uploadHistoryImage(candidateId: String, image: HistoryImage) {
+        uploadToCandidate(candidateId) { repository.uploadHistoryImage(image) }
     }
 
     /**
@@ -113,6 +120,89 @@ internal class WorkflowImageController(
         maskState.value = MaskExportState()
     }
 
+    /**
+     * 在后台把彩色草图/色块（可选叠在已有底图上）渲染为 PNG 并上传到 ComfyUI input 目录。
+     */
+    fun exportSketch(
+        candidateId: String,
+        strokes: List<SketchStroke>,
+        width: Int,
+        height: Int,
+        backgroundArgb: Int,
+        softBlur: Boolean,
+        baseImageUrl: String? = null,
+    ) {
+        if (sketchState.value.busy) return
+        if (width <= 0 || height <= 0) {
+            sketchState.value = SketchExportState(
+                error = NekoMessage(
+                    NekoMessageKey.SKETCH_EXPORT_FAILED,
+                    listOf("invalid sketch bounds"),
+                ),
+            )
+            return
+        }
+        sketchState.value = SketchExportState(rendering = true)
+        maskScope.launch {
+            var baseBitmap: Bitmap? = null
+            var bitmap: Bitmap? = null
+            try {
+                baseBitmap = if (!baseImageUrl.isNullOrBlank()) {
+                    repository.downloadImageBitmap(
+                        url = baseImageUrl,
+                        maxSide = SketchEditorPolicy.MAX_EXPORT_SIDE,
+                    ).getOrThrow()
+                } else {
+                    null
+                }
+                bitmap = withContext(Dispatchers.Default + NonCancellable) {
+                    SketchBitmapRenderer.render(
+                        width = width,
+                        height = height,
+                        backgroundArgb = backgroundArgb,
+                        strokes = strokes,
+                        softBlur = softBlur,
+                        baseImage = baseBitmap,
+                    )
+                }
+                sketchState.update { it.copy(rendering = false, uploading = true) }
+                repository.uploadSketch(bitmap)
+                    .onSuccess { uploaded ->
+                        applyUploadedImageSuccess(candidateId, uploaded)
+                        sketchState.value = SketchExportState(success = true)
+                    }
+                    .onFailure { throwable ->
+                        sketchState.value = SketchExportState(
+                            error = throwable.toWorkflowMessage(NekoMessageKey.SKETCH_UPLOAD_FAILED),
+                        )
+                    }
+            } catch (oom: OutOfMemoryError) {
+                sketchState.value = SketchExportState(
+                    error = NekoMessage(
+                        NekoMessageKey.SKETCH_EXPORT_FAILED,
+                        listOf("OutOfMemoryError"),
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (throwable: Throwable) {
+                sketchState.value = SketchExportState(
+                    error = throwable.toWorkflowMessage(NekoMessageKey.SKETCH_EXPORT_FAILED),
+                )
+            } finally {
+                bitmap?.recycle()
+                baseBitmap?.recycle()
+                sketchState.update { current ->
+                    if (current.busy) current.copy(rendering = false, uploading = false) else current
+                }
+            }
+        }
+    }
+
+    fun resetSketchExportState() {
+        sketchState.value = SketchExportState()
+    }
+
     private fun uploadToCandidate(
         candidateId: String,
         upload: suspend () -> Result<UploadedImageRef>,
@@ -128,33 +218,7 @@ internal class WorkflowImageController(
             }
             upload()
                 .onSuccess { uploaded ->
-                    state.update { state ->
-                        val template = state.template ?: return@update state
-                        state.copy(
-                            template = template.copy(
-                                candidates = template.candidates.map { candidate ->
-                                    if (candidate.id == candidateId) {
-                                        candidate.copy(value = uploaded.reference)
-                                    } else {
-                                        candidate
-                                    }
-                                },
-                            ),
-                            uploadingCandidateId = null,
-                            uploadedImageName = uploaded.fileName,
-                            uploadedImageSources = uploaded.toMaskSource()?.let { source ->
-                                mergeMaskSourceImages(
-                                    uploaded = listOf(source) + state.uploadedImageSources,
-                                    history = emptyList(),
-                                )
-                            } ?: state.uploadedImageSources,
-                            dirty = true,
-                            saved = false,
-                            fieldErrors = state.fieldErrors - candidateId,
-                            submission = null,
-                            submitError = null,
-                        )
-                    }
+                    applyUploadedImageSuccess(candidateId, uploaded)
                 }
                 .onFailure { throwable ->
                     state.update {
@@ -166,6 +230,50 @@ internal class WorkflowImageController(
                         )
                     }
                 }
+        }
+    }
+
+    private fun applyUploadedImageSuccess(
+        candidateId: String,
+        uploaded: UploadedImageRef,
+    ) {
+        state.update { current ->
+            val template = current.template ?: return@update current
+            val updatedTemplate = if (candidateId == DynamicReferenceImageConfig.VIRTUAL_CANDIDATE_ID) {
+                val baseRef = template.dynamicReferenceImage ?: DynamicReferenceImageConfig()
+                template.copy(
+                    dynamicReferenceImage = baseRef.copy(
+                        enabled = true,
+                        image = uploaded.reference,
+                    ),
+                )
+            } else {
+                template.copy(
+                    candidates = template.candidates.map { candidate ->
+                        if (candidate.id == candidateId) {
+                            candidate.copy(value = uploaded.reference)
+                        } else {
+                            candidate
+                        }
+                    },
+                )
+            }
+            current.copy(
+                template = updatedTemplate,
+                uploadingCandidateId = null,
+                uploadedImageName = uploaded.fileName,
+                uploadedImageSources = uploaded.toMaskSource()?.let { source ->
+                    mergeMaskSourceImages(
+                        uploaded = listOf(source) + current.uploadedImageSources,
+                        history = emptyList(),
+                    )
+                } ?: current.uploadedImageSources,
+                dirty = true,
+                saved = false,
+                fieldErrors = current.fieldErrors - candidateId,
+                submission = null,
+                submitError = null,
+            )
         }
     }
 

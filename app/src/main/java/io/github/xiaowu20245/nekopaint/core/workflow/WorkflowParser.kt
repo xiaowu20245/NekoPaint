@@ -29,8 +29,22 @@ object WorkflowParser {
         "SaveImage",
         "PreviewImage",
         "SaveAnimatedWEBP",
+        "SaveAnimatedPNG",
         "SaveVideo",
+        "SaveWEBM",
         "VHS_VideoCombine",
+        "SaveAudio",
+        "PreviewAudio",
+        "SaveAudioMP3",
+        "SaveAudioOpus",
+        "SaveAudioFLAC",
+        "SaveGLB",
+        "Preview3D",
+        "SaveMesh",
+        "Hy3DExportMesh",
+        "SaveText",
+        "ShowText",
+        "ShowText|pysssss",
     )
 
     fun parse(rawJson: String): WorkflowParseResult {

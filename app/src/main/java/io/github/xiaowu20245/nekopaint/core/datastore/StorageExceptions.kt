@@ -11,6 +11,7 @@ enum class ServerConfigFailure {
     NewServerIdExists,
     DeleteTargetMissing,
     NewServerIdMustDiffer,
+    ServerIdMismatch,
 }
 
 class ServerConfigException(

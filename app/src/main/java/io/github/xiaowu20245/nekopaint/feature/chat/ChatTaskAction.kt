@@ -264,11 +264,12 @@ private fun normalizeParameterValue(
     return when (candidate.type) {
         ParameterType.INT -> {
             if (!INTEGER_PATTERN.matches(value)) return null
-            val number = value.toBigDecimalOrNull() ?: return null
-            value.takeIf { withinConstraints(number, candidate) }
+            val number = value.toLongOrNull() ?: return null
+            value.takeIf { withinConstraints(BigDecimal.valueOf(number), candidate) }
         }
 
         ParameterType.FLOAT -> {
+            if (value.toDoubleOrNull()?.isFinite() != true) return null
             val number = value.toBigDecimalOrNull() ?: return null
             value.takeIf { withinConstraints(number, candidate) }
         }
@@ -282,6 +283,7 @@ private fun normalizeParameterValue(
         ParameterType.MULTILINE_TEXT -> value
 
         ParameterType.IMAGE,
+        ParameterType.LORA_STACK,
         ParameterType.UNKNOWN -> null
     }
 }
@@ -290,10 +292,10 @@ private fun withinConstraints(
     value: BigDecimal,
     candidate: ParameterCandidate,
 ): Boolean {
-    candidate.constraints.min?.let { min ->
+    candidate.constraints.min?.takeIf { it.isFinite() }?.let { min ->
         if (value < BigDecimal.valueOf(min)) return false
     }
-    candidate.constraints.max?.let { max ->
+    candidate.constraints.max?.takeIf { it.isFinite() }?.let { max ->
         if (value > BigDecimal.valueOf(max)) return false
     }
     return true

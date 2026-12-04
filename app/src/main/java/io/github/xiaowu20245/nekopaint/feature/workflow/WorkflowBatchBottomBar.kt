@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -17,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,12 +29,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
+import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
+import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
+import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.SeedStrategy
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
 @Composable
@@ -49,39 +57,80 @@ internal fun StickyBatchBottomBar(
     onSubmit: () -> Unit,
 ) {
     val submitEnabled = !submitting && !saving &&
-    !template.repairRequired && template.selectedCount > 0
+        !template.repairRequired && template.selectedCount > 0
     val hasActiveCustomPreset = template.activePresetId != null
+    val isPresetUpdateLabel = hasActiveCustomPreset && dirty
     val batchDecLabel = stringResource(R.string.workflow_batch_dec)
     val batchIncLabel = stringResource(R.string.workflow_batch_inc)
-    val largeFont = useStackedWorkflowBottomBar(LocalDensity.current.fontScale)
+    val fontScale = LocalDensity.current.fontScale
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (largeFont) {
-            // 2.0x 等大字号下左右并排会挤压主按钮；改为上下两行，避免“提交生成”竖排。
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                BottomBarAuxControls(
-                    dirty = dirty,
-                    saving = saving,
-                    submitting = submitting,
-                    hasActiveCustomPreset = hasActiveCustomPreset,
-                    showSeedStrategy = template.hasSeedCandidate,
-                    seedStrategy = seedStrategy,
-                    onSave = onSave,
-                    onCycleSeedStrategy = onCycleSeedStrategy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val horizontalPadding = 10.dp
+            val availableWidthDp = (maxWidth - horizontalPadding * 2).value.coerceAtLeast(0f)
+            val stacked = useStackedWorkflowBottomBar(
+                fontScale = fontScale,
+                availableWidthDp = availableWidthDp,
+                hasSeedStrategy = template.hasSeedCandidate,
+                isPresetUpdateLabel = isPresetUpdateLabel,
+            )
+
+            if (stacked) {
+                // 大字号或较窄屏幕下左右并排会挤压主按钮；改为上下两行，避免“提交生成”截断或竖排。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    BottomBarAuxControls(
+                        dirty = dirty,
+                        saving = saving,
+                        submitting = submitting,
+                        hasActiveCustomPreset = hasActiveCustomPreset,
+                        showSeedStrategy = template.hasSeedCandidate,
+                        seedStrategy = seedStrategy,
+                        onSave = onSave,
+                        onCycleSeedStrategy = onCycleSeedStrategy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        BatchSubmitCapsule(
+                            submitEnabled = submitEnabled,
+                            submitting = submitting,
+                            batchCount = batchCount,
+                            batchDecLabel = batchDecLabel,
+                            batchIncLabel = batchIncLabel,
+                            onStepBatch = onStepBatch,
+                            onSubmit = onSubmit,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BottomBarAuxControls(
+                        dirty = dirty,
+                        saving = saving,
+                        submitting = submitting,
+                        hasActiveCustomPreset = hasActiveCustomPreset,
+                        showSeedStrategy = template.hasSeedCandidate,
+                        seedStrategy = seedStrategy,
+                        onSave = onSave,
+                        onCycleSeedStrategy = onCycleSeedStrategy,
+                        modifier = Modifier.weight(1f),
+                    )
                     BatchSubmitCapsule(
                         submitEnabled = submitEnabled,
                         submitting = submitting,
@@ -92,34 +141,6 @@ internal fun StickyBatchBottomBar(
                         onSubmit = onSubmit,
                     )
                 }
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                BottomBarAuxControls(
-                    dirty = dirty,
-                    saving = saving,
-                    submitting = submitting,
-                    hasActiveCustomPreset = hasActiveCustomPreset,
-                    showSeedStrategy = template.hasSeedCandidate,
-                    seedStrategy = seedStrategy,
-                    onSave = onSave,
-                    onCycleSeedStrategy = onCycleSeedStrategy,
-                )
-                BatchSubmitCapsule(
-                    submitEnabled = submitEnabled,
-                    submitting = submitting,
-                    batchCount = batchCount,
-                    batchDecLabel = batchDecLabel,
-                    batchIncLabel = batchIncLabel,
-                    onStepBatch = onStepBatch,
-                    onSubmit = onSubmit,
-                )
             }
         }
     }
@@ -155,25 +176,29 @@ private fun BottomBarAuxControls(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
             modifier = Modifier
-                .minimumInteractiveComponentSize()
+                .heightIn(min = 40.dp)
                 .clip(RoundedCornerShape(NekoRadius.smPlus))
                 .clickable(enabled = !saving && !submitting, onClick = onSave),
         ) {
-            Text(
-                text = stringResource(
-                    if (hasActiveCustomPreset && dirty) {
-                        R.string.workflow_update_preset_short
-                    } else {
-                        R.string.workflow_save_short
-                    },
-                ),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            )
+            Box(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (hasActiveCustomPreset && dirty) {
+                            R.string.workflow_update_preset_short
+                        } else {
+                            R.string.workflow_save_short
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
 
         if (showSeedStrategy) {
@@ -187,12 +212,12 @@ private fun BottomBarAuxControls(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(NekoRadius.smPlus))
                     .clickable(onClick = onCycleSeedStrategy),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -244,13 +269,13 @@ private fun BatchSubmitCapsule(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
+                    .sizeIn(minWidth = 34.dp, minHeight = 44.dp)
                     .clickable(
                         enabled = !submitting && batchCount > 1,
                         onClick = { onStepBatch(-1) },
                     )
                     .semantics { contentDescription = batchDecLabel }
-                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -275,13 +300,13 @@ private fun BatchSubmitCapsule(
 
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
+                    .sizeIn(minWidth = 34.dp, minHeight = 44.dp)
                     .clickable(
                         enabled = !submitting && batchCount < 16,
                         onClick = { onStepBatch(1) },
                     )
                     .semantics { contentDescription = batchIncLabel }
-                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -302,9 +327,9 @@ private fun BatchSubmitCapsule(
 
             Row(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
+                    .sizeIn(minHeight = 44.dp)
                     .clickable(enabled = submitEnabled, onClick = onSubmit)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -334,8 +359,73 @@ private fun BatchSubmitCapsule(
                     ),
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
 }
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun StickyBatchBottomBarCompactPreview() {
+    NekoPaintTheme(darkTheme = false, dynamicColor = false) {
+        StickyBatchBottomBar(
+            template = previewBottomBarTemplate(),
+            dirty = true,
+            saving = false,
+            submitting = false,
+            batchCount = 1,
+            seedStrategy = SeedStrategy.RANDOM,
+            onSave = {},
+            onCycleSeedStrategy = {},
+            onStepBatch = {},
+            onSubmit = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, fontScale = 1.25f)
+@Composable
+private fun StickyBatchBottomBarStackedPreview() {
+    NekoPaintTheme(darkTheme = false, dynamicColor = false) {
+        StickyBatchBottomBar(
+            template = previewBottomBarTemplate(),
+            dirty = true,
+            saving = false,
+            submitting = false,
+            batchCount = 1,
+            seedStrategy = SeedStrategy.RANDOM,
+            onSave = {},
+            onCycleSeedStrategy = {},
+            onStepBatch = {},
+            onSubmit = {},
+        )
+    }
+}
+
+private fun previewBottomBarTemplate(): WorkflowTemplate = WorkflowTemplate(
+    id = "preview",
+    name = "Preview Workflow",
+    sourceFileName = "preview_api.json",
+    sourceHash = "preview",
+    importedAt = 1_760_000_000_000L,
+    nodeCount = 12,
+    reachableNodeCount = 12,
+    outputNodeIds = listOf("9"),
+    candidates = listOf(
+        ParameterCandidate(
+            id = "3:seed",
+            nodeId = "3",
+            inputName = "seed",
+            label = "随机种子",
+            type = ParameterType.INT,
+            group = ParameterGroup.SAMPLING,
+            defaultValue = "1",
+            value = "123456789",
+            selected = true,
+            classType = "KSampler",
+        ),
+    ),
+    activePresetId = "preset-preview",
+)

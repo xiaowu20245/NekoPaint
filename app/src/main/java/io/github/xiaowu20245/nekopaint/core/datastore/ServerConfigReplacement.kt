@@ -63,6 +63,63 @@ object ServerConfigReplacementPlanner {
         )
     }
 
+    /**
+     * 同一物理服务器因局域网 IP/端口变动而就地更新地址：保留原 serverId、列表顺序与历史归档，
+     * 不新增只读归档主机。
+     */
+    fun updateEndpointInPlace(
+        servers: List<ServerProfile>,
+        archivedServers: List<ArchivedServer>,
+        oldProfile: ServerProfile,
+        updatedProfile: ServerProfile,
+        activeId: String?,
+        activate: Boolean,
+    ): Result<ServerConfigReplacement> {
+        if (oldProfile.id != updatedProfile.id) {
+            return Result.failure(
+                ServerConfigException(
+                    ServerConfigFailure.ServerIdMismatch,
+                    "in-place endpoint update must keep server id",
+                ),
+            )
+        }
+        val index = servers.indexOfFirst { it.id == oldProfile.id }
+        if (index < 0) {
+            return Result.failure(
+                ServerConfigException(
+                    ServerConfigFailure.ReplaceTargetMissing,
+                    "replace target missing",
+                ),
+            )
+        }
+        val persisted = servers[index]
+        if (persisted.endpointKey != oldProfile.endpointKey) {
+            return Result.failure(
+                ServerConfigException(
+                    ServerConfigFailure.EndpointChanged,
+                    "replace target endpoint changed",
+                ),
+            )
+        }
+        val updated = servers.toMutableList().apply {
+            set(index, updatedProfile)
+        }
+        val activeExists = activeId != null && updated.any { it.id == activeId }
+        val nextActiveId = when {
+            activeId == oldProfile.id -> updatedProfile.id
+            activate -> updatedProfile.id
+            activeExists -> activeId
+            else -> updated.firstOrNull()?.id
+        }
+        return Result.success(
+            ServerConfigReplacement(
+                servers = updated,
+                archivedServers = archivedServers,
+                activeId = nextActiveId,
+            ),
+        )
+    }
+
     fun delete(
         servers: List<ServerProfile>,
         archivedServers: List<ArchivedServer>,

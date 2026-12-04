@@ -329,6 +329,62 @@ class ChatTaskActionHandlerTest {
     }
 
     @Test
+    fun `rejects overflow int and non finite float overrides without throwing`() = runTest {
+        val baseTemplate = template()
+        val withExtraCandidates = baseTemplate.copy(
+            candidates = baseTemplate.candidates + listOf(
+                ParameterCandidate(
+                    id = "63:seed",
+                    nodeId = "63",
+                    inputName = "seed",
+                    label = "种子",
+                    type = ParameterType.INT,
+                    group = ParameterGroup.SAMPLING,
+                    value = "42",
+                    selected = true,
+                ),
+                ParameterCandidate(
+                    id = "63:cfg",
+                    nodeId = "63",
+                    inputName = "cfg",
+                    label = "CFG",
+                    type = ParameterType.FLOAT,
+                    group = ParameterGroup.SAMPLING,
+                    value = "7.0",
+                    selected = true,
+                    constraints = ParameterConstraints(min = Double.NaN, max = Double.POSITIVE_INFINITY),
+                ),
+            ),
+        )
+        val source = FakeSource()
+        source.templates = listOf(withExtraCandidates)
+        source.template = withExtraCandidates
+        val handler = ChatTaskActionHandler(source)
+
+        assertTrue(
+            handler.proposeSubmit(
+                workflowKeyword = "anima",
+                prompt = "1girl",
+                parameters = listOf(ChatSubmissionParameter("63:seed", "999999999999999999999999")),
+            ).isFailure,
+        )
+        assertTrue(
+            handler.proposeSubmit(
+                workflowKeyword = "anima",
+                prompt = "1girl",
+                parameters = listOf(ChatSubmissionParameter("63:cfg", "1e500")),
+            ).isFailure,
+        )
+        assertTrue(
+            handler.proposeSubmit(
+                workflowKeyword = "anima",
+                prompt = "1girl",
+                parameters = listOf(ChatSubmissionParameter("63:cfg", "7.5")),
+            ).isSuccess,
+        )
+    }
+
+    @Test
     fun `saves submission as preset without changing defaults`() = runTest {
         val source = FakeSource()
         source.templates = listOf(template())

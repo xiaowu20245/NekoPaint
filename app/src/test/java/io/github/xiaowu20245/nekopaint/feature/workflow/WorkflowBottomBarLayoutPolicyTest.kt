@@ -20,4 +20,40 @@ class WorkflowBottomBarLayoutPolicyTest {
         assertTrue(useStackedWorkflowBottomBar(1.8f))
         assertTrue(useStackedWorkflowBottomBar(2.0f))
     }
+
+    @Test
+    fun compactWidthOrSlightlyEnlargedFontWithSeedStacksIntoTwoRows() {
+        assertFalse(
+            useStackedWorkflowBottomBar(
+                fontScale = 1.0f,
+                availableWidthDp = 340f,
+                hasSeedStrategy = true,
+                isPresetUpdateLabel = true,
+            ),
+        )
+        assertTrue(
+            useStackedWorkflowBottomBar(
+                fontScale = 1.2f,
+                availableWidthDp = 340f,
+                hasSeedStrategy = true,
+                isPresetUpdateLabel = true,
+            ),
+        )
+        assertTrue(
+            useStackedWorkflowBottomBar(
+                fontScale = 1.0f,
+                availableWidthDp = 300f,
+                hasSeedStrategy = true,
+                isPresetUpdateLabel = false,
+            ),
+        )
+        assertFalse(
+            useStackedWorkflowBottomBar(
+                fontScale = 1.2f,
+                availableWidthDp = 340f,
+                hasSeedStrategy = false,
+                isPresetUpdateLabel = true,
+            ),
+        )
+    }
 }

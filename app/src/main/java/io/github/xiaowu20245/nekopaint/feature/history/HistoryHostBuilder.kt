@@ -76,4 +76,23 @@ object HistoryHostBuilder {
                 .thenBy { it.name.lowercase() },
         )
     }
+
+    fun buildHostMaps(
+        hosts: List<HistoryHost>,
+    ): Pair<Map<String, HistoryHost>, Map<String, String>> {
+        val byServerId = LinkedHashMap<String, HistoryHost>()
+        val displayNames = LinkedHashMap<String, String>()
+        hosts.forEach { host ->
+            val displayName = if (host.aliasCount > 1) {
+                "${host.name} +${host.aliasCount - 1}"
+            } else {
+                host.name
+            }
+            host.serverIds.forEach { serverId ->
+                byServerId[serverId] = host
+                displayNames[serverId] = displayName
+            }
+        }
+        return byServerId to displayNames
+    }
 }

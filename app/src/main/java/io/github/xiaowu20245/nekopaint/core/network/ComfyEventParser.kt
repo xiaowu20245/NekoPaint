@@ -28,6 +28,7 @@ class ComfyEventParser(private val json: Json) {
                 val statusObject = data["status"] as? JsonObject
                 val execInfo = statusObject?.get("exec_info") as? JsonObject
                 val remaining = (execInfo?.get("queue_remaining") as? JsonPrimitive)?.intOrNull
+                    ?.coerceAtLeast(0)
                     ?: 0
                 ComfyEvent.Status(queueRemaining = remaining)
             }
@@ -51,8 +52,12 @@ class ComfyEventParser(private val json: Json) {
             "progress" -> {
                 val promptId = data.promptId() ?: return null
                 val nodeId = (data["node"] as? JsonPrimitive)?.contentOrNull ?: return null
-                val value = (data["value"] as? JsonPrimitive)?.doubleOrNull ?: return null
-                val max = (data["max"] as? JsonPrimitive)?.doubleOrNull ?: 1.0
+                val value = (data["value"] as? JsonPrimitive)?.doubleOrNull
+                    ?.takeIf { it.isFinite() }
+                    ?: return null
+                val max = (data["max"] as? JsonPrimitive)?.doubleOrNull
+                    ?.takeIf { it.isFinite() && it > 0.0 }
+                    ?: 1.0
                 ComfyEvent.Progress(promptId, nodeId, value, max)
             }
 
@@ -63,8 +68,12 @@ class ComfyEventParser(private val json: Json) {
                     val node = value as? JsonObject ?: return@mapNotNull null
                     NodeProgress(
                         nodeId = nodeId,
-                        value = (node["value"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
-                        max = (node["max"] as? JsonPrimitive)?.doubleOrNull ?: 1.0,
+                        value = (node["value"] as? JsonPrimitive)?.doubleOrNull
+                            ?.takeIf { it.isFinite() }
+                            ?: 0.0,
+                        max = (node["max"] as? JsonPrimitive)?.doubleOrNull
+                            ?.takeIf { it.isFinite() && it > 0.0 }
+                            ?: 1.0,
                         state = (node["state"] as? JsonPrimitive)?.contentOrNull,
                     )
                 }

@@ -55,6 +55,7 @@ object NekoMessageMapper {
         NekoMessageKey.WORKFLOW_IMPORT_FILE_TOO_LARGE -> R.string.error_workflow_import_too_large
         NekoMessageKey.WORKFLOW_IMPORT_ENV_UNSUPPORTED -> R.string.error_workflow_import_env
         NekoMessageKey.WORKFLOW_IMPORT_READ_FAILED -> R.string.error_workflow_import_read
+        NekoMessageKey.WORKFLOW_IMPORT_PNG_NO_METADATA -> R.string.error_workflow_import_png_no_metadata
         NekoMessageKey.WORKFLOW_NO_SERVER -> R.string.workflow_submit_no_server
         NekoMessageKey.WORKFLOW_UNKNOWN_RESULT -> R.string.error_workflow_unknown_result
         NekoMessageKey.WORKFLOW_FAILED -> R.string.error_workflow_failed
@@ -111,6 +112,9 @@ object NekoMessageMapper {
         NekoMessageKey.OPERATION_START_FAILED -> R.string.error_operation_start
         NekoMessageKey.MASK_UPLOAD_FAILED -> R.string.error_mask_upload
         NekoMessageKey.MASK_EXPORT_FAILED -> R.string.error_mask_export
+        NekoMessageKey.SKETCH_UPLOAD_FAILED -> R.string.error_sketch_upload
+        NekoMessageKey.SKETCH_EXPORT_FAILED -> R.string.error_sketch_export
+        NekoMessageKey.BUILTIN_WORKFLOW_ADD_FAILED -> R.string.error_builtin_workflow_add
         NekoMessageKey.IMAGE_UPLOAD_FAILED -> R.string.error_image_upload
     }
 }

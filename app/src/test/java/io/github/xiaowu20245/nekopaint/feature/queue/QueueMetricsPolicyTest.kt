@@ -86,6 +86,19 @@ class QueueMetricsPolicyTest {
         )
         assertTrue(valid.showOverall)
         assertTrue(valid.showNodeProgress)
+
+        val nanProgress = QueueMetricsPolicy.forTask(
+            task(),
+            progress(value = Double.NaN, max = 10.0, totalNodes = 5),
+            1_000L,
+        )
+        assertFalse(nanProgress.showNodeProgress)
+        assertNull(
+            QueueMetricsPolicy.etaMillis(
+                progress(value = Double.POSITIVE_INFINITY, max = 20.0, nodeStartedAt = 1_000L),
+                11_000L,
+            ),
+        )
     }
 
     private fun task(

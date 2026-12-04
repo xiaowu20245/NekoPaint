@@ -13,4 +13,11 @@ object HistoryVisibilityPolicy {
 
     fun isTempSwitchEnabled(filter: HistoryFilter): Boolean =
         filter != HistoryFilter.TEMP
+
+    /**
+     * 仅在存在多台主机且当前处于“全部服务器”视图时显示图片左上角主机角标；
+     * 单主机或已按指定主机筛选时隐藏，减少相册网格画面遮挡。
+     */
+    fun shouldShowHostBadge(hostCount: Int, selectedHostId: String?): Boolean =
+        hostCount > 1 && selectedHostId == null
 }

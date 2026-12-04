@@ -360,4 +360,155 @@ class WorkflowCompatibilityAnalyzerTest {
         assertTrue(WorkflowCapability.CONTROL_NET in result.capabilities)
         assertTrue(WorkflowCapability.UPSCALE in result.capabilities)
     }
+
+    @Test
+    fun imageToVideoWithLoadImageClassifiesAsVideoRatherThanImg2Img() {
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "LoadImage", "inputs": {"image": "ref.png"}},
+              "2": {"class_type": "WanImageToVideo", "inputs": {"start_image": ["1", 0]}},
+              "3": {"class_type": "SaveVideo", "inputs": {"video": ["2", 0]}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+
+        assertEquals(WorkflowMode.VIDEO, result.mode)
+        assertTrue(WorkflowCapability.VIDEO in result.capabilities)
+        assertTrue(result.issues.any { it.severity == WorkflowIssueSeverity.WARNING })
+    }
+
+    @Test
+    fun detectsAudioWorkflowAndWarnsUnsupportedAudioLoader() {
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "LoadAudio", "inputs": {"audio": "bgm.wav"}},
+              "2": {"class_type": "SaveAudio", "inputs": {"audio": ["1", 0]}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+
+        assertEquals(WorkflowMode.AUDIO, result.mode)
+        assertTrue(WorkflowCapability.AUDIO in result.capabilities)
+        assertTrue(result.issues.any { it.nodeId == "1" && it.message.contains("非图片文件") })
+        assertTrue(result.issues.any { it.message.contains("音频生成工作流") })
+    }
+
+    @Test
+    fun detectsThreeDWorkflowFromMeshNodeAndSaveGLB() {
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "LoadImage", "inputs": {"image": "obj.png"}},
+              "2": {"class_type": "Hunyuan3DMeshGen", "inputs": {"image": ["1", 0]}},
+              "3": {"class_type": "SaveGLB", "inputs": {"mesh": ["2", 0]}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+
+        assertEquals(WorkflowMode.THREE_D, result.mode)
+        assertTrue(WorkflowCapability.THREE_D in result.capabilities)
+    }
+
+    @Test
+    fun detectsFutureNonImageWorkflowViaCatalogOutputType() {
+        val catalog = NodeCatalog(
+            mapOf(
+                "FutureBrandNewNode" to Json.decodeFromString<NodeInfoDto>(
+                    """{"input":{"required":{"prompt":["STRING"]}},"output":["AUDIO"]}""",
+                ),
+            ),
+        )
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "FutureBrandNewNode", "inputs": {"prompt": "rain"}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog)
+
+        assertEquals(WorkflowMode.AUDIO, result.mode)
+        assertTrue(WorkflowCapability.AUDIO in result.capabilities)
+    }
+
+    @Test
+    fun detectsTextOnlyWorkflowAsOther() {
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "PrimitiveString", "inputs": {"value": "hello"}},
+              "2": {"class_type": "ShowText", "inputs": {"text": ["1", 0]}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+
+        assertEquals(WorkflowMode.OTHER, result.mode)
+    }
+
+    @Test
+    fun detectsStableAudioWithEmptyLatentAudioAsAudio() {
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "EmptyLatentAudio", "inputs": {"seconds": 47.6}},
+              "2": {"class_type": "KSampler", "inputs": {"latent_image": ["1", 0]}},
+              "3": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["2", 0]}},
+              "4": {"class_type": "SaveAudio", "inputs": {"audio": ["3", 0]}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+
+        assertEquals(WorkflowMode.AUDIO, result.mode)
+        assertTrue(WorkflowCapability.AUDIO in result.capabilities)
+        assertTrue(result.issues.any { it.message.contains("音频生成工作流") })
+    }
+
+    @Test
+    fun detectsAudioOutputEvenWithUnknownLatentNodeAsAudio() {
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "CustomEmptyLatent", "inputs": {"width": 16}},
+              "2": {"class_type": "SaveAudio", "inputs": {"audio": ["1", 0]}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+
+        assertEquals(WorkflowMode.AUDIO, result.mode)
+        assertTrue(WorkflowCapability.AUDIO in result.capabilities)
+    }
+
+    @Test
+    fun detectsCommunityHy3dWorkflowAsThreeD() {
+        val graph = graphOf(
+            """
+            {
+              "1": {"class_type": "LoadImage", "inputs": {"image": "sofa.png"}},
+              "2": {"class_type": "Hy3DModelLoader", "inputs": {"model": "hy3d.safetensors"}},
+              "3": {"class_type": "Hy3DGenerateMesh", "inputs": {"image": ["1", 0], "pipeline": ["2", 0]}},
+              "4": {"class_type": "Hy3DExportMesh", "inputs": {"trimesh": ["3", 0]}}
+            }
+            """.trimIndent(),
+        )
+
+        val result = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+
+        assertEquals(WorkflowMode.THREE_D, result.mode)
+        assertTrue(WorkflowCapability.THREE_D in result.capabilities)
+    }
 }

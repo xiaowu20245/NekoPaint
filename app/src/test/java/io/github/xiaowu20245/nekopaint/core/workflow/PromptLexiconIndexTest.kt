@@ -19,6 +19,23 @@ class PromptLexiconIndexTest {
     }
 
     @Test
+    fun searchAllReturnsAllMatchesBeyondFiftyAndPrioritizesPrefixMatches() {
+        val suggestions = (1..65).map { index ->
+            PromptTagSuggestion("fox_item_$index", "狐狸词条$index")
+        } + (1..20).map { index ->
+            PromptTagSuggestion("extra_fox_$index", "额外狐狸$index")
+        }
+        val index = PromptLexiconIndex(suggestions)
+
+        assertTrue(index.searchAll("   ").isEmpty())
+        val allResults = index.searchAll("fox")
+        assertEquals(85, allResults.size)
+        assertTrue(allResults.take(65).all { it.tag.startsWith("fox_") })
+        assertTrue(allResults.drop(65).all { it.tag.startsWith("extra_fox_") })
+        assertEquals(50, index.search("fox", limit = 100).size)
+    }
+
+    @Test
     fun prefixMatchesTagChineseAndAliases() {
         val index = PromptLexiconIndex(
             listOf(
@@ -40,5 +57,39 @@ class PromptLexiconIndexTest {
         )
         assertTrue(index.search("naga").any { it.tag.startsWith("kemomimi-chan") })
         assertTrue(index.search("影").any { it.tag == "silver hair" })
+    }
+
+    @Test
+    fun bidirectionalRankingPrefersExactThenPrefixThenContains() {
+        val index = PromptLexiconIndex(
+            listOf(
+                PromptTagSuggestion("light white thighhighs", "浅白过膝袜", listOf("长白丝")),
+                PromptTagSuggestion("thighhighs", "过膝袜", listOf("白丝袜")),
+                PromptTagSuggestion("white thighhighs", "白色过膝袜", listOf("白丝")),
+                PromptTagSuggestion("other hair", "浅银发"),
+                PromptTagSuggestion("silver hair", "银发", listOf("白银发")),
+                PromptTagSuggestion("silver hairband", "银发饰"),
+                PromptTagSuggestion("dark silver", "暗银"),
+                PromptTagSuggestion("silver", "银色"),
+            ),
+        )
+
+        val chineseAliasResults = index.searchAll("白丝")
+        assertEquals(
+            listOf("white thighhighs", "thighhighs", "light white thighhighs"),
+            chineseAliasResults.map { it.tag },
+        )
+
+        val chineseExactAndPrefix = index.searchAll("银发")
+        assertEquals(
+            listOf("silver hair", "silver hairband", "other hair"),
+            chineseExactAndPrefix.map { it.tag },
+        )
+
+        val englishResults = index.searchAll("silver")
+        assertEquals(
+            listOf("silver", "silver hair", "silver hairband", "dark silver"),
+            englishResults.map { it.tag },
+        )
     }
 }

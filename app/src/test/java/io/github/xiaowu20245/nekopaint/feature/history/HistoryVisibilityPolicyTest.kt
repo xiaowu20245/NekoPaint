@@ -38,4 +38,12 @@ class HistoryVisibilityPolicyTest {
         assertTrue(HistoryVisibilityPolicy.isTempSwitchEnabled(HistoryFilter.ALL))
         assertTrue(HistoryVisibilityPolicy.isTempSwitchEnabled(HistoryFilter.OUTPUTS))
     }
+
+    @Test
+    fun hostBadgeShownOnlyWhenMultipleHostsAndAllSelected() {
+        assertFalse(HistoryVisibilityPolicy.shouldShowHostBadge(hostCount = 0, selectedHostId = null))
+        assertFalse(HistoryVisibilityPolicy.shouldShowHostBadge(hostCount = 1, selectedHostId = null))
+        assertTrue(HistoryVisibilityPolicy.shouldShowHostBadge(hostCount = 2, selectedHostId = null))
+        assertFalse(HistoryVisibilityPolicy.shouldShowHostBadge(hostCount = 2, selectedHostId = "host_1"))
+    }
 }

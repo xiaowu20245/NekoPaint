@@ -88,6 +88,8 @@ internal fun DetailHeaderCard(
     resubmitting: Boolean,
     deleting: Boolean,
     readOnly: Boolean,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
     onResubmit: () -> Unit,
     onRefillWorkflow: () -> Unit,
     onDelete: () -> Unit,
@@ -140,6 +142,26 @@ internal fun DetailHeaderCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                }
+                if (onToggleFavorite != null) {
+                    androidx.compose.material3.IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            imageVector = if (isFavorite) NekoIcons.StarFilled else NekoIcons.StarOutline,
+                            contentDescription = stringResource(
+                                if (isFavorite) {
+                                    R.string.history_action_unfavorite
+                                } else {
+                                    R.string.history_action_favorite
+                                },
+                            ),
+                            tint = if (isFavorite) {
+                                Color(0xFFF5B400)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
                 StatusBadge(status = entry.status)
@@ -317,6 +339,7 @@ internal fun DetailOutputsCard(
     onOpenImage: (Int) -> Unit,
     onSaveImage: (HistoryImage) -> Unit,
     onShareImage: (HistoryImage) -> Unit,
+    onSendToWorkflow: ((HistoryImage) -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -345,11 +368,30 @@ internal fun DetailOutputsCard(
                 )
             }
             if (images.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.history_no_images),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (entry.otherOutputs.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        entry.otherOutputs.forEach { output ->
+                            Text(
+                                text = "[${historyOutputKindLabel(output.kind)}] ${output.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.history_non_image_pc_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.history_no_images),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             } else {
                 images.chunked(2).forEachIndexed { rowIndex, rowImages ->
                     Row(
@@ -426,6 +468,22 @@ internal fun DetailOutputsCard(
                                                 },
                                             ),
                                             style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                                if (onSendToWorkflow != null) {
+                                    OutlinedButton(
+                                        onClick = { onSendToWorkflow(image) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(32.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.history_action_send_to_workflow),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }

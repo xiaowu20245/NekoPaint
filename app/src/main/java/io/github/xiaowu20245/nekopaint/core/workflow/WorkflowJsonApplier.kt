@@ -88,7 +88,7 @@ object WorkflowJsonApplier {
         )
 
         ParameterType.FLOAT -> JsonPrimitive(
-            trim().toDoubleOrNull()
+            trim().toDoubleOrNull()?.takeIf { it.isFinite() }
                 ?: throw WorkflowApplyException("不是有效的小数：$this"),
         )
 
@@ -116,7 +116,7 @@ object WorkflowJsonApplier {
             )
 
             original.doubleOrNull != null -> JsonPrimitive(
-                trim().toDoubleOrNull()
+                trim().toDoubleOrNull()?.takeIf { it.isFinite() }
                     ?: throw WorkflowApplyException("不是有效的小数：$this"),
             )
 
@@ -127,6 +127,7 @@ object WorkflowJsonApplier {
         ParameterType.MULTILINE_TEXT,
         ParameterType.ENUM,
         ParameterType.IMAGE,
+        ParameterType.LORA_STACK,
         -> JsonPrimitive(this)
     }
 }

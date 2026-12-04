@@ -19,6 +19,7 @@ import io.github.xiaowu20245.nekopaint.core.network.RedactingHttpLogger
 import io.github.xiaowu20245.nekopaint.data.repository.ChatImageEncoder
 import io.github.xiaowu20245.nekopaint.data.repository.ChatImageStore
 import io.github.xiaowu20245.nekopaint.data.repository.HistoryStore
+import io.github.xiaowu20245.nekopaint.data.repository.HistoryFavoritesStore
 import io.github.xiaowu20245.nekopaint.data.repository.HistoryAutoSaver
 import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
 import io.github.xiaowu20245.nekopaint.data.repository.ImageSaver
@@ -29,6 +30,7 @@ import io.github.xiaowu20245.nekopaint.data.repository.ModelsRepository
 import io.github.xiaowu20245.nekopaint.data.repository.NodeInstallRepository
 import io.github.xiaowu20245.nekopaint.data.repository.PendingWorkflowRefillStore
 import io.github.xiaowu20245.nekopaint.data.repository.PromptLexiconRepository
+import io.github.xiaowu20245.nekopaint.data.repository.PromptTagGroupRepository
 import io.github.xiaowu20245.nekopaint.data.repository.QueueRepository
 import io.github.xiaowu20245.nekopaint.data.repository.ServerRepository
 import io.github.xiaowu20245.nekopaint.data.repository.ServerAvatarStore
@@ -51,6 +53,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 private const val MANAGER_READ_TIMEOUT_SECONDS = 60L
@@ -90,14 +93,14 @@ class AppContainer(context: Context) {
     val clientIdStore = ClientIdStore(context.applicationContext)
     val settingsStore = SettingsStore(context.applicationContext)
     val aiAssistantStore = AiAssistantStore(context.applicationContext)
-    val chatSessionFileStore = ChatSessionFileStore(context.applicationContext)
-    val chatSessionDataStore = ChatSessionDataStore(context.applicationContext)
+    val chatSessionFileStore by lazy { ChatSessionFileStore(appContext) }
+    val chatSessionDataStore by lazy { ChatSessionDataStore(appContext) }
     // 页面销毁后后台动作仍可据此判断 session+proposal 是否在执行。
-    val chatActionExecutionRegistry = ChatActionExecutionRegistry()
+    val chatActionExecutionRegistry by lazy { ChatActionExecutionRegistry() }
     // 页面销毁后 appScope 发送仍会写回原会话，新实例据此拒绝切换/删除。
-    val chatSendExecutionRegistry = ChatSendExecutionRegistry()
+    val chatSendExecutionRegistry by lazy { ChatSendExecutionRegistry() }
     // 跨 ChatViewModel 共享的 SEND/ACTION/SWITCH/DELETE 许可，避免检查后另一实例 begin。
-    val chatSessionOperationGate = ChatSessionOperationGate()
+    val chatSessionOperationGate by lazy { ChatSessionOperationGate() }
     val promptLexiconRepository = PromptLexiconRepository(context.applicationContext, json)
     val pendingWorkflowRefillStore = PendingWorkflowRefillStore()
 
@@ -120,38 +123,50 @@ class AppContainer(context: Context) {
         .build()
 
     // 大模型连接建立和响应都可能更慢：连接 20s、读取 60s；ComfyUI 保持 5s 连接超时。
-    val aiOkHttpClient: OkHttpClient = NetworkConfig.aiClient(okHttpClient)
+    val aiOkHttpClient: OkHttpClient by lazy {
+        NetworkConfig.aiClient(okHttpClient)
+    }
 
     // Manager 首次拉取节点映射时可能需要访问远程源，单独放宽读取超时。
-    val managerOkHttpClient: OkHttpClient = okHttpClient.newBuilder()
-        .readTimeout(MANAGER_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .build()
+    val managerOkHttpClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .readTimeout(MANAGER_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
 
-    val aiAssistantClient = AiAssistantClient(
-        client = aiOkHttpClient,
-        json = json,
-        sessionIdProvider = clientIdStore::getOrCreate,
-        consentProvider = aiAssistantStore::currentHttpConsent,
-        disclosureProvider = aiAssistantStore::isDisclosureAcknowledged,
-        privacySanitizer = aiPrivacySanitizer,
-    )
+    val aiAssistantClient by lazy {
+        AiAssistantClient(
+            client = aiOkHttpClient,
+            json = json,
+            sessionIdProvider = clientIdStore::getOrCreate,
+            consentProvider = aiAssistantStore::currentHttpConsent,
+            disclosureProvider = aiAssistantStore::isDisclosureAcknowledged,
+            privacySanitizer = aiPrivacySanitizer,
+        )
+    }
 
     val comfyApiFactory = ComfyApiFactory(okHttpClient, json)
-    val managerApiFactory = ComfyApiFactory(managerOkHttpClient, json)
+    val managerApiFactory by lazy { ComfyApiFactory(managerOkHttpClient, json) }
+    val historyStore = HistoryStore(context.applicationContext, json)
+
+    val historyFavoritesStore = HistoryFavoritesStore(context.applicationContext, json)
 
     val serverRepository = ServerRepository(
         store = serverConfigStore,
         apiFactory = comfyApiFactory,
         managerApiFactory = managerApiFactory,
+        historyStore = historyStore,
     )
     val serverAvatarStore = ServerAvatarStore(context.applicationContext)
 
     val imageSaver = ImageSaver(context.applicationContext, imageOkHttpClient)
 
-    val imageDimensionReader = ImageDimensionReader(
-        contentResolver = context.applicationContext.contentResolver,
-        httpClient = imageOkHttpClient,
-    )
+    val imageDimensionReader by lazy {
+        ImageDimensionReader(
+            contentResolver = appContext.contentResolver,
+            httpClient = imageOkHttpClient,
+        )
+    }
 
     val historyAutoSaver = HistoryAutoSaver(
         context = context.applicationContext,
@@ -160,23 +175,24 @@ class AppContainer(context: Context) {
         imageSaver = imageSaver,
     )
 
-    val imageShareManager = ImageShareManager(context.applicationContext, imageOkHttpClient)
+    val imageShareManager by lazy { ImageShareManager(appContext, imageOkHttpClient) }
 
-    val chatImageEncoder = ChatImageEncoder(context.applicationContext)
+    val chatImageEncoder by lazy { ChatImageEncoder(appContext) }
 
-    val chatImageStore = ChatImageStore(context.applicationContext)
+    val chatImageStore by lazy { ChatImageStore(appContext) }
 
-    val mediaCacheManager = MediaCacheManager(context.applicationContext, imageShareManager)
+    val mediaCacheManager by lazy { MediaCacheManager(appContext, imageShareManager) }
 
     val taskStore = TaskStore(context.applicationContext, json)
     val taskRecordRepository = TaskRecordRepository(taskStore)
-    val historyStore = HistoryStore(context.applicationContext, json)
-    val modelCatalogStore = ModelCatalogStore(context.applicationContext, json)
-    val modelsRepository = ModelsRepository(
-        apiFactory = comfyApiFactory,
-        serverConfigStore = serverConfigStore,
-        store = modelCatalogStore,
-    )
+    val modelCatalogStore by lazy { ModelCatalogStore(appContext, json) }
+    val modelsRepository by lazy {
+        ModelsRepository(
+            apiFactory = comfyApiFactory,
+            serverConfigStore = serverConfigStore,
+            store = modelCatalogStore,
+        )
+    }
 
     val networkMonitor = AndroidNetworkMonitor(appContext)
 
@@ -210,13 +226,23 @@ class AppContainer(context: Context) {
         },
     )
 
-    val workflowRepository = WorkflowRepository(
+    val workflowRepository: WorkflowRepository = WorkflowRepository(
         context = context.applicationContext,
         json = json,
         apiFactory = comfyApiFactory,
         serverConfigStore = serverConfigStore,
         clientIdStore = clientIdStore,
         taskRecordRepository = taskRecordRepository,
+        promptTagGroupsProvider = { promptTagGroupRepository.ensureLoaded() },
+        imageHttpClient = imageOkHttpClient,
+    )
+
+    val promptTagGroupRepository: PromptTagGroupRepository = PromptTagGroupRepository(
+        rootDir = File(context.applicationContext.filesDir, "prompt_tag_groups"),
+        json = json,
+        legacyGroupsProvider = {
+            workflowRepository.listTemplates().flatMap { it.promptTagGroups }
+        },
     )
 
     val workflowSubmitter = WorkflowSubmitter { template, selected, context ->
@@ -227,13 +253,22 @@ class AppContainer(context: Context) {
         scope = operationScope,
         submitter = workflowSubmitter,
         persistExecutionValues = { template ->
-            workflowRepository.patchExecutionValues(template.id, template.candidates).getOrThrow()
+            workflowRepository.patchExecutionValues(
+                id = template.id,
+                snapshot = template.candidates,
+                dynamicLoras = template.dynamicLoras,
+                referencePatch = io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicReferencePatch(
+                    template.dynamicReferenceImage,
+                ),
+            ).getOrThrow()
         },
     )
 
-    val nodeInstallRepository = NodeInstallRepository(
-        apiFactory = managerApiFactory,
-        serverConfigStore = serverConfigStore,
-        workflowRepository = workflowRepository,
-    )
+    val nodeInstallRepository by lazy {
+        NodeInstallRepository(
+            apiFactory = managerApiFactory,
+            serverConfigStore = serverConfigStore,
+            workflowRepository = workflowRepository,
+        )
+    }
 }

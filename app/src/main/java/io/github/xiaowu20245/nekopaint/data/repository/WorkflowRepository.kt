@@ -8,10 +8,14 @@ import io.github.xiaowu20245.nekopaint.core.common.NekoMessageKey
 import io.github.xiaowu20245.nekopaint.core.datastore.ClientIdStore
 import io.github.xiaowu20245.nekopaint.core.datastore.ServerConfigStore
 import io.github.xiaowu20245.nekopaint.core.model.ServerConfig
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicLoraItem
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicReferencePatch
+import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
+import io.github.xiaowu20245.nekopaint.core.model.workflow.SeedStrategy
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ServerBinding
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.model.workflow.UploadedImageRef
@@ -21,12 +25,16 @@ import io.github.xiaowu20245.nekopaint.core.network.ComfyApiFactory
 import io.github.xiaowu20245.nekopaint.core.network.PromptErrorResponseDto
 import io.github.xiaowu20245.nekopaint.core.network.PromptRequestDto
 import io.github.xiaowu20245.nekopaint.core.network.ServerEndpointValidator
+import io.github.xiaowu20245.nekopaint.core.workflow.BuiltinWorkflowArchitecture
+import io.github.xiaowu20245.nekopaint.core.workflow.BuiltinWorkflowSpec
+import io.github.xiaowu20245.nekopaint.core.workflow.DynamicReferenceImageInjector
 import io.github.xiaowu20245.nekopaint.core.workflow.NodeCatalog
 import io.github.xiaowu20245.nekopaint.core.workflow.NodeCatalogCache
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagExpander
 import io.github.xiaowu20245.nekopaint.core.workflow.ServerBindingPolicy
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowCandidateSafety
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowJsonApplier
+import io.github.xiaowu20245.nekopaint.core.workflow.lora.DynamicLoraInjector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -36,6 +44,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
 import java.io.File
 import java.util.UUID
 
@@ -96,7 +105,9 @@ internal data class WorkflowRepositoryDependencies(
     val apiFactory: ComfyApiFactory,
     val taskRecordRepository: TaskRecordRepository,
     val nodeCatalogCache: NodeCatalogCache? = null,
+    val promptTagGroupsProvider: (suspend () -> List<PromptTagGroup>)? = null,
     val retryDelay: suspend (Long) -> Unit = { delay(it) },
+    val imageHttpClient: OkHttpClient? = null,
 )
 
 class WorkflowRepository private constructor(
@@ -110,6 +121,8 @@ class WorkflowRepository private constructor(
         serverConfigStore: ServerConfigStore,
         clientIdStore: ClientIdStore,
         taskRecordRepository: TaskRecordRepository,
+        promptTagGroupsProvider: (suspend () -> List<PromptTagGroup>)? = null,
+        imageHttpClient: OkHttpClient? = null,
     ) : this(
         WorkflowRepositoryDependencies(
             appContext = context.applicationContext,
@@ -130,6 +143,8 @@ class WorkflowRepository private constructor(
                 rootDir = File(context.applicationContext.filesDir, "node_catalog"),
                 json = json,
             ),
+            promptTagGroupsProvider = promptTagGroupsProvider,
+            imageHttpClient = imageHttpClient,
         ),
     )
 
@@ -152,6 +167,7 @@ class WorkflowRepository private constructor(
         apiFactory = deps.apiFactory,
         catalogProvider = { force -> loadCatalog(force) },
         bindingMatches = ::bindingMatches,
+        imageHttpClient = deps.imageHttpClient,
     )
 
     private val retryService = WorkflowRetryService(
@@ -199,20 +215,31 @@ class WorkflowRepository private constructor(
     suspend fun patchPromptTagGroups(id: String, groups: List<PromptTagGroup>) =
         templateStore.patchPromptTagGroups(id, groups)
 
-    suspend fun patchExecutionValues(id: String, snapshot: List<ParameterCandidate>) =
-        templateStore.patchExecutionValues(id, snapshot)
+    suspend fun patchSeedStrategy(id: String, seedStrategy: SeedStrategy) =
+        templateStore.patchSeedStrategy(id, seedStrategy)
+
+    suspend fun patchExecutionValues(
+        id: String,
+        snapshot: List<ParameterCandidate>,
+        dynamicLoras: List<DynamicLoraItem>? = null,
+        referencePatch: DynamicReferencePatch? = null,
+    ) = templateStore.patchExecutionValues(id, snapshot, dynamicLoras, referencePatch)
 
     suspend fun patchApplyPreset(
         id: String,
         snapshot: List<ParameterCandidate>,
         presetId: String?,
-    ) = templateStore.patchApplyPreset(id, snapshot, presetId)
+        dynamicLoras: List<DynamicLoraItem>? = null,
+        referencePatch: DynamicReferencePatch? = null,
+    ) = templateStore.patchApplyPreset(id, snapshot, presetId, dynamicLoras, referencePatch)
 
     suspend fun patchSavePreset(
         id: String,
         preset: WorkflowPreset,
         snapshot: List<ParameterCandidate>,
-    ) = templateStore.patchSavePreset(id, preset, snapshot)
+        dynamicLoras: List<DynamicLoraItem>? = null,
+        referencePatch: DynamicReferencePatch? = null,
+    ) = templateStore.patchSavePreset(id, preset, snapshot, dynamicLoras, referencePatch)
 
     /**
      * Rebuilds detection-derived fields from api.json while preserving user
@@ -268,10 +295,28 @@ class WorkflowRepository private constructor(
     suspend fun uploadMask(bitmap: Bitmap): Result<UploadedImageRef> =
         libraryService.uploadMask(bitmap)
 
+    suspend fun uploadSketch(bitmap: Bitmap): Result<UploadedImageRef> =
+        libraryService.uploadSketch(bitmap)
+
+    suspend fun downloadImageBitmap(url: String, maxSide: Int = 1536): Result<Bitmap> =
+        libraryService.downloadImageBitmap(url, maxSide)
+
+    suspend fun uploadHistoryImage(image: HistoryImage): Result<UploadedImageRef> {
+        val url = image.url?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("图片地址无效"))
+        return libraryService.uploadImageFromUrl(url, image.filename)
+    }
+
     suspend fun import(
         uri: Uri,
         duplicatePolicy: DuplicateImportPolicy? = null,
     ): WorkflowImportResult = libraryService.import(uri, duplicatePolicy)
+
+    suspend fun importBuiltinWorkflow(
+        spec: BuiltinWorkflowSpec,
+        displayName: String,
+        architecture: BuiltinWorkflowArchitecture = BuiltinWorkflowArchitecture.CHECKPOINT,
+    ): WorkflowImportResult = libraryService.importBuiltinWorkflow(spec, displayName, architecture)
 
     /**
      * 对旧模板或未连接服务器时导入的模板补做兼容性分析。
@@ -323,7 +368,7 @@ class WorkflowRepository private constructor(
                 ) {
                     return@withLock templateStore.listTemplates()
                 }
-                val catalog = loadCatalog(force = true) ?: return@withLock null
+                val catalog = loadCatalog(force = false) ?: return@withLock null
                 if (server == null || !isCurrent(server)) return@withLock null
                 val refreshed = templateStore.refreshAllCompatibility(catalog) {
                     isCurrent(server)
@@ -341,8 +386,10 @@ class WorkflowRepository private constructor(
      * 只复用当前模板仍存在的参数；模板被修改或参数被删除时，缺失项跳过，
      * 但至少需要一个匹配项，避免静默提交一个完全不同的任务。
      */
-    suspend fun resubmit(task: TaskRecord): WorkflowSubmitResult =
-        retryService.resubmit(task)
+    suspend fun resubmit(
+        task: TaskRecord,
+        seedMode: ResubmitSeedMode = ResubmitSeedMode.KEEP_SNAPSHOT,
+    ): WorkflowSubmitResult = retryService.resubmit(task, seedMode)
 
     /**
      * 结果未知时复用原 promptId 重试，避免服务器实际已受理却生成第二个任务。
@@ -398,21 +445,28 @@ class WorkflowRepository private constructor(
         }
 
         // 提示词里的 #标签组 在提交前展开，历史记录也保存展开后的值。
+        val activeTagGroups = deps.promptTagGroupsProvider?.invoke() ?: template.promptTagGroups
         val expandedSelected = safeSelected.map { candidate ->
             if (candidate.group == ParameterGroup.PROMPT) {
-                candidate.copy(
-                    value = PromptTagExpander.expand(
-                        candidate.value,
-                        template.promptTagGroups,
-                    ),
-                )
+                candidate.copy(value = PromptTagExpander.expand(candidate.value, activeTagGroups))
             } else {
                 candidate
             }
         }
 
         val prompt = runCatching {
-            WorkflowJsonApplier.apply(raw, expandedSelected)
+            val basePrompt = DynamicLoraInjector.applyAndInject(
+                rawJson = raw,
+                candidates = expandedSelected,
+                target = template.compatibility?.dynamicLoraTarget,
+                loras = template.dynamicLoras,
+            )
+            DynamicReferenceImageInjector.injectIfEnabled(
+                rawJson = raw,
+                prompt = basePrompt,
+                target = template.compatibility?.dynamicReferenceTarget,
+                config = template.dynamicReferenceImage,
+            )
         }.getOrElse { throwable ->
             return@withContext WorkflowSubmitResult.Error(
                 NekoMessage(
@@ -446,6 +500,8 @@ class WorkflowRepository private constructor(
             requestedPromptId = preservedRequestedPromptId ?: requestedPromptId,
             status = TaskStatus.SUBMITTING,
             values = values,
+            dynamicLoras = template.dynamicLoras,
+            dynamicReferenceImage = template.dynamicReferenceImage,
             statusUpdatedAt = attemptedAt,
             statusSource = TaskStatusSource.LOCAL.name,
         )
@@ -722,71 +778,15 @@ class WorkflowRepository private constructor(
 
         /** JVM 测试构造：不读取 Android Context，templateStore 使用临时目录。 */
         fun forTest(
-            rootDir: File,
-            json: Json,
-            config: ServerConfig?,
-            serverId: String?,
-            clientId: String,
-            apiFactory: ComfyApiFactory,
-            taskRecordRepository: TaskRecordRepository,
-            nodeCatalogCache: NodeCatalogCache? = null,
-            retryDelay: suspend (Long) -> Unit = {},
-            configProvider: (suspend () -> ServerConfig?)? = null,
-            activeServerIdProvider: (suspend () -> String?)? = null,
-        ): WorkflowRepository = WorkflowRepository(
-            WorkflowRepositoryDependencies(
-                appContext = null,
-                json = json,
-                templateStore = WorkflowTemplateStore(rootDir, json),
-                configProvider = configProvider ?: { config },
-                activeServerIdProvider = activeServerIdProvider ?: { serverId },
-                clientIdProvider = { clientId },
-                apiFactory = apiFactory,
-                taskRecordRepository = taskRecordRepository,
-                nodeCatalogCache = nodeCatalogCache,
-                retryDelay = retryDelay,
-            ),
-        )
+            rootDir: File, json: Json, config: ServerConfig?, serverId: String?,
+            clientId: String, apiFactory: ComfyApiFactory, taskRecordRepository: TaskRecordRepository,
+            nodeCatalogCache: NodeCatalogCache? = null, retryDelay: suspend (Long) -> Unit = {},
+            configProvider: (suspend () -> ServerConfig?)? = null, activeServerIdProvider: (suspend () -> String?)? = null,
+        ): WorkflowRepository = WorkflowRepository(WorkflowRepositoryDependencies(
+            appContext = null, json = json, templateStore = WorkflowTemplateStore(rootDir, json),
+            configProvider = configProvider ?: { config }, activeServerIdProvider = activeServerIdProvider ?: { serverId },
+            clientIdProvider = { clientId }, apiFactory = apiFactory, taskRecordRepository = taskRecordRepository,
+            nodeCatalogCache = nodeCatalogCache, retryDelay = retryDelay,
+        ))
     }
-}
-
-/**
- * 生成不会覆盖服务器已有文件的名称，同时保留扩展名便于 ComfyUI 识别。
- */
-internal fun buildUploadFileName(
-    displayName: String?,
-    timestamp: Long = System.currentTimeMillis(),
-): String {
-    val raw = displayName.orEmpty()
-        .substringAfterLast('/')
-        .substringAfterLast('\\')
-    if (raw.isBlank()) {
-        return "nekopaint_${timestamp}_image.png"
-    }
-    val sanitized = raw
-        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-        .ifBlank { "image.png" }
-    val extension = sanitized
-        .substringAfterLast('.', "")
-        .takeIf { it.isNotBlank() && it.length <= 8 }
-        ?.let { ".$it" }
-        .orEmpty()
-    val base = sanitized
-        .removeSuffix(extension)
-        .take(48)
-        .ifBlank { "image" }
-    return "nekopaint_${timestamp}_$base$extension"
-}
-
-internal fun buildCopyTemplateName(
-    baseName: String,
-    existingNames: Set<String>,
-): String {
-    var candidate = "$baseName 副本"
-    var index = 2
-    while (candidate in existingNames) {
-        candidate = "$baseName 副本 $index"
-        index++
-    }
-    return candidate
 }

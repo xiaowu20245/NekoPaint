@@ -48,6 +48,10 @@ data class SubmissionOperationState(
     val localRecordWarning: NekoMessage? = null,
     val message: NekoMessage? = null,
     val updatedAt: Long = 0L,
+    /** 由工作流详情页发起且详情页仍在观察时为 true，避免底层列表页重复弹出提交通知。 */
+    val ownedByDetail: Boolean = false,
+    /** 终态结果已被页面展示/消费过，避免切页返回或重建 ViewModel 时重复提示。 */
+    val acknowledged: Boolean = false,
 ) {
     val isTerminal: Boolean
         get() = status != OperationStatus.RUNNING
@@ -75,6 +79,7 @@ class OperationCenter(
         template: WorkflowTemplate,
         totalRuns: Int,
         seedStrategy: SeedStrategy,
+        ownedByDetail: Boolean = false,
     ): Result<String> {
         pruneExpired()
         val total = totalRuns.coerceIn(1, 16)
@@ -99,6 +104,7 @@ class OperationCenter(
                 failed = 0,
                 skipped = 0,
                 updatedAt = now(),
+                ownedByDetail = ownedByDetail,
             )
             update(initial)
             job = scope.launch(start = CoroutineStart.LAZY) {
@@ -108,6 +114,35 @@ class OperationCenter(
         }
         job.start()
         return Result.success(operationId)
+    }
+
+    /** 详情页接管正在运行的操作时标记归属，避免列表页同时弹出重复提示。 */
+    fun claimDetailOwner(operationId: String) {
+        _states.update { states ->
+            val current = states[operationId] ?: return@update states
+            if (current.acknowledged || current.ownedByDetail) return@update states
+            states + (operationId to current.copy(ownedByDetail = true))
+        }
+    }
+
+    /** 详情页销毁但操作仍在后台运行时释放归属，交由工作流列表页恢复并提示结果。 */
+    fun releaseDetailOwner(operationId: String) {
+        _states.update { states ->
+            val current = states[operationId] ?: return@update states
+            if (!current.ownedByDetail) return@update states
+            states + (operationId to current.copy(ownedByDetail = false))
+        }
+    }
+
+    /** 标记终态操作的结果已被展示给用户，避免切换页面再返回时重复弹出。 */
+    fun acknowledge(operationId: String) {
+        _states.update { states ->
+            val current = states[operationId] ?: return@update states
+            if (!current.isTerminal || (current.acknowledged && !current.ownedByDetail)) {
+                return@update states
+            }
+            states + (operationId to current.copy(acknowledged = true, ownedByDetail = false))
+        }
     }
 
     fun cancel(operationId: String) {
@@ -327,7 +362,15 @@ class OperationCenter(
             if (current != null && current.status != OperationStatus.RUNNING) {
                 states
             } else {
-                states + (state.operationId to state)
+                val merged = if (current != null) {
+                    state.copy(
+                        ownedByDetail = current.ownedByDetail,
+                        acknowledged = current.acknowledged,
+                    )
+                } else {
+                    state
+                }
+                states + (state.operationId to merged)
             }
         }
     }

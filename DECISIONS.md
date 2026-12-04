@@ -124,9 +124,10 @@
 | D-060 | 词库统计样式与自定义标签 | 已接受 |
 | D-061 | AI 第三方数据披露、脱敏与明文 HTTP 策略 | 已接受 |
 | D-062 | 服务器地址严格校验；旧非法配置进入 InvalidConfig，暂停自动重连与远程刷新 | 已接受（第 3 批 CR-017 实施） |
-| D-063 | 服务器地址变化生成新 serverId，旧主机归档且不迁移缓存 | 已接受（第 4 批 CR-006 实施） |
+| D-063 | 服务器地址变化支持“同机更新地址”或“新建服务器隔离缓存” | 已修订（2026-11-30 支持同机原地更新 IP） |
 | D-064 | 单图蒙版软硬度延后，保持黑白二值 PNG | 已接受（3F-2 已执行，软硬度延后） |
 | D-065 | 大页面按职责拆分为同包文件，单文件目标 <800 行 | 已接受（3G/CR-053 实施） |
+| D-066 | LoRA 以适配层统一管理，不修改节点图 | 已接受（V1.1 实施） |
 
 ---
 
@@ -2202,6 +2203,14 @@ AI 助手会把提示词、用户选择的图片、任务摘要、错误信息�
 - 若未来支持缓存迁移、服务器合并或自动清理归档，需要重新评估。
 - 删除/清空历史时是否同时清理归档元数据，需要产品确认。
 
+### 2026-11-30 修订（局域网 IP 变动同机更新）
+
+- 家庭/热点/穿透网络下同一台 ComfyUI 主机的局域网 IP 经常变动，强制新建 `serverId` 会把同一台电脑拆成多个只读历史主机并使旧历史图片链接失效。
+- 编辑已有服务器且地址变化时，弹窗改为二选一：
+  - **更新地址（同一台服务器，默认推荐）**：保留原 `serverId` 与列表顺序，不归档旧主机；在同一 DataStore 事务中同步更新 `servers`、`cacheIdentities` 并将旧 `host` 记入 `historicalHosts` 供 AI 脱敏；同步重写该服务器本地缓存历史的 `/view` 图片 URL 为新 `baseUrl`；清空内存连接/队列状态并按新地址重连刷新。
+  - **作为新服务器（隔离缓存）**：保留原 D-063 行为，生成新 UUID 并归档旧主机。
+- `TaskManager` 继续校验 `cacheIdentities[serverId] == endpointKey`：经由原子事务更新后的同 ID 新地址合法放行，未更新缓存身份的非法/旧数据仍拦截。
+
 ---
 
 ## D-064 单图蒙版软硬度延后，保持黑白二值 PNG
@@ -2264,6 +2273,128 @@ CR-032 要求补齐蒙版编辑的重做、缩放/平移、反选、未提交退
 - 任一拆分文件再次接近或超过 800 行。
 - 需要跨包复用页面内部组件，导致 `internal` 可见性扩大。
 - History 多选动作需要新增动作或改变启用条件。
+
+---
+
+## D-066 LoRA 以适配层统一管理，不修改节点图
+
+- 状态：**已接受（V1.1 实施）**
+- 日期：2026-11-24
+- 关联：D-031、`REQUIREMENTS.md` FR-PARAM-05
+
+### 背景
+
+不同工作流的 LoRA 形态差异很大：WeiLin 用 `lora_str` 保存 JSON 堆，rgthree/CR 用固定槽位，标准 ComfyUI 用多个 `LoraLoader` 串联。旧实现只把 `lora_str` 当普通多行文本，用户需要手写 JSON；标准 `LoraLoader` 字段也分散在高级模式，无法方便地添加和调整多个 LoRA。
+
+### 选项
+
+1. **只适配 WeiLin `lora_str`**
+   - 优点：改动最小，能解决当前常用工作流。
+   - 缺点：只覆盖单一自定义节点，rgthree/CR 和标准 LoraLoader 用户仍不可用。
+
+2. **统一 LoRA 适配层 + 固定槽位/标准链编辑**
+   - 优点：同一套 UI 覆盖多种节点；不修改节点图；未知节点可安全回退。
+   - 缺点：每种节点需要适配器；部分节点只能编辑、不能增删。
+
+3. **自动插入 `LoraLoader` 节点**
+   - 优点：普通工作流也能无限添加 LoRA。
+   - 缺点：需要修改节点图并重连 MODEL/CLIP，和 D-031 冲突，回归风险高。
+
+### 决策
+
+- 新增 `ParameterType.LORA_STACK` 与 `core/workflow/lora` 适配层。
+- 首批适配：
+  - WeiLin `WeiLinPromptUI` / `WeiLinPromptUIOnlyLoraStack` 的 `lora_str`：解析/写回 JSON 数组，支持增删、排序、模型/CLIP 权重。
+  - rgthree `Lora Loader Stack (rgthree)`：4 个固定槽位，填充空槽/清空槽位。
+  - CR `CR LoRA Stack`：3 个固定槽位，按 `switch` 开关增删。
+  - 标准 `LoraLoader` / `LoraLoaderModelOnly`：只编辑现有节点，不插入/删除节点。
+- 选项统一来自 `/models/loras`，失败时按网络/缓存/不支持/错误展示，并允许手动输入回退。
+- `lora_str` 写回保持 JSON 数组格式，保留未知字段；解析失败回退原始文本。
+- 不改变 D-031：不插入、删除、重接或替换节点。
+- 旧模板的 `lora_str` 即使仍是普通文本类型也能进入编辑器；修复模板时按新类型迁移并保留已配置值。
+
+### 影响
+
+- 工作流详情新增 LoRA 卡片，简单模式可见；支持搜索、添加、移除、排序和权重编辑。
+- 标准 `LoraLoader` 链仍不能在 App 内新增 LoRA；需要电脑端改图。后续如放开节点插入，必须新增 ADR。
+- 未适配节点（`easy loraStack`、`Power Lora Loader`、视频 LoRA 等）继续走普通参数，后续按适配器逐个扩展。
+- 新增纯 JVM 测试覆盖编解码、四种适配器、选项映射和提交写回。
+
+### 复审条件
+
+- 需要支持 `easy loraStack`、`Power Lora Loader` 或视频 LoRA 节点。
+- 决定允许自动插入 `LoraLoader` 节点。
+- 需要跨工作流 LoRA 收藏/预设或服务器 LoRA 元数据。
+
+---
+
+## D-067 提示词标签组改为全局共享存储，并从旧模板一次性自动迁移
+
+- 状态：已接受（2026-12-02）
+- 关联：`PRODUCT.md`、`REQUIREMENTS.md`、`PromptTagGroupRepository`
+
+### 背景
+
+- 此前 `PromptTagGroup` 仅挂在单个 `WorkflowTemplate.promptTagGroups` 中保存；用户切换新导入的工作流后，常用画质/光影/角色标签组全部不可见，复用价值大幅受限。
+- 提示词编辑器新建/管理标签组原先也缺少多行联想、重名/非法字符校验、从当前提示词勾选提取、已有组编辑/插入与删除确认。
+
+### 决策
+
+- 新增 `PromptTagGroupRepository`，将标签组全局持久化至应用私有目录 `prompt_tag_groups/groups.json`，跨所有工作流读写与提交展开统一使用全局列表。
+- 首次加载全局仓库时执行一次性幂等迁移：扫描现存 `WorkflowTemplate.promptTagGroups` 按组名去重并合入词条（同时持久化 `migratedFromTemplates = true` 标记，后续即使清空全局标签组也不重复回迁）。
+- 旧模板 JSON 中的 `promptTagGroups` 字段保留兼容（未提供全局仓库的测试环境仍可回退读取），不破坏既有持久化格式。
+
+### 影响
+
+- 所有工作流详情页、提示词编辑器与设置页「导出标签组」统一共享全局标签组列表。
+- 修改或删除标签组后对所有工作流生效；因此编辑/删除入口补充更名同步（主框内 `#旧组名`）与删除二次确认。
+
+---
+
+## D-068 标准单模型工作流支持提交时动态注入原生 LoRA 链（替代全面禁止插节点）
+
+- 状态：已接受（2026-12-03）
+- 关联：`D-031`、`D-066`、`DynamicLoraInjector`、`LoraEditorPolicy`
+
+### 背景
+
+- D-066 此前限定只有自带 WeiLin / rgthree / CR LoRA 堆的工作流才可自由添加 LoRA，官方与社区绝大多数纯原生 `CheckpointLoaderSimple` / `UNETLoader` 工作流在移动端无法新增或删减 LoRA。
+
+### 决策
+
+- 在保持 D-031“磁盘保存的原始 `api.json` 只读不改”前提下，放开提交期临时 JSON 的保守动态 LoRA 注入（方案 A）：
+  - **严格保守边界**：仅当可达子图含唯一主模型加载器（`CheckpointLoaderSimple` 或 `UNETLoader`）、存在下游槽位 `0`（MODEL）消费者、非 `AUDIO`/`THREE_D`/`OTHER` 模式且未含已有动态/多槽 LoRA 堆时开放动态挂载（存在 `CheckpointLoaderSimple` 槽位 `1` CLIP 消费者时挂载 `LoraLoader` 双权重；否则挂载 `LoraLoaderModelOnly` 仅模型权重）。
+  - **提交注入与可逆存储**：动态 LoRA 配置持久化在 `WorkflowTemplate.dynamicLoras`、`WorkflowPreset.dynamicLoras` 与 `TaskRecord.dynamicLoras`（带默认值向前兼容），仅在提交 `api.json` 的副本上动态追加节点并重接对应上游输出；未配置动态 LoRA 时提交 JSON 与原图完全一致。
+  - **双入口回溯同步**：预设保存/切换、执行参数回写、重试 `resubmit`/`retryUnknown` 及「历史/队列 → 回填工作流」统一携带 `dynamicLoras`。
+
+### 影响
+
+- 纯原生单模型文生图/图生图/重绘/Flux/SDXL/Qwen-Image/Wan 等工作流均可在手机端自由增删、排序、调权 LoRA；含双模型（SDXL Refiner、Wan2.2 高低噪）或已有 WeiLin/rgthree/CR 堆的工作流保持原状，不误注或重复显示。
+
+---
+
+## D-069 标准文生图工作流按需挂载动态参考图（方案 A）
+
+- 状态：**已接受（V1.1 实施，模拟器与 ComfyUI 0.27.0 实测通过）**
+- 日期：2026-12-04
+- 关联：D-031、D-068
+
+### 背景
+
+- 用户希望在不额外切换或复制一套图生图工作流的前提下，能够在标准文生图工作流里按需加上一个随时可开启/暂停或移除的参考图（色块草图 / 相册或历史底图）控件；未添加时不占用简单模式界面空间。
+
+### 决策
+
+- **高阶添加、简洁控卡、不改原始节点图**：
+  - **识别范围**：仅当可达子图为纯原生单采样器文生图（`WorkflowMode.TEXT_TO_IMAGE`、无现有外部 `imageSlots` / `maskSlots`、唯一带 `denoise` 的 `KSampler` 连接至 `EmptyLatentImage` / `EmptySD3LatentImage` / `EmptyFlux2LatentImage`，且可追溯 `VAEDecode` / `VAELoader` / `CheckpointLoaderSimple` 的 VAE 输出）时开放按需添加入口。
+  - **交互位置**：未添加前只在「高级模式」顶部显示「添加参考图（色块 / 底图）」；点击添加后，`DynamicReferenceImageCard` 在简单与高级模式同步出现，支持顶部 Switch 临时暂停（保留已选图与重绘幅度并按原纯文生图运行）、随时彻底移除（即刻从简单模式消失）、三入口选图/画草图以及重绘幅度快捷档与滑块。
+  - **提交注入与大图防 OOM**：仅在提交期基于内存/历史 `api.json` 副本动态注入 `LoadImage → ImageScale(upscale_method="lanczos", width, height 8px 对齐画布尺寸, crop="center") → VAEEncode`，并把 `KSampler.latent_image` 与 `denoise` 切换至该支路，绝不改写磁盘 `api.json`。
+  - **持久化回溯**：通过 `WorkflowTemplate.dynamicReferenceImage`、`WorkflowPreset.dynamicReferenceImage`、`TaskRecord.dynamicReferenceImage` 与 `PendingWorkflowRefillStore` 在保存、参数预设、执行回写、重试及历史/队列「回填工作流」全链路同步。
+
+### 影响
+
+- 标准文生图（含单文件底模与 Anima/Qwen/MOSS 分体 Diffusion、双区构图、文生图+高清放大等）平时保持极简；需要配色块草图或垫参考底图时可从高级模式随手启用，用完即拆，手机端大图也不会撑爆 8GB 显存。
+- 未来如需在此卡片扩展 ControlNet / IP-Adapter 模式（方案 B），可直接扩展 `DynamicReferenceImageConfig` 模式枚举而不破坏现有数据兼容性。
 
 ---
 

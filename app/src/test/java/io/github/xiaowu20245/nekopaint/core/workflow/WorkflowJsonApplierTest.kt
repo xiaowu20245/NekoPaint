@@ -118,6 +118,51 @@ class WorkflowJsonApplierTest {
     }
 
     @Test
+    fun rejectsNonFiniteFloatValuesInFloatAndUnknownInputs() {
+        val floatRaw = """
+            {
+              "1": {"class_type": "KSampler", "inputs": {"cfg": 7.5}},
+              "2": {"class_type": "CustomNode", "inputs": {"ratio": 0.5}}
+            }
+        """.trimIndent()
+
+        listOf("NaN", "Infinity", "-Infinity", "1e500").forEach { bad ->
+            val floatFailure = runCatching {
+                WorkflowJsonApplier.apply(
+                    floatRaw,
+                    listOf(candidate("1", "cfg", ParameterType.FLOAT, bad)),
+                )
+            }.exceptionOrNull()
+            assertTrue(floatFailure is WorkflowApplyException)
+
+            val unknownFailure = runCatching {
+                WorkflowJsonApplier.apply(
+                    floatRaw,
+                    listOf(candidate("2", "ratio", ParameterType.UNKNOWN, bad)),
+                )
+            }.exceptionOrNull()
+            assertTrue(unknownFailure is WorkflowApplyException)
+        }
+    }
+
+    @Test
+    fun appliesLoraStackAsJsonString() {
+        val loraRaw = """
+            {"1": {"class_type": "WeiLinPromptUIOnlyLoraStack", "inputs": {"lora_str": ""}}}
+        """.trimIndent()
+        val value = """[{"lora":"x.safetensors","weight":0.8}]"""
+
+        val result = WorkflowJsonApplier.apply(
+            rawJson = loraRaw,
+            candidates = listOf(candidate("1", "lora_str", ParameterType.LORA_STACK, value)),
+        )
+
+        val applied = input(result, "1", "lora_str")
+        assertTrue(applied.isString)
+        assertEquals(value, applied.content)
+    }
+
+    @Test
     fun rejectsMissingInputInsteadOfAddingIt() {
         val failure = runCatching {
             WorkflowJsonApplier.apply(

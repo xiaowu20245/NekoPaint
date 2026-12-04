@@ -52,6 +52,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.filter
@@ -59,6 +62,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.feature.common.asString
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicReferenceImageConfig
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
@@ -68,7 +72,10 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowCompatibility
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowMode
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
+import io.github.xiaowu20245.nekopaint.core.network.ComfyImageUrlBuilder
+import io.github.xiaowu20245.nekopaint.core.workflow.ResolutionPresetPolicy
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarAction
+import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -91,7 +98,23 @@ fun WorkflowDetailScreen(
         factory = WorkflowDetailViewModel.factory(app.container, templateId),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val promptTagGroups by viewModel.promptTagGroups.collectAsStateWithLifecycle()
     val nodeInstallState by viewModel.nodeInstallState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumedOnce by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (resumedOnce) {
+                    viewModel.refreshModelOptions()
+                } else {
+                    resumedOnce = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(state.template?.name) {
         onTitleChange(state.template?.name)
     }
@@ -111,12 +134,11 @@ fun WorkflowDetailScreen(
     val savedMessage = stringResource(R.string.workflow_saved)
     val rawJsonCopiedMessage = stringResource(R.string.workflow_raw_json_copied)
     var pendingImageCandidateId by remember { mutableStateOf<String?>(null) }
+    var historyImagePickerCandidateId by remember { mutableStateOf<String?>(null) }
     var maskEditorCandidateId by remember { mutableStateOf<String?>(null) }
+    var sketchEditorCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
     var promptEditorCandidateId by remember { mutableStateOf<String?>(null) }
-    var showAddPresetDialog by remember { mutableStateOf(false) }
-    var newPresetName by remember { mutableStateOf("") }
-    var showRenamePresetDialog by remember { mutableStateOf(false) }
-    var renamePresetName by remember { mutableStateOf("") }
+    var showPresetDialog by rememberSaveable { mutableStateOf(false) }
     var showUnsavedDialog by rememberSaveable { mutableStateOf(false) }
     var showManualBinding by rememberSaveable { mutableStateOf(false) }
     val currentDirty by rememberUpdatedState(state.dirty)
@@ -166,9 +188,29 @@ fun WorkflowDetailScreen(
         viewModel.setAdvanced(pagerState.currentPage == 1)
     }
 
-    // 底部已常驻一体式提交栏，不再需要在 TopAppBar 重复塞提交按钮
-    DisposableEffect(Unit) {
-        onTopBarActionChange(null)
+    val defaultPresetLabel = stringResource(R.string.workflow_preset_default)
+    val activePresetName = template?.presets
+        ?.firstOrNull { it.id == template.activePresetId }
+        ?.name
+        ?: defaultPresetLabel
+    val presetActionDesc = stringResource(R.string.workflow_preset_open_desc, activePresetName)
+
+    // 顶栏右侧常驻当前预设胶囊：不论在顶部还是下滑状态都可一键切换与管理预设。
+    DisposableEffect(template?.id, activePresetName, state.dirty, presetActionDesc) {
+        if (template != null) {
+            onTopBarActionChange(
+                NekoTopBarAction(
+                    label = activePresetName,
+                    leadingIcon = NekoIcons.Bookmark,
+                    showDropdownArrow = true,
+                    showBadgeDot = state.dirty,
+                    contentDescription = presetActionDesc,
+                    onClick = { showPresetDialog = true },
+                ),
+            )
+        } else {
+            onTopBarActionChange(null)
+        }
         onDispose { onTopBarActionChange(null) }
     }
 
@@ -203,6 +245,9 @@ fun WorkflowDetailScreen(
             .collect { fileName ->
                 if (maskEditorCandidateId != null) {
                     maskEditorCandidateId = null
+                }
+                if (sketchEditorCandidateId != null) {
+                    sketchEditorCandidateId = null
                 }
                 viewModel.clearImageUploadNotice()
                 snackbarHostState.showSnackbar(
@@ -243,12 +288,8 @@ fun WorkflowDetailScreen(
                 var overviewExpanded by rememberSaveable(template.id) {
                     mutableStateOf(false)
                 }
-                val activePresetName = template.presets
-                    .firstOrNull { it.id == template.activePresetId }
-                    ?.name
-                    ?: stringResource(R.string.workflow_preset_default)
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // 顶部固定区：未滚动时完整展示；向下滚动后自动收起概览与预设。
+                    // 顶部固定区：未滚动时展示概览条；向下滚动后自动收起概览，保留模式切换行。
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -256,37 +297,20 @@ fun WorkflowDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         AnimatedVisibility(visible = !headerCollapsed) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                CompactOverviewStrip(
-                                    template = template,
-                                    expanded = overviewExpanded,
-                                    checkingNodes = state.checkingNodes,
-                                    onToggleExpanded = { overviewExpanded = !overviewExpanded },
-                                    onShowRawJson = viewModel::showRawJson,
-                                    onInstallMissingNodes = viewModel::openNodeInstall,
-                                )
-                                WorkflowPresetSection(
-                                    template = template,
-                                    dirty = state.dirty,
-                                    onSelectPreset = viewModel::selectPreset,
-                                    onRequestAddPreset = {
-                                        newPresetName = ""
-                                        showAddPresetDialog = true
-                                    },
-                                    onRequestRenamePreset = { currentName ->
-                                        renamePresetName = currentName
-                                        showRenamePresetDialog = true
-                                    },
-                                    onDeleteActivePreset = viewModel::deleteActivePreset,
-                                )
-                            }
+                            CompactOverviewStrip(
+                                template = template,
+                                expanded = overviewExpanded,
+                                checkingNodes = state.checkingNodes,
+                                onToggleExpanded = { overviewExpanded = !overviewExpanded },
+                                onShowRawJson = viewModel::showRawJson,
+                                onInstallMissingNodes = viewModel::openNodeInstall,
+                            )
                         }
                         ModeControlRow(
                             selectedCount = template.selectedCount,
                             totalCount = template.candidates.size,
                             advanced = state.advanced,
                             editing = state.editing,
-                            compactPresetName = activePresetName.takeIf { headerCollapsed },
                             onSelectMode = { targetPage ->
                                 viewModel.setAdvanced(targetPage == 1)
                                 scope.launch {
@@ -358,19 +382,37 @@ fun WorkflowDetailScreen(
                             listState = if (advancedPage) advancedListState else simpleListState,
                             onToggleCandidate = viewModel::toggleCandidate,
                             onValueChange = viewModel::onValueChange,
+                            onBatchValueChange = viewModel::onBatchValueChange,
                             uploadingCandidateId = state.uploadingCandidateId,
                             onPickImage = { candidateId ->
                                 pendingImageCandidateId = candidateId
                                 imagePicker.launch("image/*")
                             },
+                            onPickHistoryImage = { candidateId ->
+                                historyImagePickerCandidateId = candidateId
+                            },
+                            serverBaseUrl = state.serverBaseUrl,
                             onDrawMask = { candidateId -> maskEditorCandidateId = candidateId },
+                            onDrawSketch = { candidateId -> sketchEditorCandidateId = candidateId },
                             onClearSubmitError = viewModel::clearSubmitError,
-                            promptTagGroups = template.promptTagGroups,
+                            promptTagGroups = promptTagGroups,
                             onOpenPromptEditor = { candidateId ->
                                 promptEditorCandidateId = candidateId
                             },
                             onSetPrimaryPrompt = viewModel::setPrimaryPrompt,
                             onOpenManualBinding = { showManualBinding = true },
+                            onLoraAction = viewModel::applyLoraAction,
+                            dynamicLoraOptions = state.dynamicLoraOptions,
+                            dynamicLoraOptionsSource = state.dynamicLoraOptionsSource,
+                            refreshingModels = state.refreshingModels,
+                            onRefreshModels = viewModel::refreshModelOptions,
+                            dimensionReader = app.container.imageDimensionReader,
+                            onSwitchToAdvanced = { viewModel.setAdvanced(true) },
+                            onAddDynamicReference = viewModel::addDynamicReferenceImage,
+                            onRemoveDynamicReference = viewModel::removeDynamicReferenceImage,
+                            onToggleDynamicReference = viewModel::setDynamicReferenceEnabled,
+                            onDynamicReferenceDenoiseChange = viewModel::setDynamicReferenceDenoise,
+                            onClearDynamicReferenceImage = viewModel::clearDynamicReferenceImage,
                         )
                     }
 
@@ -399,74 +441,22 @@ fun WorkflowDetailScreen(
         )
     }
 
-    if (showAddPresetDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddPresetDialog = false },
-            title = { Text(stringResource(R.string.workflow_preset_save_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.workflow_preset_save_dialog_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = newPresetName,
-                        onValueChange = { newPresetName = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.workflow_preset_name_hint)) },
-                    )
+    if (showPresetDialog && template != null) {
+        WorkflowPresetDialog(
+            presets = template.presets,
+            activePresetId = template.activePresetId,
+            dirty = state.dirty,
+            onSelectPreset = viewModel::selectPreset,
+            onSaveNewPreset = viewModel::saveNewPreset,
+            onUpdateActivePreset = { viewModel.save() },
+            onSaveAndSelectPreset = { targetId ->
+                viewModel.save {
+                    viewModel.selectPreset(targetId)
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.saveNewPreset(newPresetName)
-                        showAddPresetDialog = false
-                    },
-                    enabled = newPresetName.isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.workflow_preset_save_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddPresetDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    if (showRenamePresetDialog) {
-        AlertDialog(
-            onDismissRequest = { showRenamePresetDialog = false },
-            title = { Text(stringResource(R.string.workflow_preset_rename_title)) },
-            text = {
-                OutlinedTextField(
-                    value = renamePresetName,
-                    onValueChange = { renamePresetName = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.workflow_preset_name_hint)) },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.renameActivePreset(renamePresetName)
-                        showRenamePresetDialog = false
-                    },
-                    enabled = renamePresetName.isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.workflow_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenamePresetDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onRenamePreset = viewModel::renamePreset,
+            onDeletePreset = viewModel::deletePreset,
+            onDismiss = { showPresetDialog = false },
         )
     }
 
@@ -511,11 +501,11 @@ fun WorkflowDetailScreen(
             current.candidates.firstOrNull { it.id == candidateId }?.let { candidate ->
                 PromptEditorDialog(
                     candidate = candidate,
-                    groups = current.promptTagGroups,
+                    groups = promptTagGroups,
                     onValueChange = { value ->
                         viewModel.onValueChange(candidate.id, value)
                     },
-                    onSaveTagGroup = viewModel::addPromptTagGroup,
+                    onSaveTagGroup = viewModel::savePromptTagGroup,
                     onDeleteTagGroup = viewModel::deletePromptTagGroup,
                     onOpenAiSettings = onOpenAiSettings,
                     onDismiss = { promptEditorCandidateId = null },
@@ -533,9 +523,46 @@ fun WorkflowDetailScreen(
         )
     }
 
+    historyImagePickerCandidateId?.let { candidateId ->
+        val historyImages by viewModel.maskSourceImages.collectAsStateWithLifecycle()
+        HistoryImagePickerDialog(
+            images = historyImages,
+            onSelect = { image ->
+                historyImagePickerCandidateId = null
+                viewModel.uploadHistoryImage(candidateId, image)
+            },
+            onDismiss = { historyImagePickerCandidateId = null },
+        )
+    }
+
     maskEditorCandidateId?.let { candidateId ->
         val maskSourceImages by viewModel.maskSourceImages.collectAsStateWithLifecycle()
         val maskExportState by viewModel.maskExportState.collectAsStateWithLifecycle()
+        val initialImage = remember(
+            template?.id,
+            template?.candidates,
+            candidateId,
+            state.serverBaseUrl,
+        ) {
+            template?.let { current ->
+                resolveInitialMaskImage(
+                    template = current,
+                    maskCandidateId = candidateId,
+                    serverBaseUrl = state.serverBaseUrl,
+                )
+            }
+        }
+        val dialogImages = remember(initialImage, maskSourceImages) {
+            mergeMaskSourceImages(
+                uploaded = listOfNotNull(initialImage),
+                history = emptyList(),
+            ).let { prefix ->
+                mergeMaskSourceImages(
+                    uploaded = prefix + maskSourceImages,
+                    history = emptyList(),
+                )
+            }
+        }
         LaunchedEffect(maskExportState.success) {
             if (maskExportState.success) {
                 maskEditorCandidateId = null
@@ -543,9 +570,10 @@ fun WorkflowDetailScreen(
             }
         }
         MaskEditorDialog(
-            images = maskSourceImages,
+            images = dialogImages,
             uploading = maskExportState.busy,
             uploadError = maskExportState.error,
+            initialImage = initialImage,
             dimensionReader = app.container.imageDimensionReader,
             onDismiss = {
                 maskEditorCandidateId = null
@@ -559,6 +587,54 @@ fun WorkflowDetailScreen(
                     sourceWidth = sourceSize.width,
                     sourceHeight = sourceSize.height,
                     inverted = inverted,
+                )
+            },
+        )
+    }
+
+    sketchEditorCandidateId?.let { candidateId ->
+        val sketchExportState by viewModel.sketchExportState.collectAsStateWithLifecycle()
+        val workflowResolution = remember(template?.candidates) {
+            template?.candidates?.let(ResolutionPresetPolicy::findWidthHeightPair)
+        }
+        val initialImageRef = remember(template, candidateId) {
+            if (candidateId == DynamicReferenceImageConfig.VIRTUAL_CANDIDATE_ID) {
+                template?.dynamicReferenceImage?.image.orEmpty()
+            } else {
+                template?.candidates?.firstOrNull { it.id == candidateId }?.value.orEmpty()
+            }
+        }
+        val initialBaseImageUrl = remember(state.serverBaseUrl, initialImageRef) {
+            val baseUrl = state.serverBaseUrl ?: return@remember null
+            if (initialImageRef.isBlank()) null else ComfyImageUrlBuilder.buildInputPreview(baseUrl, initialImageRef)
+        }
+        LaunchedEffect(sketchExportState.success) {
+            if (sketchExportState.success) {
+                sketchEditorCandidateId = null
+                viewModel.resetSketchExportState()
+            }
+        }
+        SketchEditorDialog(
+            uploading = sketchExportState.busy,
+            uploadError = sketchExportState.error,
+            initialWorkflowWidth = workflowResolution?.width?.value?.toIntOrNull(),
+            initialWorkflowHeight = workflowResolution?.height?.value?.toIntOrNull(),
+            initialBaseImageUrl = initialBaseImageUrl,
+            dimensionReader = app.container.imageDimensionReader,
+            onDismiss = {
+                sketchEditorCandidateId = null
+                viewModel.clearImageUploadNotice()
+                viewModel.resetSketchExportState()
+            },
+            onUpload = { strokes, width, height, backgroundArgb, softBlur, baseImageUrl ->
+                viewModel.exportSketch(
+                    candidateId = candidateId,
+                    strokes = strokes,
+                    width = width,
+                    height = height,
+                    backgroundArgb = backgroundArgb,
+                    softBlur = softBlur,
+                    baseImageUrl = baseImageUrl,
                 )
             },
         )
@@ -605,168 +681,6 @@ fun WorkflowDetailScreen(
             onRestartChange = viewModel::setRestartAfterInstall,
         )
     }
-}
-
-@Preview(showBackground = true, widthDp = 412, heightDp = 1000)
-@Composable
-private fun WorkflowDetailControlsPreview() {
-    val template = previewDetailTemplate()
-    NekoPaintTheme {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            CompactOverviewStrip(
-                template = template,
-                expanded = false,
-                checkingNodes = false,
-                onToggleExpanded = {},
-                onShowRawJson = {},
-                onInstallMissingNodes = {},
-            )
-            WorkflowPresetSection(
-                template = template,
-                dirty = true,
-                onSelectPreset = {},
-                onRequestAddPreset = {},
-                onRequestRenamePreset = {},
-                onDeleteActivePreset = {},
-            )
-            ParameterGroupSection(
-                group = ParameterGroup.PROMPT,
-                candidates = template.candidates.filter { it.group == ParameterGroup.PROMPT },
-                fieldErrors = emptyMap(),
-                showCheckbox = false,
-                maskNodeIds = emptySet(),
-                uploadingCandidateId = null,
-                promptTagGroups = template.promptTagGroups,
-                onOpenPromptEditor = {},
-                onToggleCandidate = {},
-                onValueChange = { _, _ -> },
-                onPickImage = {},
-                onDrawMask = {},
-            )
-            ModeControlRow(
-                selectedCount = template.selectedCount,
-                totalCount = template.candidates.size,
-                advanced = false,
-                editing = false,
-                onSelectMode = {},
-                onStartEditing = {},
-                onFinishEditing = {},
-            )
-            ParameterGroupSection(
-                group = ParameterGroup.SAMPLING,
-                candidates = template.candidates.filter { it.group == ParameterGroup.SAMPLING },
-                fieldErrors = emptyMap(),
-                showCheckbox = false,
-                maskNodeIds = emptySet(),
-                uploadingCandidateId = null,
-                promptTagGroups = emptyList(),
-                onOpenPromptEditor = {},
-                onToggleCandidate = {},
-                onValueChange = { _, _ -> },
-                onPickImage = {},
-                onDrawMask = {},
-            )
-            Spacer(Modifier.weight(1f))
-            StickyBatchBottomBar(
-                template = template,
-                dirty = true,
-                saving = false,
-                submitting = false,
-                batchCount = 2,
-                seedStrategy = SeedStrategy.RANDOM,
-                onSave = {},
-                onCycleSeedStrategy = {},
-                onStepBatch = {},
-                onSubmit = {},
-            )
-        }
-    }
-}
-
-private fun previewDetailTemplate(): WorkflowTemplate {
-    val candidates = listOf(
-        ParameterCandidate(
-            id = "6:text",
-            nodeId = "6",
-            inputName = "text",
-            label = "正向提示词",
-            type = ParameterType.MULTILINE_TEXT,
-            group = ParameterGroup.PROMPT,
-            defaultValue = "cute fox girl",
-            value = "1girl, #起手画质组, silver hair, soft lighting, detailed eyes",
-            selected = true,
-            classType = "CLIPTextEncode",
-        ),
-        ParameterCandidate(
-            id = "3:steps",
-            nodeId = "3",
-            inputName = "steps",
-            label = "采样步数",
-            type = ParameterType.INT,
-            group = ParameterGroup.SAMPLING,
-            defaultValue = "20",
-            value = "28",
-            selected = true,
-            classType = "KSampler",
-        ),
-        ParameterCandidate(
-            id = "3:cfg",
-            nodeId = "3",
-            inputName = "cfg",
-            label = "引导系数",
-            type = ParameterType.FLOAT,
-            group = ParameterGroup.SAMPLING,
-            defaultValue = "7.0",
-            value = "6.5",
-            selected = true,
-            classType = "KSampler",
-        ),
-        ParameterCandidate(
-            id = "3:seed",
-            nodeId = "3",
-            inputName = "seed",
-            label = "随机种子",
-            type = ParameterType.INT,
-            group = ParameterGroup.SAMPLING,
-            defaultValue = "1",
-            value = "123456789",
-            selected = true,
-            classType = "KSampler",
-        ),
-    )
-    return WorkflowTemplate(
-        id = "preview",
-        name = "局部蒙版重绘 Inpaint",
-        sourceFileName = "inpaint_sdxl_api.json",
-        sourceHash = "preview",
-        importedAt = 1_760_000_000_000L,
-        nodeCount = 12,
-        reachableNodeCount = 12,
-        outputNodeIds = listOf("9"),
-        candidates = candidates,
-        compatibility = WorkflowCompatibility(
-            mode = WorkflowMode.MASK_INPAINT,
-            catalogChecked = true,
-            analyzerVersion = 1,
-        ),
-        presets = listOf(
-            WorkflowPreset(id = "preset-preview", name = "白发少女光影"),
-        ),
-        activePresetId = "preset-preview",
-        promptTagGroups = listOf(
-            PromptTagGroup(
-                id = "group-preview",
-                name = "起手画质组",
-                tags = listOf("masterpiece", "best quality", "very aesthetic"),
-            ),
-        ),
-    )
 }
 
 private fun presetNoticeMessage(

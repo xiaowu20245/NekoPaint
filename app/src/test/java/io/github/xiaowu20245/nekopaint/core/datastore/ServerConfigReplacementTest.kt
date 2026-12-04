@@ -176,6 +176,68 @@ class ServerConfigReplacementTest {
         )
     }
 
+    @Test
+    fun updateEndpointInPlaceKeepsIdOrderAndDoesNotArchive() {
+        val updated = old.copy(host = "192.168.1.99", port = 8189)
+        val existingArchive = listOf(ArchivedServer(id = "arch", name = "归档", host = "10.0.0.9"))
+
+        val result = ServerConfigReplacementPlanner.updateEndpointInPlace(
+            servers = listOf(old, other),
+            archivedServers = existingArchive,
+            oldProfile = old,
+            updatedProfile = updated,
+            activeId = old.id,
+            activate = true,
+        ).getOrThrow()
+
+        assertEquals(listOf(updated, other), result.servers)
+        assertEquals(old.id, result.activeId)
+        assertEquals(existingArchive, result.archivedServers)
+    }
+
+    @Test
+    fun updateEndpointInPlaceOnInactiveKeepsCurrentActiveId() {
+        val updatedOther = other.copy(host = "192.168.1.88")
+
+        val result = ServerConfigReplacementPlanner.updateEndpointInPlace(
+            servers = listOf(old, other),
+            archivedServers = emptyList(),
+            oldProfile = other,
+            updatedProfile = updatedOther,
+            activeId = old.id,
+            activate = false,
+        ).getOrThrow()
+
+        assertEquals(listOf(old, updatedOther), result.servers)
+        assertEquals(old.id, result.activeId)
+    }
+
+    @Test
+    fun updateEndpointInPlaceRejectsDifferentIdAndStaleEndpoint() {
+        assertFailure(
+            ServerConfigReplacementPlanner.updateEndpointInPlace(
+                servers = listOf(old),
+                archivedServers = emptyList(),
+                oldProfile = old,
+                updatedProfile = new,
+                activeId = old.id,
+                activate = true,
+            ),
+            ServerConfigFailure.ServerIdMismatch,
+        )
+        assertFailure(
+            ServerConfigReplacementPlanner.updateEndpointInPlace(
+                servers = listOf(old),
+                archivedServers = emptyList(),
+                oldProfile = old.copy(host = "10.0.0.99"),
+                updatedProfile = old.copy(host = "192.168.1.50"),
+                activeId = old.id,
+                activate = true,
+            ),
+            ServerConfigFailure.EndpointChanged,
+        )
+    }
+
     private fun assertFailure(
         result: Result<*>,
         reason: ServerConfigFailure,

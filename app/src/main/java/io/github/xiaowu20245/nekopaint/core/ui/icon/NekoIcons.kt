@@ -643,6 +643,55 @@ object NekoIcons {
         moveTo(8.5f, 12.8f)
         lineTo(13f, 12.8f)
     }
+
+    val SwapHoriz: ImageVector = strokeIcon("SwapHoriz") {
+        moveTo(7f, 8f)
+        lineTo(19f, 8f)
+        moveTo(15f, 4.5f)
+        lineTo(19f, 8f)
+        lineTo(15f, 11.5f)
+        moveTo(17f, 16f)
+        lineTo(5f, 16f)
+        moveTo(9f, 12.5f)
+        lineTo(5f, 16f)
+        lineTo(9f, 19.5f)
+    }
+
+    val StarOutline: ImageVector = strokeIcon("StarOutline") {
+        moveTo(12f, 3.2f)
+        lineTo(14.7f, 8.8f)
+        lineTo(20.9f, 9.7f)
+        lineTo(16.4f, 14f)
+        lineTo(17.5f, 20.2f)
+        lineTo(12f, 17.3f)
+        lineTo(6.5f, 20.2f)
+        lineTo(7.6f, 14f)
+        lineTo(3.1f, 9.7f)
+        lineTo(9.3f, 8.8f)
+        close()
+    }
+
+    val StarFilled: ImageVector = ImageVector.Builder(
+        name = "StarFilled",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 2.8f)
+            lineTo(14.8f, 8.6f)
+            lineTo(21.2f, 9.5f)
+            lineTo(16.6f, 14f)
+            lineTo(17.7f, 20.4f)
+            lineTo(12f, 17.4f)
+            lineTo(6.3f, 20.4f)
+            lineTo(7.4f, 14f)
+            lineTo(2.8f, 9.5f)
+            lineTo(9.2f, 8.6f)
+            close()
+        }
+    }.build()
 }
 
 private fun strokeIcon(

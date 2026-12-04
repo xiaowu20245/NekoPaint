@@ -6,9 +6,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
+import io.github.xiaowu20245.nekopaint.core.workflow.CustomPromptTag
 import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagCatalog
+import io.github.xiaowu20245.nekopaint.core.workflow.parseCustomAliases
 import io.github.xiaowu20245.nekopaint.data.repository.PromptLexiconRepository
-import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
+import io.github.xiaowu20245.nekopaint.data.repository.PromptTagGroupRepository
 import io.github.xiaowu20245.nekopaint.di.AppContainer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,7 +24,10 @@ sealed interface PromptLexiconNotice {
     data object Cleared : PromptLexiconNotice
     data class Exported(val count: Int) : PromptLexiconNotice
     data class CustomTagAdded(val tag: String) : PromptLexiconNotice
+    data class CustomTagUpdated(val tag: String) : PromptLexiconNotice
     data class CustomTagRemoved(val tag: String) : PromptLexiconNotice
+    data class TagGroupSaved(val name: String) : PromptLexiconNotice
+    data class TagGroupDeleted(val name: String) : PromptLexiconNotice
     data class Failed(val message: String) : PromptLexiconNotice
 }
 
@@ -29,25 +35,34 @@ data class PromptLexiconUiState(
     val builtInCount: Int = PromptTagCatalog.builtInCount,
     val externalCount: Int = 0,
     val customCount: Int = 0,
-    val customTags: List<String> = emptyList(),
+    val customTags: List<CustomPromptTag> = emptyList(),
+    val tagGroups: List<PromptTagGroup> = emptyList(),
     val fileName: String = "",
     val importing: Boolean = false,
     val clearing: Boolean = false,
     val exporting: Boolean = false,
-    val addingCustom: Boolean = false,
+    val savingCustom: Boolean = false,
     val removingCustomTag: String? = null,
     val notice: PromptLexiconNotice? = null,
 )
 
 class PromptLexiconViewModel(
     private val repository: PromptLexiconRepository,
-    private val workflowRepository: WorkflowRepository,
+    private val promptTagGroupRepository: PromptTagGroupRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PromptLexiconUiState())
     val uiState: StateFlow<PromptLexiconUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            promptTagGroupRepository.ensureLoaded()
+        }
+        viewModelScope.launch {
+            promptTagGroupRepository.groups.collect { groups ->
+                _uiState.update { it.copy(tagGroups = groups) }
+            }
+        }
         viewModelScope.launch {
             repository.state.collect { state ->
                 _uiState.update {
@@ -118,8 +133,8 @@ class PromptLexiconViewModel(
         }
     }
 
-    fun addCustomTag(tag: String, zh: String) {
-        if (_uiState.value.addingCustom) return
+    fun addCustomTag(tag: String, zh: String, aliasesRaw: String = "") {
+        if (_uiState.value.savingCustom) return
         val value = tag.trim()
         if (value.isBlank()) {
             _uiState.update {
@@ -127,29 +142,80 @@ class PromptLexiconViewModel(
             }
             return
         }
-        if (_uiState.value.customTags.any { it.equals(value, ignoreCase = true) }) {
+        if (_uiState.value.customTags.any { it.tag.equals(value, ignoreCase = true) }) {
             _uiState.update {
                 it.copy(notice = PromptLexiconNotice.Failed("标签已存在"))
             }
             return
         }
+        val aliases = parseCustomAliases(aliasesRaw, excludeZh = zh.trim())
         viewModelScope.launch {
-            _uiState.update { it.copy(addingCustom = true) }
-            repository.addCustomTag(value, zh)
-                .onSuccess {
+            _uiState.update { it.copy(savingCustom = true) }
+            repository.addCustomTag(value, zh, aliases)
+                .onSuccess { saved ->
                     _uiState.update {
                         it.copy(
-                            addingCustom = false,
-                            notice = PromptLexiconNotice.CustomTagAdded(value),
+                            savingCustom = false,
+                            notice = PromptLexiconNotice.CustomTagAdded(saved.tag),
                         )
                     }
                 }
                 .onFailure { throwable ->
                     _uiState.update {
                         it.copy(
-                            addingCustom = false,
+                            savingCustom = false,
                             notice = PromptLexiconNotice.Failed(
                                 throwable.message ?: "添加标签失败",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun updateCustomTag(
+        originalTag: String,
+        newTag: String,
+        zh: String,
+        aliasesRaw: String = "",
+    ) {
+        if (_uiState.value.savingCustom) return
+        val original = originalTag.trim()
+        val value = newTag.trim()
+        if (value.isBlank()) {
+            _uiState.update {
+                it.copy(notice = PromptLexiconNotice.Failed("标签不能为空"))
+            }
+            return
+        }
+        val hasDuplicate = _uiState.value.customTags.any { entry ->
+            !entry.tag.equals(original, ignoreCase = true) &&
+                entry.tag.equals(value, ignoreCase = true)
+        }
+        if (hasDuplicate) {
+            _uiState.update {
+                it.copy(notice = PromptLexiconNotice.Failed("标签已存在"))
+            }
+            return
+        }
+        val aliases = parseCustomAliases(aliasesRaw, excludeZh = zh.trim())
+        viewModelScope.launch {
+            _uiState.update { it.copy(savingCustom = true) }
+            repository.updateCustomTag(original, value, zh, aliases)
+                .onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            savingCustom = false,
+                            notice = PromptLexiconNotice.CustomTagUpdated(saved.tag),
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            savingCustom = false,
+                            notice = PromptLexiconNotice.Failed(
+                                throwable.message ?: "保存标签失败",
                             ),
                         )
                     }
@@ -188,7 +254,7 @@ class PromptLexiconViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(exporting = true) }
             val groups = runCatching {
-                workflowRepository.listTemplates().flatMap { it.promptTagGroups }
+                promptTagGroupRepository.ensureLoaded()
             }.getOrDefault(emptyList())
             repository.exportTagGroups(uri, groups)
                 .onSuccess { count ->
@@ -216,12 +282,56 @@ class PromptLexiconViewModel(
         _uiState.update { it.copy(notice = null) }
     }
 
+    fun saveTagGroup(
+        editingId: String?,
+        name: String,
+        tags: List<String>,
+    ) {
+        viewModelScope.launch {
+            promptTagGroupRepository.saveGroup(id = editingId, name = name, tags = tags)
+                .onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(notice = PromptLexiconNotice.TagGroupSaved(saved.name))
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            notice = PromptLexiconNotice.Failed(
+                                throwable.message ?: "保存标签组失败",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun deleteTagGroup(group: PromptTagGroup) {
+        viewModelScope.launch {
+            promptTagGroupRepository.deleteGroup(group.id)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(notice = PromptLexiconNotice.TagGroupDeleted(group.name))
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            notice = PromptLexiconNotice.Failed(
+                                throwable.message ?: "删除标签组失败",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 PromptLexiconViewModel(
                     repository = container.promptLexiconRepository,
-                    workflowRepository = container.workflowRepository,
+                    promptTagGroupRepository = container.promptTagGroupRepository,
                 )
             }
         }

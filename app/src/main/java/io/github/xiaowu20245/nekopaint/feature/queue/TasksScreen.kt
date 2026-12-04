@@ -24,16 +24,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -41,9 +40,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
 import io.github.xiaowu20245.nekopaint.feature.history.HistoryScreen
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
@@ -62,12 +64,17 @@ fun TasksScreen(
     onTopBarIconActionsChange: (List<NekoTopBarIconAction>) -> Unit,
     initialSegment: TasksSegment = TasksSegment.QUEUE,
 ) {
+    val context = LocalContext.current
+    val taskManager = (context.applicationContext as? NekoPaintApplication)?.container?.taskManager
+    val activeQueueCount by remember(taskManager) {
+        taskManager?.queueRemaining ?: MutableStateFlow(0)
+    }.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = initialSegment.ordinal) {
         TasksSegment.entries.size
     }
     val scope = rememberCoroutineScope()
     val selectedSegment = TasksSegment.entries[pagerState.currentPage]
-    var activeQueueCount by rememberSaveable { mutableIntStateOf(0) }
+    var historySelectionMode by remember { mutableStateOf(false) }
 
     // 两个分段的顶栏操作独立存放，避免分页切换时旧分段 onDispose 清空新分段的顶栏按钮。
     var queueActions by remember { mutableStateOf<List<NekoTopBarIconAction>>(emptyList()) }
@@ -98,9 +105,10 @@ fun TasksScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         )
 
-        // 横向滑动切换队列/历史，点击顶部切换栏同样驱动 pager。
+        // 横向滑动切换队列/历史（历史处于多选态时让位给网格滑动多选），点击顶部切换栏同样驱动 pager。
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = !(selectedSegment == TasksSegment.HISTORY && historySelectionMode),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
@@ -115,9 +123,9 @@ fun TasksScreen(
                             }
                         },
                         onOpenWorkflows = onOpenWorkflows,
+                        onOpenWorkflow = onOpenWorkflow,
                         onOpenServer = onOpenServer,
                         onTopBarIconActionsChange = { queueActions = it },
-                        onActiveCountChange = { activeQueueCount = it },
                         embeddedInTasks = true,
                     )
                 }
@@ -128,6 +136,7 @@ fun TasksScreen(
                         onOpenWorkflow = onOpenWorkflow,
                         onAskNekoI = onAskNekoI,
                         onTopBarIconActionsChange = { historyActions = it },
+                        onSelectionModeChange = { historySelectionMode = it },
                     )
                 }
             }

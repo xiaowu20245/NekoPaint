@@ -3,8 +3,10 @@ package io.github.xiaowu20245.nekopaint.data.repository
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessageKey
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
+import io.github.xiaowu20245.nekopaint.core.model.workflow.SeedStrategy
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
+import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowPresetMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,6 +25,14 @@ internal interface WorkflowSubmitSelected {
     ): WorkflowSubmitResult
 }
 
+/** 重提交时的种子处理策略。 */
+enum class ResubmitSeedMode {
+    /** 保持历史快照中的原种子（用于历史页“再次生成”等精确复现场景）。 */
+    KEEP_SNAPSHOT,
+    /** 跟随工作流模板自身设定的种子规则（随机 / 递增+1 / 固定）。 */
+    FOLLOW_TEMPLATE,
+}
+
 internal class WorkflowRetryService(
     private val templateStore: WorkflowTemplateStore,
     private val taskRecordRepository: TaskRecordRepository,
@@ -30,7 +40,10 @@ internal class WorkflowRetryService(
     private val submitSelected: WorkflowSubmitSelected,
 ) {
 
-    suspend fun resubmit(task: TaskRecord): WorkflowSubmitResult = withContext(Dispatchers.IO) {
+    suspend fun resubmit(
+        task: TaskRecord,
+        seedMode: ResubmitSeedMode = ResubmitSeedMode.KEEP_SNAPSHOT,
+    ): WorkflowSubmitResult = withContext(Dispatchers.IO) {
         if (task.values.isEmpty()) {
             return@withContext WorkflowSubmitResult.Error(
                 NekoMessage(NekoMessageKey.WORKFLOW_RECORD_NO_VALUES),
@@ -40,16 +53,39 @@ internal class WorkflowRetryService(
             ?: return@withContext WorkflowSubmitResult.Error(
                 NekoMessage(NekoMessageKey.WORKFLOW_TEMPLATE_NOT_FOUND),
             )
-        val selected = template.candidates.mapNotNull { candidate ->
+        val baseSelected = template.candidates.mapNotNull { candidate ->
             val value = task.values[candidate.id] ?: return@mapNotNull null
             if (candidate.readOnly) null else candidate.copy(value = value, selected = true)
         }
-        if (selected.isEmpty()) {
+        if (baseSelected.isEmpty()) {
             return@withContext WorkflowSubmitResult.Error(
                 NekoMessage(NekoMessageKey.WORKFLOW_PARAMS_CHANGED),
             )
         }
-        submitSelected.submit(template, selected)
+        val strategy = when (seedMode) {
+            ResubmitSeedMode.KEEP_SNAPSHOT -> SeedStrategy.FIXED
+            ResubmitSeedMode.FOLLOW_TEMPLATE -> template.seedStrategy
+        }
+        // 递增模式下，上次任务的快照已包含上一轮种子，因此重提应从 +1（runIndex=1）开始递增。
+        val runIndex = if (seedMode == ResubmitSeedMode.FOLLOW_TEMPLATE &&
+            strategy == SeedStrategy.INCREMENT
+        ) {
+            1
+        } else {
+            0
+        }
+        val selected = WorkflowPresetMatcher.applySeedForRun(
+            template = template.copy(candidates = baseSelected),
+            strategy = strategy,
+            runIndex = runIndex,
+        ).candidates
+        submitSelected.submit(
+            template = template.copy(
+                dynamicLoras = task.dynamicLoras,
+                dynamicReferenceImage = task.dynamicReferenceImage,
+            ),
+            selected = selected,
+        )
     }
 
     /**
@@ -124,7 +160,10 @@ internal class WorkflowRetryService(
             )
         }
         submitSelected.submit(
-            template = template,
+            template = template.copy(
+                dynamicLoras = current.dynamicLoras,
+                dynamicReferenceImage = current.dynamicReferenceImage,
+            ),
             selected = selected,
             context = SubmissionRunContext(
                 runIndex = 0,

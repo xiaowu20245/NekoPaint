@@ -2,7 +2,6 @@ package io.github.xiaowu20245.nekopaint.feature.history
 
 import android.content.ClipData
 import android.content.Intent
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,14 +57,13 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
-import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarMenuItem
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConnectionStatus
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoStatusMapper
 import io.github.xiaowu20245.nekopaint.core.ui.component.icon
 import io.github.xiaowu20245.nekopaint.core.ui.component.label
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
-import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.workflow.ImageWorkflowTarget
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -82,6 +76,7 @@ fun HistoryScreen(
     onOpenWorkflow: (String) -> Unit = {},
     onAskNekoI: (String) -> Unit = {},
     onTopBarIconActionsChange: (List<NekoTopBarIconAction>) -> Unit = {},
+    onSelectionModeChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -95,13 +90,21 @@ fun HistoryScreen(
     val scope = rememberCoroutineScope()
 
     var showClearConfirm by remember { mutableStateOf(false) }
+    var searchVisible by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var activeSheetEntry by remember { mutableStateOf<Pair<HistoryEntry, Int>?>(null) }
-    var lightboxTarget by remember { mutableStateOf<Pair<HistoryEntry, HistoryImage>?>(null) }
+    var lightboxSession by remember { mutableStateOf<LightboxSession?>(null) }
     var actionTarget by remember { mutableStateOf<Pair<HistoryEntry, HistoryImage>?>(null) }
     var pendingDeletePromptId by remember { mutableStateOf<String?>(null) }
+    var sendWorkflowImage by remember { mutableStateOf<HistoryImage?>(null) }
+    var sendWorkflowTargets by remember { mutableStateOf<List<ImageWorkflowTarget>?>(null) }
+    val openSendWorkflow: (HistoryImage) -> Unit = { image ->
+        sendWorkflowImage = image
+        sendWorkflowTargets = null
+        viewModel.loadImageWorkflowTargets { sendWorkflowTargets = it }
+    }
 
     val exportResultTemplate = stringResource(R.string.history_export_result)
     val refillFailedTemplate = stringResource(R.string.history_refill_failed)
@@ -120,6 +123,7 @@ fun HistoryScreen(
                             R.string.image_save_failed,
                             notice.message,
                         )
+                        SaveNotice.Cooldown -> resources.getString(R.string.image_save_cooldown)
                     }
                     snackbarHostState.showSnackbar(message)
                 }
@@ -168,35 +172,14 @@ fun HistoryScreen(
     val readOnlyNoticeTemplate = stringResource(R.string.history_host_readonly_notice)
     val activeHost = remember(state.hosts) { state.hosts.firstOrNull { it.active } }
     val activeServerIds = remember(activeHost) { activeHost?.serverIds.orEmpty() }
-    val hostByServerId = remember(state.hosts) {
-        buildMap<String, HistoryHost> {
-            state.hosts.forEach { host ->
-                host.serverIds.forEach { serverId -> put(serverId, host) }
-            }
-        }
-    }
-    val hostDisplayNames = remember(state.hosts) {
-        buildMap<String, String> {
-            state.hosts.forEach { host ->
-                val displayName = if (host.aliasCount > 1) {
-                    "${host.name} +${host.aliasCount - 1}"
-                } else {
-                    host.name
-                }
-                host.serverIds.forEach { serverId -> put(serverId, displayName) }
-            }
-        }
+    val (hostByServerId, hostDisplayNames) = remember(state.hosts) {
+        HistoryHostBuilder.buildHostMaps(state.hosts)
     }
     val hostSimpleName: (String) -> String = { serverId ->
         hostByServerId[serverId]?.name ?: serverId.take(8)
     }
     val hostDisplayName: (String) -> String = { serverId ->
-        val host = hostByServerId[serverId]
-        when {
-            host == null -> serverId.take(8)
-            host.aliasCount > 1 -> "${host.name} +${host.aliasCount - 1}"
-            else -> host.name
-        }
+        hostDisplayNames[serverId] ?: serverId.take(8)
     }
     val activeHostName = activeHost?.name ?: hostSimpleName(state.activeServerId)
     val isOperable: (String) -> Boolean = { serverId ->
@@ -213,6 +196,12 @@ fun HistoryScreen(
     LaunchedEffect(state.activeServerId, state.selectedHostId) {
         selectionMode = false
         selectedIds = emptySet()
+    }
+    LaunchedEffect(selectionMode) {
+        onSelectionModeChange(selectionMode)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSelectionModeChange(false) }
     }
 
     LaunchedEffect(lifecycleOwner, state.connection) {
@@ -239,22 +228,36 @@ fun HistoryScreen(
             state.entries.filter { it.serverId in selectedHost.serverIds }
         }
     }
-    val filteredEntries = remember(hostFilteredEntries, state.filter) {
-        when (state.filter) {
-            HistoryFilter.ALL -> hostFilteredEntries
-            HistoryFilter.OUTPUTS -> hostFilteredEntries.filter { entry ->
-                entry.images.any { it.type == "output" }
-            }
-            HistoryFilter.TEMP -> hostFilteredEntries.filter { entry ->
-                entry.images.any { it.type == "temp" }
-            }
-        }
+    val tasksById = remember(state.tasks) {
+        state.tasks.associateBy { it.promptId }
+    }
+    val favoriteCount = remember(hostFilteredEntries, state.favoritePromptIds) {
+        hostFilteredEntries.count { it.promptId in state.favoritePromptIds }
+    }
+    val filteredEntries = remember(
+        hostFilteredEntries,
+        tasksById,
+        state.filter,
+        state.favoritePromptIds,
+        state.searchQuery,
+    ) {
+        HistorySearchPolicy.filterEntries(
+            entries = hostFilteredEntries,
+            tasksById = tasksById,
+            filter = state.filter,
+            favoriteIds = state.favoritePromptIds,
+            query = state.searchQuery,
+        )
     }
     val showTempImages = HistoryVisibilityPolicy.effectiveShowTemp(
         filter = state.filter,
         globalShowTemp = state.showTempPreviews,
     )
     val tempSwitchEnabled = HistoryVisibilityPolicy.isTempSwitchEnabled(state.filter)
+    val showHostBadge = HistoryVisibilityPolicy.shouldShowHostBadge(
+        hostCount = state.hosts.size,
+        selectedHostId = state.selectedHostId,
+    )
     val activeHostEntries = remember(state.entries, activeServerIds) {
         state.entries.filter { isOperable(it.serverId) }
     }
@@ -272,13 +275,16 @@ fun HistoryScreen(
         }
     }
 
-    val tasksById = remember(state.tasks) {
-        state.tasks.associateBy { it.promptId }
+    val openLightboxForImage: (HistoryEntry, HistoryImage) -> Unit = { entry, image ->
+        lightboxSession = HistoryLightboxPolicy.buildSession(
+            entries = filteredEntries,
+            showTempImages = showTempImages,
+            targetEntry = entry,
+            targetImage = image,
+        )
     }
     val openLightbox: (HistoryEntry, Int) -> Unit = { entry, index ->
-        entry.visibleImages(showTempImages)
-            .getOrNull(index)
-            ?.let { lightboxTarget = entry to it }
+        entry.visibleImages(showTempImages).getOrNull(index)?.let { openLightboxForImage(entry, it) }
     }
     val enterSelection: (HistoryEntry) -> Unit = { entry ->
         if (!isOperable(entry.serverId)) {
@@ -337,6 +343,7 @@ fun HistoryScreen(
 
     val canClearHistory = activeHostEntries.isNotEmpty()
     val canLoadMore = selectedHost == null || selectedHost.active
+    val searchDescription = stringResource(R.string.history_search_action)
     val refreshDescription = stringResource(R.string.history_refresh)
     val moreDescription = stringResource(R.string.history_more_actions)
     val batchSelectLabel = stringResource(R.string.history_batch_select)
@@ -349,6 +356,7 @@ fun HistoryScreen(
     val selectAllDescription = stringResource(
         if (allSelected) R.string.history_deselect_all else R.string.history_select_all,
     )
+    val searchActiveTint = MaterialTheme.colorScheme.primary
     val deleteTint = if (selectedIds.isNotEmpty()) {
         MaterialTheme.colorScheme.error
     } else {
@@ -371,6 +379,7 @@ fun HistoryScreen(
             HistoryViewMode.COMPACT -> R.string.history_view_compact
         },
     )
+    val searchActive = searchVisible || state.searchQuery.isNotBlank()
     DisposableEffect(
         selectionMode,
         selectedIds,
@@ -383,97 +392,86 @@ fun HistoryScreen(
         state.refreshing,
         state.viewMode,
         viewSwitchDescription,
+        searchActive,
     ) {
-        val actions = buildList {
-            if (selectionMode) {
-                // 多选操作全部收纳到顶栏右上角，底部不再有任何浮层。
-                addAll(
-                    historySelectionActions(
-                        allSelected = allSelected,
-                        selectedIds = selectedIds,
-                        exporting = state.exporting,
-                        deleting = state.deletingPromptIds.isNotEmpty(),
-                        selectAllDescription = selectAllDescription,
-                        exportDescription = exportDescription,
-                        deleteDescription = deleteDescription,
-                        deleteTint = deleteTint,
-                        doneLabel = doneLabel,
-                        doneDescription = doneDescription,
-                        onToggleAll = {
-                            selectedIds = HistorySelectionPolicy.toggleAll(
-                                selected = selectedIds,
-                                selectable = selectableIds,
-                            )
-                        },
-                        onExport = {
-                            val selectedImages = filteredEntries
-                                .filter { it.promptId in selectedIds }
-                                .flatMap { it.visibleImages(showTempImages) }
-                            viewModel.exportImages(selectedImages) { success, _ ->
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        String.format(exportResultTemplate, success),
-                                    )
-                                }
-                            }
-                        },
-                        onDelete = { showBatchDeleteConfirm = true },
-                        onDone = {
-                            selectionMode = false
-                            selectedIds = emptySet()
-                        },
-                    ),
+        val actions = buildHistoryTopBarActions(
+            selectionMode = selectionMode,
+            allSelected = allSelected,
+            selectedIds = selectedIds,
+            exporting = state.exporting,
+            deleting = state.deletingPromptIds.isNotEmpty(),
+            refreshing = state.refreshing,
+            searchActive = searchActive,
+            selectableNotEmpty = selectableEntries.isNotEmpty(),
+            canClearHistory = canClearHistory,
+            viewSwitchIcon = viewSwitchIcon,
+            viewSwitchDescription = viewSwitchDescription,
+            searchDescription = searchDescription,
+            refreshDescription = refreshDescription,
+            moreDescription = moreDescription,
+            batchSelectLabel = batchSelectLabel,
+            clearAllLabel = clearAllLabel,
+            selectAllDescription = selectAllDescription,
+            exportDescription = exportDescription,
+            deleteDescription = deleteDescription,
+            deleteTint = deleteTint,
+            searchActiveTint = searchActiveTint,
+            doneLabel = doneLabel,
+            doneDescription = doneDescription,
+            onToggleAll = {
+                selectedIds = HistorySelectionPolicy.toggleAll(
+                    selected = selectedIds,
+                    selectable = selectableIds,
                 )
-            } else {
-                // 普通模式：单一视图循环 + 刷新 + 更多
-                add(
-                    NekoTopBarIconAction(
-                        icon = viewSwitchIcon,
-                        contentDescription = viewSwitchDescription,
-                        onClick = { viewModel.setViewMode(nextViewMode) },
-                    ),
-                )
-                add(
-                    NekoTopBarIconAction(
-                        icon = Icons.Outlined.Refresh,
-                        contentDescription = refreshDescription,
-                        enabled = !state.refreshing,
-                        onClick = viewModel::refresh,
-                    ),
-                )
-                add(
-                    NekoTopBarIconAction(
-                        icon = Icons.Outlined.MoreVert,
-                        contentDescription = moreDescription,
-                        menuItems = buildList {
-                            add(
-                                NekoTopBarMenuItem(
-                                    label = batchSelectLabel,
-                                    enabled = selectableEntries.isNotEmpty(),
-                                    icon = Icons.Outlined.Check,
-                                    onClick = {
-                                        selectionMode = true
-                                        selectedIds = emptySet()
-                                    },
-                                ),
-                            )
-                            if (canClearHistory) {
-                                add(
-                                    NekoTopBarMenuItem(
-                                        label = clearAllLabel,
-                                        destructive = true,
-                                        icon = Icons.Outlined.Delete,
-                                        onClick = { showClearConfirm = true },
-                                    ),
-                                )
-                            }
-                        },
-                    ),
-                )
-            }
-        }
+            },
+            onExport = {
+                val selectedImages = filteredEntries
+                    .filter { it.promptId in selectedIds }
+                    .flatMap { it.visibleImages(showTempImages) }
+                viewModel.exportImages(selectedImages) { success, _ ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            String.format(exportResultTemplate, success),
+                        )
+                    }
+                }
+            },
+            onDeleteSelected = { showBatchDeleteConfirm = true },
+            onDoneSelection = {
+                selectionMode = false
+                selectedIds = emptySet()
+            },
+            onSwitchView = { viewModel.setViewMode(nextViewMode) },
+            onToggleSearch = {
+                if (searchVisible) {
+                    searchVisible = false
+                    viewModel.setSearchQuery("")
+                } else {
+                    searchVisible = true
+                }
+            },
+            onRefresh = viewModel::refresh,
+            onStartSelection = {
+                selectionMode = true
+                selectedIds = emptySet()
+            },
+            onRequestClear = { showClearConfirm = true },
+        )
         onTopBarIconActionsChange(actions)
         onDispose { onTopBarIconActionsChange(emptyList()) }
+    }
+
+    val snackbarLayer = HistorySnackbarLayerPolicy.activeLayer(
+        hasActionSheet = actionTarget != null,
+        hasLightbox = lightboxSession != null,
+        hasDetailSheet = activeSheetEntry != null,
+    )
+    var previousSnackbarLayer by remember { mutableStateOf(snackbarLayer) }
+    LaunchedEffect(snackbarLayer) {
+        if (HistorySnackbarLayerPolicy.shouldDismissOnTransition(previousSnackbarLayer, snackbarLayer)) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+        previousSnackbarLayer = snackbarLayer
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -482,6 +480,7 @@ fun HistoryScreen(
             HistorySubHeader(
                 filter = state.filter,
                 totalCount = hostFilteredEntries.size,
+                favoriteCount = favoriteCount,
                 selectedCount = if (selectionMode) selectedIds.size else null,
                 hosts = state.hosts,
                 selectedHostId = state.selectedHostId,
@@ -491,6 +490,16 @@ fun HistoryScreen(
                 onFilterChange = viewModel::setFilter,
                 onShowTempChange = viewModel::setShowTempPreviews,
             )
+            if (searchVisible || state.searchQuery.isNotEmpty()) {
+                HistorySearchBar(
+                    query = state.searchQuery,
+                    onQueryChange = viewModel::setSearchQuery,
+                    onClose = {
+                        searchVisible = false
+                        viewModel.setSearchQuery("")
+                    },
+                )
+            }
 
             val errorMessage = state.error?.asString()
             val connectionStatus = NekoStatusMapper.connection(
@@ -548,6 +557,17 @@ fun HistoryScreen(
                 modifier = Modifier.weight(1f),
             ) {
             if (filteredEntries.isEmpty()) {
+                val (emptyTitle, emptySubtitle) = when {
+                    state.searchQuery.isNotBlank() ->
+                        stringResource(R.string.history_search_empty) to
+                            stringResource(R.string.history_search_hint)
+                    state.filter == HistoryFilter.FAVORITES ->
+                        stringResource(R.string.history_favorites_empty) to
+                            stringResource(R.string.history_empty_desc)
+                    else ->
+                        stringResource(R.string.history_empty) to
+                            stringResource(R.string.history_empty_desc)
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(24.dp),
@@ -557,6 +577,8 @@ fun HistoryScreen(
                     item {
                         EmptyHistory(
                             loading = state.refreshing,
+                            emptyTitle = emptyTitle,
+                            emptySubtitle = emptySubtitle,
                         )
                     }
                 }
@@ -569,6 +591,7 @@ fun HistoryScreen(
                                 tasksById = tasksById,
                                 hostNames = hostDisplayNames,
                                 activeServerIds = activeServerIds,
+                                favoritePromptIds = state.favoritePromptIds,
                                 showTempPreviews = showTempImages,
                                 selectionMode = selectionMode,
                                 selectedIds = selectedIds,
@@ -592,11 +615,16 @@ fun HistoryScreen(
                                 tasksById = tasksById,
                                 hostNames = hostDisplayNames,
                                 activeServerIds = activeServerIds,
+                                favoritePromptIds = state.favoritePromptIds,
+                                showHostBadge = showHostBadge,
                                 showTempPreviews = showTempImages,
                                 selectionMode = selectionMode,
                                 selectedIds = selectedIds,
+                                selectableIds = selectableIds,
+                                onEnterSelection = enterSelection,
                                 onToggleSelect = toggleSelection,
-                                onLongClick = enterSelection,
+                                onUpdateSelectedIds = { selectedIds = it },
+                                onReadOnlyNotify = notifyReadOnly,
                                 onOpenSheet = { entry, imageIndex ->
                                     activeSheetEntry = entry to imageIndex
                                 },
@@ -612,12 +640,17 @@ fun HistoryScreen(
                                 entries = filteredEntries,
                                 hostNames = hostDisplayNames,
                                 activeServerIds = activeServerIds,
+                                favoritePromptIds = state.favoritePromptIds,
+                                showHostBadge = showHostBadge,
                                 showTempPreviews = showTempImages,
                                 selectionMode = selectionMode,
                                 selectedIds = selectedIds,
+                                selectableIds = selectableIds,
+                                onEnterSelection = enterSelection,
                                 onToggleSelect = toggleSelection,
+                                onUpdateSelectedIds = { selectedIds = it },
+                                onReadOnlyNotify = notifyReadOnly,
                                 onOpenLightbox = openLightbox,
-                                onLongClick = enterSelection,
                                 hasMore = state.hasMoreHistory && canLoadMore,
                                 loadingMore = state.loadingMoreHistory && canLoadMore,
                                 onLoadMore = viewModel::loadMoreHistory,
@@ -629,12 +662,12 @@ fun HistoryScreen(
             }
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(16.dp),
-        )
+        if (snackbarLayer == HistorySnackbarLayer.SCREEN) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            )
+        }
     }
 
     // ModalBottomSheet Parameter Drawer
@@ -655,13 +688,10 @@ fun HistoryScreen(
                 image = selectedImage,
                 hostName = hostDisplayName(entry.serverId),
                 isActiveHost = isOperable(entry.serverId),
+                snackbarHostState = snackbarHostState.takeIf { snackbarLayer == HistorySnackbarLayer.DETAIL_SHEET },
                 onSaveImage = viewModel::saveImage,
-                onImageClick = { image ->
-                    lightboxTarget = entry to image
-                },
-                onImageLongPress = { image ->
-                    actionTarget = entry to image
-                },
+                onImageClick = { image -> openLightboxForImage(entry, image) },
+                onImageLongPress = { image -> actionTarget = entry to image },
                 onRefillWorkflow = { t ->
                     activeSheetEntry = null
                     refillWorkflow(t)
@@ -670,27 +700,28 @@ fun HistoryScreen(
                     activeSheetEntry = null
                     openDetail(entry)
                 },
-                onAskNekoI = {
-                    askNekoI(entry)
-                },
+                onAskNekoI = { askNekoI(entry) },
                 onCopyPrompt = { text ->
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("prompt", text))
-                    scope.launch {
-                        snackbarHostState.showSnackbar(promptCopiedMessage)
-                    }
+                    copyPromptToClipboard(context, text, scope, snackbarHostState, promptCopiedMessage)
                 },
             )
         }
     }
 
-    lightboxTarget?.let { (entry, image) ->
+    lightboxSession?.let { session ->
         HistoryLightboxDialog(
-            image = image,
-            onDismiss = { lightboxTarget = null },
-            onSaveImage = { viewModel.saveImage(image) },
-            onShareImage = { viewModel.shareImage(image) },
-            onMore = { actionTarget = entry to image },
+            session = session,
+            savingImageUrl = state.savingImageUrl,
+            sharingImageUrl = state.sharingImageUrl,
+            recentlySavedImageUrl = state.recentlySavedImageUrl,
+            snackbarHostState = snackbarHostState.takeIf { snackbarLayer == HistorySnackbarLayer.LIGHTBOX },
+            onDismiss = { lightboxSession = null },
+            onSaveImage = viewModel::saveImage,
+            onShareImage = viewModel::shareImage,
+            onSendToWorkflow = openSendWorkflow,
+            favoritePromptIds = state.favoritePromptIds,
+            onToggleFavorite = { entry -> viewModel.toggleFavorite(entry.promptId) },
+            onMore = { item -> actionTarget = item.entry to item.image },
         )
     }
 
@@ -701,91 +732,67 @@ fun HistoryScreen(
         HistoryImageActionSheet(
             onDismiss = { actionTarget = null },
             canDelete = isOperable(entry.serverId),
-            onSaveImage = {
+            isFavorite = entry.promptId in state.favoritePromptIds,
+            snackbarHostState = snackbarHostState.takeIf { snackbarLayer == HistorySnackbarLayer.ACTION_SHEET },
+            onSaveImage = { actionTarget = null; viewModel.saveImage(image) },
+            onShareImage = { actionTarget = null; viewModel.shareImage(image) },
+            onSendToWorkflow = {
                 actionTarget = null
-                viewModel.saveImage(image)
+                openSendWorkflow(image)
             },
-            onShareImage = {
-                actionTarget = null
-                viewModel.shareImage(image)
-            },
+            onToggleFavorite = { viewModel.toggleFavorite(entry.promptId) },
             onCopyPrompt = {
                 actionTarget = null
                 if (promptText.isNotBlank()) {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("prompt", promptText))
-                    scope.launch { snackbarHostState.showSnackbar(promptCopiedMessage) }
+                    copyPromptToClipboard(context, promptText, scope, snackbarHostState, promptCopiedMessage)
                 }
             },
             onDelete = {
-                actionTarget = null
-                activeSheetEntry = null
-                lightboxTarget = null
+                actionTarget = null; activeSheetEntry = null; lightboxSession = null
                 pendingDeletePromptId = entry.promptId
             },
         )
     }
 
-    pendingDeletePromptId?.let { promptId ->
-        NekoConfirmDialog(
-            title = stringResource(R.string.history_delete_title),
-            message = stringResource(R.string.history_delete_message),
-            confirmLabel = stringResource(R.string.history_delete),
-            onConfirm = {
-                pendingDeletePromptId = null
-                viewModel.deleteHistory(promptId)
+    sendWorkflowImage?.let { image ->
+        HistorySendToWorkflowSheet(
+            image = image,
+            targets = sendWorkflowTargets,
+            onSelectTarget = { target ->
+                sendWorkflowImage = null
+                activeSheetEntry = null
+                lightboxSession = null
+                viewModel.sendImageToWorkflow(target, image, onOpenWorkflow)
             },
-            onDismiss = { pendingDeletePromptId = null },
+            onDismiss = { sendWorkflowImage = null },
         )
     }
 
-    if (showClearConfirm) {
-        NekoConfirmDialog(
-            title = stringResource(R.string.history_clear_title),
-            message = stringResource(R.string.history_clear_message_host, activeHostName),
-            confirmLabel = stringResource(R.string.history_clear),
-            onConfirm = {
-                showClearConfirm = false
-                selectionMode = false
-                selectedIds = emptySet()
-                viewModel.clearHistory()
-            },
-            onDismiss = { showClearConfirm = false },
-        )
-    }
-
-    if (showBatchDeleteConfirm) {
-        NekoConfirmDialog(
-            title = stringResource(
-                R.string.history_delete_selected_title,
-                selectedIds.size,
-            ),
-            message = stringResource(R.string.history_delete_message),
-            confirmLabel = stringResource(R.string.history_delete),
-            onConfirm = {
-                val ids = selectedIds
-                showBatchDeleteConfirm = false
-                selectionMode = false
-                selectedIds = emptySet()
-                viewModel.deleteHistory(ids)
-            },
-            onDismiss = { showBatchDeleteConfirm = false },
-        )
-    }
-}
-
-@Preview(showBackground = true, widthDp = 412, heightDp = 800)
-@Composable
-private fun HistoryEmptyPreview() {
-    NekoPaintTheme {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            EmptyHistory(loading = false)
-        }
-    }
+    HistoryConfirmDialogs(
+        pendingDeletePromptId = pendingDeletePromptId,
+        onConfirmDeleteSingle = { promptId ->
+            pendingDeletePromptId = null
+            viewModel.deleteHistory(promptId)
+        },
+        onDismissDeleteSingle = { pendingDeletePromptId = null },
+        showClearConfirm = showClearConfirm,
+        activeHostName = activeHostName,
+        onConfirmClear = {
+            showClearConfirm = false
+            selectionMode = false
+            selectedIds = emptySet()
+            viewModel.clearHistory()
+        },
+        onDismissClear = { showClearConfirm = false },
+        showBatchDeleteConfirm = showBatchDeleteConfirm,
+        selectedCount = selectedIds.size,
+        onConfirmBatchDelete = {
+            val ids = selectedIds
+            showBatchDeleteConfirm = false
+            selectionMode = false
+            selectedIds = emptySet()
+            viewModel.deleteHistory(ids)
+        },
+        onDismissBatchDelete = { showBatchDeleteConfirm = false },
+    )
 }

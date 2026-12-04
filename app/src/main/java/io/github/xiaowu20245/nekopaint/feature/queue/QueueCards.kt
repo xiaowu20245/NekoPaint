@@ -296,7 +296,7 @@ internal fun RunningCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (metrics.showNodeProgress && value != null && max != null) {
-                            val percent = ((value / max) * 100).roundToInt()
+                            val percent = ((value / max).coerceIn(0.0, 1.0) * 100).roundToInt()
                             Text(
                                 text = stringResource(
                                     R.string.queue_progress_steps,

@@ -160,6 +160,47 @@ class QueueMapperTest {
         assertTrue(entry.images.isEmpty())
     }
 
+    @Test
+    fun mapsNonImageOutputsForVideoAudioThreeDAndText() {
+        val payload = """
+            {
+              "p4": {
+                "outputs": {
+                  "10": {"gifs": [{"filename": "anim_001.mp4", "subfolder": "", "type": "output"}]},
+                  "11": {"audio": [{"filename": "bgm_001.flac", "subfolder": "", "type": "output"}]},
+                  "12": {"3d": [{"filename": "mesh_001.glb", "subfolder": "", "type": "output"}]},
+                  "13": {"text": ["Hello ComfyUI text output"]},
+                  "14": {"files": [{"filename": "clip_002.webm", "subfolder": "", "type": "output"}]}
+                },
+                "status": {"status_str": "success", "completed": true, "messages": []}
+              }
+            }
+        """.trimIndent()
+
+        val entry = QueueMapper.toHistoryEntries(
+            json.decodeFromString<Map<String, HistoryItemDto>>(payload),
+            BASE_URL,
+        ).single()
+
+        assertTrue(entry.images.isEmpty())
+        assertEquals(5, entry.otherOutputs.size)
+        assertEquals(
+            listOf(
+                io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryOutputKind.VIDEO,
+                io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryOutputKind.AUDIO,
+                io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryOutputKind.THREE_D,
+                io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryOutputKind.TEXT,
+                io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryOutputKind.VIDEO,
+            ),
+            entry.otherOutputs.map { it.kind },
+        )
+        assertEquals("anim_001.mp4", entry.otherOutputs[0].label)
+        assertEquals("bgm_001.flac", entry.otherOutputs[1].label)
+        assertEquals("mesh_001.glb", entry.otherOutputs[2].label)
+        assertEquals("Hello ComfyUI text output", entry.otherOutputs[3].label)
+        assertEquals("clip_002.webm", entry.otherOutputs[4].label)
+    }
+
     private companion object {
         const val BASE_URL = "http://127.0.0.1:8188/"
     }

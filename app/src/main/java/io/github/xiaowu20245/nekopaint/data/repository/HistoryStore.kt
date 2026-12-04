@@ -77,6 +77,25 @@ class HistoryStore private constructor(
         }
     }
 
+    /** 同机更换地址后重写该服务器本地缓存历史的图片 URL，仅在内容有变化时写盘。 */
+    suspend fun rewriteImageUrls(serverId: String, baseUrl: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val file = fileFor(serverId)
+            if (!file.exists()) return@withLock
+            val existing = runCatching {
+                json.decodeFromString<List<HistoryEntry>>(file.readText())
+                    .map { entry -> entry.copy(serverId = serverId) }
+            }.getOrDefault(emptyList())
+            val rewritten = HistoryImageUrlRewriter.rewrite(existing, baseUrl)
+            if (rewritten != existing) {
+                AtomicFileWriter.writeText(
+                    target = file,
+                    text = json.encodeToString(rewritten.take(MAX_HISTORY_ARCHIVE_ENTRIES)),
+                )
+            }
+        }
+    }
+
     private fun fileFor(serverId: String): File {
         val dir = File(rootDir, "$serverId/history")
         if (serverId == ServerConfigStore.DEFAULT_SERVER_ID &&

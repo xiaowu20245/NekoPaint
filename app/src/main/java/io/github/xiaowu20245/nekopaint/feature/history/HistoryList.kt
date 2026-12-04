@@ -1,9 +1,7 @@
 package io.github.xiaowu20245.nekopaint.feature.history
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +10,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,14 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -43,9 +34,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,10 +47,8 @@ import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryEntry
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
-import io.github.xiaowu20245.nekopaint.core.ui.component.icon
-import io.github.xiaowu20245.nekopaint.core.ui.component.label
+import io.github.xiaowu20245.nekopaint.core.ui.component.nekoVerticalScrollbar
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
-import java.util.Date
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
@@ -72,6 +58,7 @@ internal fun TimelineBatchView(
     tasksById: Map<String, TaskRecord>,
     hostNames: Map<String, String>,
     activeServerIds: Set<String>,
+    favoritePromptIds: Set<String> = emptySet(),
     showTempPreviews: Boolean,
     selectionMode: Boolean,
     selectedIds: Set<String>,
@@ -92,30 +79,40 @@ internal fun TimelineBatchView(
     val grouped = remember(entries, todayLabel, yesterdayLabel, earlierLabel) {
         entries.groupBy {
             formatDateGroup(it.timestamp, todayLabel, yesterdayLabel, earlierLabel)
-        }
+        }.entries.toList()
     }
 
+    val listState = rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .nekoVerticalScrollbar(
+                state = listState,
+                topPadding = 8.dp,
+                bottomPadding = 24.dp,
+            ),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        grouped.forEach { (dateGroup, groupEntries) ->
+        grouped.forEachIndexed { groupIndex, (dateGroup, groupEntries) ->
             item(key = "header_$dateGroup") {
-                Text(
-                    text = dateGroup,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                HistoryDateGroupHeader(
+                    title = dateGroup,
+                    countLabel = stringResource(R.string.history_group_entry_count, groupEntries.size),
+                    topPadding = if (groupIndex == 0) 2.dp else 8.dp,
                 )
             }
 
             items(groupEntries, key = { "${it.serverId}_${it.promptId}" }) { entry ->
                 val task = tasksById[entry.promptId]
                 val selected = entry.promptId in selectedIds
-                val images = entry.visibleImages(showTempPreviews)
-                val metadata = HistoryMetadataExtractor.extract(task, entry)
+                val images = remember(entry, showTempPreviews) {
+                    entry.visibleImages(showTempPreviews)
+                }
+                val metadata = remember(task, entry) {
+                    HistoryMetadataExtractor.extract(task, entry)
+                }
                 val isActiveHost = entry.serverId in activeServerIds
 
                 TimelineBatchCard(
@@ -125,6 +122,7 @@ internal fun TimelineBatchView(
                     metadata = metadata,
                     hostName = hostNames[entry.serverId] ?: entry.serverId.take(8),
                     isActiveHost = isActiveHost,
+                    favorite = entry.promptId in favoritePromptIds,
                     selected = selected,
                     selectionMode = selectionMode,
                     onClick = {
@@ -189,6 +187,7 @@ private fun TimelineBatchCard(
     metadata: ExtractedTaskMetadata,
     hostName: String,
     isActiveHost: Boolean,
+    favorite: Boolean = false,
     selected: Boolean,
     selectionMode: Boolean,
     onClick: () -> Unit,
@@ -264,6 +263,16 @@ private fun TimelineBatchCard(
                     }
                 }
 
+                if (favorite) {
+                    Icon(
+                        imageVector = NekoIcons.StarFilled,
+                        contentDescription = null,
+                        tint = Color(0xFFF5B400),
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(16.dp),
+                    )
+                }
                 StatusBadge(status = entry.status)
             }
 
@@ -296,6 +305,7 @@ private fun TimelineBatchCard(
                                     R.string.history_image_description,
                                     image.filename,
                                 ),
+                                thumbnailPx = 384,
                             )
 
                             // Type tag: "成图" / "草稿"
@@ -316,6 +326,39 @@ private fun TimelineBatchCard(
                                 )
                             }
                         }
+                    }
+                }
+            } else if (entry.otherOutputs.isNotEmpty()) {
+                val summary = nonImageOutputSummary(entry.otherOutputs).orEmpty()
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(NekoRadius.md),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        entry.otherOutputs.take(2).forEach { output ->
+                            Text(
+                                text = "${historyOutputKindLabel(output.kind)} · ${output.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.history_non_image_pc_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -431,363 +474,6 @@ private fun ParamPill(label: String, value: String) {
         )
     }
 }
-
-// ---------------- VIEW B: MEDIA-FIRST GRID ----------------
-
-@Composable
-internal fun GalleryGridView(
-    entries: List<HistoryEntry>,
-    tasksById: Map<String, TaskRecord>,
-    hostNames: Map<String, String>,
-    activeServerIds: Set<String>,
-    showTempPreviews: Boolean,
-    selectionMode: Boolean,
-    selectedIds: Set<String>,
-    onToggleSelect: (HistoryEntry) -> Unit,
-    onLongClick: (HistoryEntry) -> Unit,
-    onOpenSheet: (HistoryEntry, Int) -> Unit,
-    onOpenLightbox: (HistoryEntry, Int) -> Unit,
-    hasMore: Boolean,
-    loadingMore: Boolean,
-    onLoadMore: () -> Unit,
-) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        items(entries, key = { "${it.serverId}_${it.promptId}" }) { entry ->
-            val task = tasksById[entry.promptId]
-            val selected = entry.promptId in selectedIds
-            val images = entry.visibleImages(showTempPreviews)
-            val firstImage = images.firstOrNull()
-            val metadata = HistoryMetadataExtractor.extract(task, entry)
-
-            GalleryGridCard(
-                entry = entry,
-                task = task,
-                image = firstImage,
-                metadata = metadata,
-                hostName = hostNames[entry.serverId] ?: entry.serverId.take(8),
-                isActiveHost = entry.serverId in activeServerIds,
-                selected = selected,
-                selectionMode = selectionMode,
-                onClick = {
-                    if (selectionMode) {
-                        onToggleSelect(entry)
-                    } else {
-                        onOpenSheet(entry, 0)
-                    }
-                },
-                onLongClick = { onLongClick(entry) },
-                onImageClick = {
-                    if (selectionMode) {
-                        onToggleSelect(entry)
-                    } else {
-                        onOpenLightbox(entry, 0)
-                    }
-                },
-            )
-        }
-
-        if (hasMore || loadingMore) {
-            item(span = { GridItemSpan(2) }) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    OutlinedButton(
-                        onClick = onLoadMore,
-                        enabled = !loadingMore,
-                        shape = NekoShape.pill,
-                    ) {
-                        if (loadingMore) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(
-                            stringResource(
-                                if (loadingMore) R.string.history_loading_more else R.string.history_load_more,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GalleryGridCard(
-    entry: HistoryEntry,
-    task: TaskRecord?,
-    image: HistoryImage?,
-    metadata: ExtractedTaskMetadata,
-    hostName: String,
-    isActiveHost: Boolean,
-    selected: Boolean,
-    selectionMode: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onImageClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(NekoRadius.mdPlus),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.surfaceContainer,
-        ),
-    ) {
-        Column {
-            // Large Top Image
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(topStart = NekoRadius.mdPlus, topEnd = NekoRadius.mdPlus))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable(onClick = onImageClick),
-            ) {
-                if (image?.url != null) {
-                    HistorySubcomposeImage(
-                        url = image.url,
-                        modifier = Modifier.fillMaxSize(),
-                        imageDescription = stringResource(
-                            R.string.history_image_description,
-                            image.filename,
-                        ),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.history_no_images),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                // Top Left Host Badge
-                HostBadge(
-                    hostName = hostName,
-                    active = isActiveHost,
-                    overlay = true,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .widthIn(max = 124.dp),
-                )
-
-                // Top Right Selection Checkbox
-                if (selectionMode) {
-                    Checkbox(
-                        checked = selected,
-                        onCheckedChange = { onClick() },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = MaterialTheme.colorScheme.primary,
-                            uncheckedColor = Color.White,
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp),
-                    )
-                }
-
-                // Bottom Right Tag: "成图" / "草稿"
-                if (image != null) {
-                    Surface(
-                        shape = RoundedCornerShape(NekoRadius.xxs),
-                        color = if (image.type == "output") Color.Black.copy(alpha = 0.65f)
-                        else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp),
-                    ) {
-                        Text(
-                            text = if (image.type == "output") stringResource(R.string.history_tag_output)
-                            else stringResource(R.string.history_tag_temp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (image.type == "output") Color.White else MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-
-            // Card Bottom Details
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = task?.templateName ?: shortId(entry.promptId),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                val prompt = metadata.prompt ?: HistoryMetadataExtractor.extractPrompt(task, null)
-                if (!prompt.isNullOrBlank()) {
-                    Text(
-                        text = prompt,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                entry.timestamp?.let { ts ->
-                    Text(
-                        text = formatDateTime(ts),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ---------------- VIEW C: COMPACT 3-COLUMN ALBUM ----------------
-
-@Composable
-internal fun CompactAlbumView(
-    entries: List<HistoryEntry>,
-    hostNames: Map<String, String>,
-    activeServerIds: Set<String>,
-    showTempPreviews: Boolean,
-    selectionMode: Boolean,
-    selectedIds: Set<String>,
-    onToggleSelect: (HistoryEntry) -> Unit,
-    onOpenLightbox: (HistoryEntry, Int) -> Unit,
-    onLongClick: (HistoryEntry) -> Unit,
-    hasMore: Boolean,
-    loadingMore: Boolean,
-    onLoadMore: () -> Unit,
-) {
-    // Flatten entries to individual images for high-density album
-    val flatImages = remember(entries, showTempPreviews) {
-        entries.flatMap { entry ->
-            entry.visibleImages(showTempPreviews).mapIndexed { idx, img ->
-                Triple(entry, img, idx)
-            }
-        }
-    }
-
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        items(
-            flatImages,
-            key = { (entry, image, index) ->
-                "${entry.serverId}_${entry.promptId}_${image.type}_${image.subfolder}_${image.filename}_$index"
-            },
-        ) { (entry, image, index) ->
-            val selected = entry.promptId in selectedIds
-
-            Box(
-                modifier = Modifier
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(NekoRadius.xxs))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .combinedClickable(
-                        onClick = {
-                            if (selectionMode) {
-                                onToggleSelect(entry)
-                            } else {
-                                onOpenLightbox(entry, index)
-                            }
-                        },
-                        onLongClick = { onLongClick(entry) },
-                    ),
-            ) {
-                HistorySubcomposeImage(
-                    url = image.url,
-                    modifier = Modifier.fillMaxSize(),
-                    imageDescription = stringResource(
-                        R.string.history_image_description,
-                        image.filename,
-                    ),
-                )
-
-                HostBadge(
-                    hostName = hostNames[entry.serverId] ?: entry.serverId.take(8),
-                    active = entry.serverId in activeServerIds,
-                    overlay = true,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(3.dp)
-                        .widthIn(max = 94.dp),
-                )
-
-                if (selectionMode) {
-                    Checkbox(
-                        checked = selected,
-                        onCheckedChange = { onToggleSelect(entry) },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = MaterialTheme.colorScheme.primary,
-                            uncheckedColor = Color.White,
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(2.dp),
-                    )
-                }
-            }
-        }
-
-        if (hasMore || loadingMore) {
-            item(span = { GridItemSpan(3) }) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    OutlinedButton(
-                        onClick = onLoadMore,
-                        enabled = !loadingMore,
-                        shape = NekoShape.pill,
-                    ) {
-                        if (loadingMore) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(
-                            stringResource(
-                                if (loadingMore) R.string.history_loading_more else R.string.history_load_more,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ---------------- REUSABLE SUBCOMPOSE IMAGE WITH FAILURE DEGRADATION ----------------
 
 private fun HistoryImage.stableKey(): String =
     "$filename|$subfolder|$type|${url.orEmpty()}"

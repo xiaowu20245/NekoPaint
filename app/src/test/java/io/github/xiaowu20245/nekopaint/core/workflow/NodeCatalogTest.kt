@@ -54,4 +54,27 @@ class NodeCatalogTest {
         assertEquals(ParameterType.ENUM, schema?.type)
         assertEquals(listOf("euler", "dpmpp_2m"), schema?.constraints?.options)
     }
+
+    @Test
+    fun ignoresContradictoryBoundsAndNonPositiveStep() {
+        val node = json.decodeFromString<NodeInfoDto>(
+            """
+            {
+              "input": {
+                "required": {
+                  "steps": ["INT", {"default": 20, "min": 100, "max": 10, "step": 0}]
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+
+        val schema = NodeCatalog(mapOf("KSampler" to node))
+            .inputSchema("KSampler", "steps")
+
+        assertEquals(ParameterType.INT, schema?.type)
+        assertEquals(null, schema?.constraints?.min)
+        assertEquals(null, schema?.constraints?.max)
+        assertEquals(null, schema?.constraints?.step)
+    }
 }

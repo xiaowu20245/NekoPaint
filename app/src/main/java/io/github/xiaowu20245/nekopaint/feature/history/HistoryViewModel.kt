@@ -17,6 +17,9 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryEntry
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.TaskRecord
 import io.github.xiaowu20245.nekopaint.core.network.ComfyConnectionState
+import io.github.xiaowu20245.nekopaint.core.workflow.ImageWorkflowTarget
+import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowImageSendPolicy
+import io.github.xiaowu20245.nekopaint.data.repository.HistoryFavoritesStore
 import io.github.xiaowu20245.nekopaint.data.repository.HistoryStore
 import io.github.xiaowu20245.nekopaint.data.repository.ImageSaver
 import io.github.xiaowu20245.nekopaint.data.repository.ImageShareManager
@@ -31,7 +34,9 @@ import io.github.xiaowu20245.nekopaint.data.repository.mergeHistoryArchives
 import io.github.xiaowu20245.nekopaint.data.repository.mergeTaskArchives
 import io.github.xiaowu20245.nekopaint.data.repository.sameEndpointServerIds
 import io.github.xiaowu20245.nekopaint.di.AppContainer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +75,7 @@ internal fun historyNoticeFor(result: WorkflowSubmitResult): HistoryNotice = whe
 sealed interface SaveNotice {
     data class Success(val uri: Uri, val displayName: String) : SaveNotice
     data class Failure(val message: String) : SaveNotice
+    data object Cooldown : SaveNotice
 }
 
 sealed interface ShareNotice {
@@ -106,6 +112,7 @@ enum class HistoryFilter {
     ALL,
     OUTPUTS,
     TEMP,
+    FAVORITES,
 }
 
 data class HistoryHost(
@@ -128,6 +135,7 @@ data class HistoryUiState(
     val refreshing: Boolean = false,
     val resubmitting: Boolean = false,
     val savingImageUrl: String? = null,
+    val recentlySavedImageUrl: String? = null,
     val sharingImageUrl: String? = null,
     val showTempPreviews: Boolean = false,
     val hasMoreHistory: Boolean = false,
@@ -136,6 +144,8 @@ data class HistoryUiState(
     val clearingHistory: Boolean = false,
     val viewMode: HistoryViewMode = HistoryViewMode.TIMELINE,
     val filter: HistoryFilter = HistoryFilter.ALL,
+    val searchQuery: String = "",
+    val favoritePromptIds: Set<String> = emptySet(),
     val exporting: Boolean = false,
 )
 
@@ -149,6 +159,7 @@ class HistoryViewModel(
     private val imageSaver: ImageSaver,
     private val imageShareManager: ImageShareManager,
     private val settingsStore: SettingsStore,
+    private val historyFavoritesStore: HistoryFavoritesStore? = null,
 ) : ViewModel() {
 
     private val archivedEntries = MutableStateFlow<List<HistoryEntry>>(emptyList())
@@ -199,6 +210,8 @@ class HistoryViewModel(
 
     private val resubmitState = MutableStateFlow(ResubmitState())
     private val saveState = MutableStateFlow(SaveState())
+    private val saveCooldownGate = ImageSaveCooldownGate()
+    private var saveCooldownResetJob: Job? = null
     private val shareState = MutableStateFlow(ShareState())
 
     private val operationState = combine(
@@ -245,12 +258,16 @@ class HistoryViewModel(
         )
     }
 
+    private val favoritesFlow =
+        historyFavoritesStore?.favorites ?: MutableStateFlow(emptySet())
+
     val uiState: StateFlow<HistoryUiState> = combine(
         base,
         controlsState,
         settingsStore.showTempPreviews,
         serverState,
-    ) { state, controls, showTempPreviews, servers ->
+        favoritesFlow,
+    ) { state, controls, showTempPreviews, servers, favorites ->
         val runtime = controls.runtime
         val operation = controls.operation
         val edit = controls.edit
@@ -271,6 +288,7 @@ class HistoryViewModel(
             refreshing = runtime.refreshing,
             resubmitting = operation.resubmit.submitting,
             savingImageUrl = operation.save.savingUrl,
+            recentlySavedImageUrl = operation.save.recentlySavedUrl,
             sharingImageUrl = operation.share.sharingUrl,
             showTempPreviews = showTempPreviews,
             hasMoreHistory = runtime.hasMore,
@@ -279,6 +297,8 @@ class HistoryViewModel(
             clearingHistory = edit.clearing,
             viewMode = custom.viewMode,
             filter = custom.filter,
+            searchQuery = custom.searchQuery,
+            favoritePromptIds = favorites,
             exporting = custom.exporting,
         )
     }.stateIn(
@@ -290,8 +310,14 @@ class HistoryViewModel(
     init {
         taskManager.refresh()
         refreshArchive()
+        viewModelScope.launch { historyFavoritesStore?.ensureLoaded() }
         viewModelScope.launch {
-            serverConfigStore.activeServerId
+            combine(
+                serverConfigStore.activeServerId,
+                serverConfigStore.servers,
+            ) { activeId, servers ->
+                activeId to servers.map { it.id to it.endpointKey }
+            }
                 .distinctUntilChanged()
                 .collect { refreshArchive() }
         }
@@ -343,10 +369,26 @@ class HistoryViewModel(
             eventChannel.trySend(HistoryEvent.Save(SaveNotice.Failure("图片地址无效")))
             return
         }
-        saveState.value = SaveState(savingUrl = url)
+        if (saveCooldownGate.remainingMs(url) > 0L) {
+            eventChannel.trySend(HistoryEvent.Save(SaveNotice.Cooldown))
+            return
+        }
+        saveState.value = saveState.value.copy(savingUrl = url)
         viewModelScope.launch {
             val result = imageSaver.save(url, image.filename)
-            saveState.value = SaveState()
+            if (result.isSuccess) {
+                saveCooldownGate.recordSuccess(url)
+                saveState.value = SaveState(savingUrl = null, recentlySavedUrl = url)
+                saveCooldownResetJob?.cancel()
+                saveCooldownResetJob = viewModelScope.launch {
+                    delay(ImageSaveCooldownGate.DEFAULT_PER_IMAGE_COOLDOWN_MS)
+                    if (saveState.value.recentlySavedUrl == url) {
+                        saveState.value = saveState.value.copy(recentlySavedUrl = null)
+                    }
+                }
+            } else {
+                saveState.value = saveState.value.copy(savingUrl = null)
+            }
             eventChannel.trySend(HistoryEvent.Save(
                 result.fold(
                     onSuccess = { SaveNotice.Success(it.uri, it.displayName) },
@@ -436,6 +478,7 @@ class HistoryViewModel(
                                 runCatching { historyStore.save(serverId, remaining) }
                             }
                         refreshArchive()
+                        viewModelScope.launch { historyFavoritesStore?.removeAll(deletable) }
                         HistoryEditNotice.Deleted
                     },
                     onFailure = {
@@ -499,6 +542,14 @@ class HistoryViewModel(
         customViewState.value = customViewState.value.copy(filter = filter)
     }
 
+    fun setSearchQuery(query: String) {
+        customViewState.value = customViewState.value.copy(searchQuery = query)
+    }
+
+    fun toggleFavorite(promptId: String) {
+        viewModelScope.launch { historyFavoritesStore?.toggle(promptId) }
+    }
+
     fun refillWorkflow(task: TaskRecord, onComplete: (Result<String>) -> Unit) {
         if (task.values.isEmpty()) {
             onComplete(Result.failure(IllegalStateException("该记录没有保存参数快照")))
@@ -511,9 +562,38 @@ class HistoryViewModel(
                 return@launch
             }
             // 只暂存参数，到详情页由用户确认后保存，避免直接覆盖已保存模板。
-            pendingRefillStore.put(template.id, task.values)
+            pendingRefillStore.put(
+                templateId = template.id,
+                values = task.values,
+                dynamicLoras = task.dynamicLoras,
+                referencePatch = io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicReferencePatch(
+                    task.dynamicReferenceImage,
+                ),
+            )
             onComplete(Result.success(template.id))
         }
+    }
+
+    fun loadImageWorkflowTargets(onResult: (List<ImageWorkflowTarget>) -> Unit) {
+        viewModelScope.launch {
+            val templates = runCatching { workflowRepository.listTemplates() }
+                .getOrDefault(emptyList())
+            onResult(WorkflowImageSendPolicy.findCompatibleTargets(templates))
+        }
+    }
+
+    fun sendImageToWorkflow(
+        target: ImageWorkflowTarget,
+        image: HistoryImage,
+        onReady: (String) -> Unit,
+    ) {
+        if (image.url.isNullOrBlank()) return
+        pendingRefillStore.putImageSend(
+            templateId = target.template.id,
+            image = image,
+            candidateId = target.candidateId,
+        )
+        onReady(target.template.id)
     }
 
     fun exportImages(images: List<HistoryImage>, onComplete: (success: Int, failed: Int) -> Unit) {
@@ -535,6 +615,7 @@ class HistoryViewModel(
     private data class CustomViewState(
         val viewMode: HistoryViewMode = HistoryViewMode.TIMELINE,
         val filter: HistoryFilter = HistoryFilter.ALL,
+        val searchQuery: String = "",
         val selectedHostId: String? = null,
         val exporting: Boolean = false,
     )
@@ -558,6 +639,7 @@ class HistoryViewModel(
 
     private data class SaveState(
         val savingUrl: String? = null,
+        val recentlySavedUrl: String? = null,
     )
 
     private data class ShareState(
@@ -595,6 +677,7 @@ class HistoryViewModel(
                     imageSaver = container.imageSaver,
                     imageShareManager = container.imageShareManager,
                     settingsStore = container.settingsStore,
+                    historyFavoritesStore = container.historyFavoritesStore,
                 )
             }
         }

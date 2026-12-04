@@ -30,9 +30,10 @@ class NekoPaintApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        // 外部词库在启动时加载，保证提示词编辑器首次打开即可联想。
+        // 外部词库与全局标签组在启动时加载，保证提示词编辑器首次打开即可联想与展开。
         applicationScope.launch {
             container.promptLexiconRepository.load()
+            container.promptTagGroupRepository.ensureLoaded()
         }
     }
 

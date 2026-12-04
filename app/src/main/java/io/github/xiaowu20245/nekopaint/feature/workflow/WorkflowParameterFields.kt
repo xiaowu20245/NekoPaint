@@ -1,11 +1,14 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,9 +31,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -45,11 +53,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.SubcomposeAsyncImage
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
+import io.github.xiaowu20245.nekopaint.core.network.ComfyImageUrlBuilder
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMonoSmall
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
@@ -64,8 +74,11 @@ internal fun ParameterField(
     onValueChange: (String) -> Unit,
     uploading: Boolean,
     onPickImage: () -> Unit,
+    onPickHistoryImage: () -> Unit,
+    serverBaseUrl: String?,
     isMaskSlot: Boolean,
     onDrawMask: () -> Unit,
+    onDrawSketch: () -> Unit = {},
 ) {
     val errorText = fieldErrorText(error)
     when (candidate.type) {
@@ -102,6 +115,8 @@ internal fun ParameterField(
                         onValueChange = onValueChange,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        shape = workflowFieldShape(),
+                        colors = workflowFieldColors(),
                         isError = errorText != null,
                         supportingText = errorText?.let { { Text(it) } },
                     )
@@ -113,25 +128,27 @@ internal fun ParameterField(
                         onValueChange = onValueChange,
                     )
                 }
-                candidate.constraints.optionsSource?.let { source ->
-                    val unsupported = source == "UNSUPPORTED"
-                    val failed = source == "ERROR"
-                    Text(
-                        text = stringResource(
-                            when (source) {
-                                "NETWORK" -> R.string.workflow_model_source_network
-                                "CACHE" -> R.string.workflow_model_source_cache
-                                "UNSUPPORTED" -> R.string.workflow_model_source_unsupported
-                                else -> R.string.workflow_model_source_error
+                // 正常在线状态不占额外一行；仅在缓存、不支持或失败时给出提示。
+                candidate.constraints.optionsSource
+                    ?.takeIf { it != "NETWORK" }
+                    ?.let { source ->
+                        val unsupported = source == "UNSUPPORTED"
+                        val failed = source == "ERROR"
+                        Text(
+                            text = stringResource(
+                                when (source) {
+                                    "CACHE" -> R.string.workflow_model_source_cache
+                                    "UNSUPPORTED" -> R.string.workflow_model_source_unsupported
+                                    else -> R.string.workflow_model_source_error
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when {
+                                unsupported || failed -> NekoTheme.colors.warning
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = when {
-                            unsupported || failed -> NekoTheme.colors.warning
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
+                        )
+                    }
             }
         }
 
@@ -151,7 +168,9 @@ internal fun ParameterField(
                         onValueChange = onValueChange,
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        textStyle = NekoMonoSmall.copy(fontSize = NekoFontSize.body),
+                        shape = workflowFieldShape(),
+                        colors = workflowFieldColors(),
+                        textStyle = workflowNumericTextStyle(),
                         isError = errorText != null,
                         supportingText = errorText?.let { { Text(it) } },
                         keyboardOptions = KeyboardOptions(
@@ -173,32 +192,34 @@ internal fun ParameterField(
                         },
                     )
                     if (isSeed) {
-                        Surface(
-                            shape = RoundedCornerShape(NekoRadius.smPlus),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        val randomDesc = stringResource(R.string.workflow_random)
+                        Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .semantics { contentDescription = randomDesc }
                                 .clip(RoundedCornerShape(NekoRadius.smPlus))
-                                .clickable {
-                                    onValueChange(Random.nextLong(1L, 999_999_999_999_999L).toString())
+                                .clickable(role = Role.Button) {
+                                    onValueChange(
+                                        Random.nextLong(1L, 999_999_999_999_999L).toString(),
+                                    )
                                 },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            Surface(
+                                shape = RoundedCornerShape(NekoRadius.smPlus),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             ) {
-                                Icon(
-                                    imageVector = NekoIcons.Dice,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.workflow_random),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                )
+                                Box(
+                                    modifier = Modifier.size(40.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = NekoIcons.Dice,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -207,16 +228,71 @@ internal fun ParameterField(
         }
 
         ParameterType.IMAGE -> {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = candidate.value,
-                    onValueChange = onValueChange,
+            val previewUrl = serverBaseUrl?.let {
+                ComfyImageUrlBuilder.buildInputPreview(it, candidate.value)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    textStyle = NekoMonoSmall.copy(fontSize = NekoFontSize.label),
-                    isError = errorText != null,
-                    supportingText = errorText?.let { { Text(it) } },
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (previewUrl != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(NekoRadius.smPlus))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            SubcomposeAsyncImage(
+                                model = previewUrl,
+                                contentDescription = stringResource(
+                                    R.string.workflow_image_preview_desc,
+                                    candidate.value,
+                                ),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                loading = {
+                                    Box(
+                                        Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                                error = {
+                                    Box(
+                                        Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = NekoIcons.BrokenImage,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                .copy(alpha = 0.6f),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = candidate.value,
+                        onValueChange = onValueChange,
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = workflowFieldShape(),
+                        colors = workflowFieldColors(),
+                        textStyle = NekoMonoSmall.copy(fontSize = NekoFontSize.label),
+                        isError = errorText != null,
+                        supportingText = errorText?.let { { Text(it) } },
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -224,6 +300,7 @@ internal fun ParameterField(
                     OutlinedButton(
                         onClick = onPickImage,
                         enabled = !uploading,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         if (uploading) {
@@ -238,33 +315,73 @@ internal fun ParameterField(
                                 if (uploading) {
                                     R.string.workflow_image_uploading
                                 } else {
-                                    R.string.workflow_image_pick_short
+                                    R.string.workflow_image_pick_album
                                 },
                             ),
                             style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (isMaskSlot) {
-                        Button(
-                            onClick = onDrawMask,
-                            enabled = !uploading,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = NekoIcons.BrushMask,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.workflow_mask_draw_short),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
+                    OutlinedButton(
+                        onClick = onPickHistoryImage,
+                        enabled = !uploading,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.workflow_image_pick_history),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (isMaskSlot) {
+                    Button(
+                        onClick = onDrawMask,
+                        enabled = !uploading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = NekoIcons.BrushMask,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.workflow_mask_draw_short),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = onDrawSketch,
+                        enabled = !uploading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = NekoIcons.BrushMask,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.workflow_sketch_draw_short),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -272,13 +389,28 @@ internal fun ParameterField(
 
         ParameterType.MULTILINE_TEXT,
         ParameterType.TEXT,
+        ParameterType.LORA_STACK,
         ParameterType.UNKNOWN,
         -> OutlinedTextField(
             value = candidate.value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            minLines = if (candidate.type == ParameterType.MULTILINE_TEXT) 3 else 1,
-            maxLines = if (candidate.type == ParameterType.MULTILINE_TEXT) 8 else 3,
+            shape = workflowFieldShape(),
+            colors = workflowFieldColors(),
+            minLines = if (candidate.type == ParameterType.MULTILINE_TEXT ||
+                candidate.type == ParameterType.LORA_STACK
+            ) {
+                3
+            } else {
+                1
+            },
+            maxLines = if (candidate.type == ParameterType.MULTILINE_TEXT ||
+                candidate.type == ParameterType.LORA_STACK
+            ) {
+                8
+            } else {
+                3
+            },
             isError = errorText != null,
             supportingText = errorText?.let { { Text(it) } },
         )
@@ -302,6 +434,8 @@ private fun EnumField(
             value = value,
             onValueChange = {},
             readOnly = true,
+            shape = workflowFieldShape(),
+            colors = workflowFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
@@ -327,6 +461,18 @@ private fun EnumField(
         }
     }
 }
+
+internal fun workflowFieldShape() = RoundedCornerShape(NekoRadius.smPlus)
+
+@Composable
+internal fun workflowFieldColors() = OutlinedTextFieldDefaults.colors(
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+)
+
+internal fun workflowNumericTextStyle() = NekoMonoSmall.copy(
+    fontSize = NekoFontSize.body,
+    fontWeight = FontWeight.Medium,
+)
 
 @Composable
 internal fun fieldErrorText(error: FieldError?): String? = when (error) {

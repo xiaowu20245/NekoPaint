@@ -44,6 +44,19 @@ class PromptCommaNormalizerTest {
     }
 
     @Test
+    fun `replaces ideographic comma with comma and space and maps cursor`() {
+        val input = TextFieldValue(
+            text = "狐耳、樱花",
+            selection = TextRange(3),
+        )
+
+        val result = normalizePromptTextFieldValue(input)
+
+        assertEquals("狐耳, 樱花", result.text)
+        assertEquals(4, result.selection.end)
+    }
+
+    @Test
     fun `keeps value unchanged when no full width comma exists`() {
         val input = TextFieldValue(
             text = "1girl, fox ears",
@@ -51,5 +64,18 @@ class PromptCommaNormalizerTest {
         )
 
         assertSame(input, normalizePromptTextFieldValue(input))
+    }
+
+    @Test
+    fun `cleanPromptForOutput normalizes commas and trims trailing punctuation`() {
+        assertEquals(
+            "1girl, fox ears, smile",
+            cleanPromptForOutput("  1girl，fox ears、smile , ， "),
+        )
+    }
+
+    @Test
+    fun `cleanPromptForOutput returns empty string for blank or comma only input`() {
+        assertEquals("", cleanPromptForOutput(" , ， 、  "))
     }
 }

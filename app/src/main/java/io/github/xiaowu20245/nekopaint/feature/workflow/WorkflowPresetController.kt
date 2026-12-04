@@ -1,6 +1,7 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
 import io.github.xiaowu20245.nekopaint.R
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicReferencePatch
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowPresetMatcher
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
@@ -18,12 +19,14 @@ internal class WorkflowPresetController(
 
     fun selectPreset(presetId: String?) {
         val current = state.value.template ?: return
-        val nextCandidates = if (presetId == null) {
+        val preset = if (presetId == null) null else current.presets.firstOrNull { it.id == presetId } ?: return
+        val nextCandidates = if (preset == null) {
             WorkflowPresetMatcher.resetToDefault(current.candidates)
         } else {
-            val preset = current.presets.firstOrNull { it.id == presetId } ?: return
             WorkflowPresetMatcher.applyPreset(current.candidates, preset)
         }
+        val nextDynamicLoras = preset?.dynamicLoras.orEmpty()
+        val nextRefPatch = DynamicReferencePatch(preset?.dynamicReferenceImage)
         state.update {
             it.copy(
                 fieldErrors = emptyMap(),
@@ -33,12 +36,18 @@ internal class WorkflowPresetController(
             )
         }
         scope.launch {
-            repository.patchApplyPreset(current.id, nextCandidates, presetId)
+            repository.patchApplyPreset(
+                id = current.id,
+                snapshot = nextCandidates,
+                presetId = presetId,
+                dynamicLoras = nextDynamicLoras,
+                referencePatch = nextRefPatch,
+            )
                 .onSuccess { saved ->
                     val flags = WorkflowDirtyPolicy.selectPreset()
                     state.update {
                         it.copy(
-                            template = saved,
+                            template = WorkflowModelOptionsPolicy.preserveOptions(it.template, saved),
                             dirty = flags.dirty,
                             saved = flags.saved,
                             fieldErrors = emptyMap(),
@@ -63,15 +72,23 @@ internal class WorkflowPresetController(
             id = UUID.randomUUID().toString(),
             name = trimmed,
             entries = WorkflowPresetMatcher.buildEntries(current.candidates),
+            dynamicLoras = current.dynamicLoras,
+            dynamicReferenceImage = current.dynamicReferenceImage,
             updatedAt = System.currentTimeMillis(),
         )
         scope.launch {
-            repository.patchSavePreset(current.id, newPreset, current.candidates)
+            repository.patchSavePreset(
+                id = current.id,
+                preset = newPreset,
+                snapshot = current.candidates,
+                dynamicLoras = current.dynamicLoras,
+                referencePatch = DynamicReferencePatch(current.dynamicReferenceImage),
+            )
                 .onSuccess { saved ->
                     val flags = WorkflowDirtyPolicy.saveNewPreset()
                     state.update {
                         it.copy(
-                            template = saved,
+                            template = WorkflowModelOptionsPolicy.preserveOptions(it.template, saved),
                             dirty = flags.dirty,
                             saved = flags.saved,
                             presetNotice = PresetNotice.Saved(trimmed),
@@ -87,12 +104,11 @@ internal class WorkflowPresetController(
         }
     }
 
-    fun renameActivePreset(newName: String) {
+    fun renamePreset(presetId: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return
         val current = state.value.template ?: return
-        val activeId = current.activePresetId ?: return
-        val updatedPreset = current.presets.firstOrNull { it.id == activeId }
+        val updatedPreset = current.presets.firstOrNull { it.id == presetId }
             ?.copy(name = trimmed, updatedAt = System.currentTimeMillis())
             ?: return
         scope.launch {
@@ -116,11 +132,15 @@ internal class WorkflowPresetController(
         }
     }
 
-    fun deleteActivePreset() {
+    fun renameActivePreset(newName: String) {
+        val activeId = state.value.template?.activePresetId ?: return
+        renamePreset(activeId, newName)
+    }
+
+    fun deletePreset(presetId: String) {
         val current = state.value.template ?: return
-        val activeId = current.activePresetId ?: return
         scope.launch {
-            repository.deletePreset(current.id, activeId)
+            repository.deletePreset(current.id, presetId)
                 .onSuccess { saved ->
                     state.update { state ->
                         state.copy(
@@ -138,6 +158,11 @@ internal class WorkflowPresetController(
                     }
                 }
         }
+    }
+
+    fun deleteActivePreset() {
+        val activeId = state.value.template?.activePresetId ?: return
+        deletePreset(activeId)
     }
 
     fun clearPresetNotice() {

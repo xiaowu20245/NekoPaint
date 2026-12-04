@@ -16,26 +16,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,15 +41,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
+import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
-import io.github.xiaowu20245.nekopaint.core.ui.component.NekoIconButton
+import io.github.xiaowu20245.nekopaint.core.ui.component.nekoVerticalScrollbar
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
+import io.github.xiaowu20245.nekopaint.core.workflow.CustomPromptTag
+import io.github.xiaowu20245.nekopaint.core.workflow.PromptTagCatalog
+import io.github.xiaowu20245.nekopaint.feature.workflow.PromptTagGroupCard
+import io.github.xiaowu20245.nekopaint.feature.workflow.PromptTagGroupEditorDialog
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,13 +66,13 @@ fun PromptLexiconScreen() {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showClearConfirm by remember { mutableStateOf(false) }
-    var showAddTag by remember { mutableStateOf(false) }
-    var newTag by remember { mutableStateOf("") }
-    var newTagZh by remember { mutableStateOf("") }
-    var tagDialogError by remember { mutableStateOf<String?>(null) }
+    var showCustomTagDialog by remember { mutableStateOf(false) }
+    var editingCustomTag by remember { mutableStateOf<CustomPromptTag?>(null) }
+    var deletingCustomTag by remember { mutableStateOf<CustomPromptTag?>(null) }
+    var showGroupEditor by remember { mutableStateOf(false) }
+    var editingGroup by remember { mutableStateOf<PromptTagGroup?>(null) }
+    var deletingGroup by remember { mutableStateOf<PromptTagGroup?>(null) }
     val exportFileName = stringResource(R.string.prompt_lexicon_export_file)
-    val tagRequiredMessage = stringResource(R.string.prompt_lexicon_custom_required)
-    val tagDuplicateMessage = stringResource(R.string.prompt_lexicon_custom_duplicate)
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -102,9 +100,21 @@ fun PromptLexiconScreen() {
             R.string.prompt_lexicon_custom_added,
             notice.tag,
         )
+        is PromptLexiconNotice.CustomTagUpdated -> stringResource(
+            R.string.prompt_lexicon_custom_updated,
+            notice.tag,
+        )
         is PromptLexiconNotice.CustomTagRemoved -> stringResource(
             R.string.prompt_lexicon_custom_removed,
             notice.tag,
+        )
+        is PromptLexiconNotice.TagGroupSaved -> stringResource(
+            R.string.prompt_lexicon_group_saved,
+            notice.name,
+        )
+        is PromptLexiconNotice.TagGroupDeleted -> stringResource(
+            R.string.prompt_lexicon_group_deleted,
+            notice.name,
         )
         is PromptLexiconNotice.Failed -> notice.message
         null -> null
@@ -118,8 +128,16 @@ fun PromptLexiconScreen() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val listState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .nekoVerticalScrollbar(
+                    state = listState,
+                    topPadding = 12.dp,
+                    bottomPadding = 16.dp,
+                ),
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -137,6 +155,7 @@ fun PromptLexiconScreen() {
                     builtIn = state.builtInCount,
                     external = state.externalCount,
                     custom = state.customCount,
+                    groups = state.tagGroups.size,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
@@ -160,26 +179,33 @@ fun PromptLexiconScreen() {
                             )
                         } else {
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                state.customTags.forEach { tag ->
+                                state.customTags.forEach { entry ->
+                                    val baseMatch = remember(entry.tag, state.externalCount) {
+                                        PromptTagCatalog.findBaseSuggestion(entry.tag)
+                                    }
                                     CustomTagChip(
-                                        tag = tag,
-                                        removing = state.removingCustomTag == tag,
-                                        onRemove = { viewModel.removeCustomTag(tag) },
+                                        entry = entry,
+                                        baseMatch = baseMatch,
+                                        removing = state.removingCustomTag
+                                            ?.equals(entry.tag, ignoreCase = true) == true,
+                                        onEdit = {
+                                            editingCustomTag = entry
+                                            showCustomTagDialog = true
+                                        },
+                                        onDeleteRequest = { deletingCustomTag = entry },
                                     )
                                 }
                             }
                         }
                         FilledTonalButton(
                             onClick = {
-                                newTag = ""
-                                newTagZh = ""
-                                tagDialogError = null
-                                showAddTag = true
+                                editingCustomTag = null
+                                showCustomTagDialog = true
                             },
-                            enabled = !state.addingCustom,
+                            enabled = !state.savingCustom,
                             shape = NekoShape.pill,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -190,6 +216,60 @@ fun PromptLexiconScreen() {
                             )
                             Text(
                                 text = stringResource(R.string.prompt_lexicon_custom_add),
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = stringResource(R.string.prompt_lexicon_groups_title)) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.prompt_lexicon_groups_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (state.tagGroups.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.prompt_lexicon_groups_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                state.tagGroups.forEach { group ->
+                                    PromptTagGroupCard(
+                                        group = group,
+                                        onInsert = null,
+                                        onEdit = {
+                                            editingGroup = group
+                                            showGroupEditor = true
+                                        },
+                                        onDeleteRequest = { deletingGroup = group },
+                                    )
+                                }
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                editingGroup = null
+                                showGroupEditor = true
+                            },
+                            shape = NekoShape.pill,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.prompt_lexicon_groups_add),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
@@ -300,75 +380,62 @@ fun PromptLexiconScreen() {
         )
     }
 
-    if (showAddTag) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!state.addingCustom) showAddTag = false
+    if (showGroupEditor) {
+        PromptTagGroupEditorDialog(
+            groups = state.tagGroups,
+            editingGroup = editingGroup,
+            onSave = viewModel::saveTagGroup,
+            onDismiss = {
+                showGroupEditor = false
+                editingGroup = null
             },
-            title = { Text(stringResource(R.string.prompt_lexicon_custom_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = newTag,
-                        onValueChange = {
-                            if (it.length <= 64) {
-                                newTag = it
-                                tagDialogError = null
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.prompt_lexicon_custom_tag_label)) },
-                        placeholder = {
-                            Text(stringResource(R.string.prompt_lexicon_custom_tag_hint))
-                        },
-                        isError = tagDialogError != null,
-                        supportingText = tagDialogError?.let { message ->
-                            { Text(message) }
-                        },
-                    )
-                    OutlinedTextField(
-                        value = newTagZh,
-                        onValueChange = { newTagZh = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.prompt_lexicon_custom_zh_label)) },
-                        placeholder = {
-                            Text(stringResource(R.string.prompt_lexicon_custom_zh_hint))
-                        },
-                    )
+        )
+    }
+
+    deletingGroup?.let { target ->
+        NekoConfirmDialog(
+            title = stringResource(R.string.prompt_editor_group_delete_title),
+            message = stringResource(R.string.prompt_editor_group_delete_message, target.name),
+            confirmLabel = stringResource(R.string.prompt_editor_group_delete),
+            onConfirm = {
+                viewModel.deleteTagGroup(target)
+                deletingGroup = null
+            },
+            onDismiss = { deletingGroup = null },
+        )
+    }
+
+    if (showCustomTagDialog) {
+        CustomTagEditorDialog(
+            existingCustomTags = state.customTags,
+            editingTag = editingCustomTag,
+            saving = state.savingCustom,
+            onSave = { originalTag, tag, zh, aliasesRaw ->
+                if (originalTag == null) {
+                    viewModel.addCustomTag(tag, zh, aliasesRaw)
+                } else {
+                    viewModel.updateCustomTag(originalTag, tag, zh, aliasesRaw)
                 }
+                showCustomTagDialog = false
+                editingCustomTag = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val tag = newTag.trim()
-                        val error = when {
-                            tag.isBlank() -> tagRequiredMessage
-                            state.customTags.any { it.equals(tag, ignoreCase = true) } ->
-                                tagDuplicateMessage
-                            else -> null
-                        }
-                        if (error != null) {
-                            tagDialogError = error
-                        } else {
-                            viewModel.addCustomTag(tag, newTagZh)
-                            showAddTag = false
-                        }
-                    },
-                    enabled = !state.addingCustom,
-                ) {
-                    Text(stringResource(R.string.prompt_lexicon_custom_add_confirm))
-                }
+            onDismiss = {
+                showCustomTagDialog = false
+                editingCustomTag = null
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { showAddTag = false },
-                    enabled = !state.addingCustom,
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+        )
+    }
+
+    deletingCustomTag?.let { target ->
+        NekoConfirmDialog(
+            title = stringResource(R.string.prompt_lexicon_custom_delete_title),
+            message = stringResource(R.string.prompt_lexicon_custom_delete_msg, target.tag),
+            confirmLabel = stringResource(R.string.prompt_lexicon_custom_delete_confirm),
+            onConfirm = {
+                viewModel.removeCustomTag(target.tag)
+                deletingCustomTag = null
             },
+            onDismiss = { deletingCustomTag = null },
         )
     }
 }
@@ -378,6 +445,7 @@ private fun LexiconStatsCard(
     builtIn: Int,
     external: Int,
     custom: Int,
+    groups: Int,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -388,7 +456,7 @@ private fun LexiconStatsCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 20.dp),
+                .padding(horizontal = 6.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LexiconStat(
@@ -408,6 +476,12 @@ private fun LexiconStatsCard(
                 label = stringResource(R.string.prompt_lexicon_stats_custom),
                 modifier = Modifier.weight(1f),
             )
+            StatDivider()
+            LexiconStat(
+                count = groups,
+                label = stringResource(R.string.prompt_lexicon_stats_groups),
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -425,7 +499,7 @@ private fun LexiconStat(
     ) {
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -446,48 +520,4 @@ private fun StatDivider() {
             .height(44.dp)
             .background(MaterialTheme.colorScheme.outlineVariant),
     )
-}
-
-@Composable
-private fun CustomTagChip(
-    tag: String,
-    removing: Boolean,
-    onRemove: () -> Unit,
-) {
-    Surface(
-        shape = NekoShape.pill,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.widthIn(max = 220.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = tag,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (removing) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .padding(2.dp),
-                    strokeWidth = 1.5.dp,
-                )
-            } else {
-                NekoIconButton(
-                    icon = Icons.Outlined.Close,
-                    contentDescription = stringResource(
-                        R.string.prompt_lexicon_custom_delete,
-                        tag,
-                    ),
-                    onClick = onRemove,
-                )
-            }
-        }
-    }
 }

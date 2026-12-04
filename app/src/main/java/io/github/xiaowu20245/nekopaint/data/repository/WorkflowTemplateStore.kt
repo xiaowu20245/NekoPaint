@@ -1,10 +1,13 @@
 package io.github.xiaowu20245.nekopaint.data.repository
 
 import io.github.xiaowu20245.nekopaint.core.common.AtomicFileWriter
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicLoraItem
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicReferencePatch
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
+import io.github.xiaowu20245.nekopaint.core.model.workflow.SeedStrategy
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.workflow.NodeCatalog
@@ -46,6 +49,7 @@ internal class WorkflowTemplateStore(
 ) {
 
     private val mutex = Mutex()
+    private val profileCache = WorkflowTemplateProfileCache()
 
     suspend fun listTemplates(): List<WorkflowTemplate> = withContext(Dispatchers.IO) {
         mutex.withLock { listTemplatesUnlocked() }
@@ -91,6 +95,7 @@ internal class WorkflowTemplateStore(
                         id = existing.id,
                         name = existing.name,
                         promptTagGroups = existing.promptTagGroups,
+                        seedStrategy = existing.seedStrategy,
                         primaryPromptCandidateId = existing.primaryPromptCandidateId?.takeIf { id ->
                             template.candidates.any {
                                 it.id == id &&
@@ -119,6 +124,7 @@ internal class WorkflowTemplateStore(
                         id = UUID.randomUUID().toString(),
                         name = copyName,
                         promptTagGroups = existing.promptTagGroups,
+                        seedStrategy = existing.seedStrategy,
                         primaryPromptCandidateId = existing.primaryPromptCandidateId?.takeIf { id ->
                             template.candidates.any {
                                 it.id == id &&
@@ -304,12 +310,23 @@ internal class WorkflowTemplateStore(
         template.copy(promptTagGroups = groups)
     }
 
+    suspend fun patchSeedStrategy(
+        id: String,
+        seedStrategy: SeedStrategy,
+    ): Result<WorkflowTemplate> = patch(id) { template ->
+        template.copy(seedStrategy = seedStrategy)
+    }
+
     suspend fun patchExecutionValues(
         id: String,
         candidateSnapshot: List<ParameterCandidate>,
+        dynamicLoras: List<DynamicLoraItem>? = null,
+        referencePatch: DynamicReferencePatch? = null,
     ): Result<WorkflowTemplate> = patch(id) { template ->
         template.copy(
             candidates = applyCandidateSnapshot(template, candidateSnapshot),
+            dynamicLoras = dynamicLoras ?: template.dynamicLoras,
+            dynamicReferenceImage = if (referencePatch != null) referencePatch.value else template.dynamicReferenceImage,
         )
     }
 
@@ -317,13 +334,15 @@ internal class WorkflowTemplateStore(
         id: String,
         candidateSnapshot: List<ParameterCandidate>,
         presetId: String?,
+        dynamicLoras: List<DynamicLoraItem>? = null,
+        referencePatch: DynamicReferencePatch? = null,
     ): Result<WorkflowTemplate> = patch(id) { template ->
         val candidates = applyCandidateSnapshot(template, candidateSnapshot)
         template.copy(
             candidates = candidates,
-            activePresetId = presetId?.takeIf { requested ->
-                template.presets.any { it.id == requested }
-            },
+            dynamicLoras = dynamicLoras ?: template.dynamicLoras,
+            dynamicReferenceImage = if (referencePatch != null) referencePatch.value else template.dynamicReferenceImage,
+            activePresetId = presetId?.takeIf { requested -> template.presets.any { it.id == requested } },
         )
     }
 
@@ -331,18 +350,22 @@ internal class WorkflowTemplateStore(
         id: String,
         preset: WorkflowPreset,
         candidateSnapshot: List<ParameterCandidate>,
+        dynamicLoras: List<DynamicLoraItem>? = null,
+        referencePatch: DynamicReferencePatch? = null,
     ): Result<WorkflowTemplate> = patch(id) { template ->
         val candidates = applyCandidateSnapshot(template, candidateSnapshot)
+        val nextDynamicLoras = dynamicLoras ?: template.dynamicLoras
+        val nextRef = if (referencePatch != null) referencePatch.value else template.dynamicReferenceImage
         val presets = WorkflowCandidateSafety.sanitizePresets(
             template.presets.filterNot { it.id == preset.id } + preset,
             candidates,
         )
         template.copy(
             candidates = candidates,
+            dynamicLoras = nextDynamicLoras,
+            dynamicReferenceImage = nextRef,
             presets = presets,
-            activePresetId = preset.id.takeIf { requested ->
-                presets.any { it.id == requested }
-            },
+            activePresetId = preset.id.takeIf { requested -> presets.any { it.id == requested } },
         )
     }
 
@@ -502,7 +525,7 @@ internal class WorkflowTemplateStore(
     suspend fun deleteTemplate(id: String) = withContext(Dispatchers.IO) {
         mutex.withLock {
             File(rootDir, id).deleteRecursively()
-            Unit
+            profileCache.invalidate(id)
         }
     }
 
@@ -641,13 +664,14 @@ internal class WorkflowTemplateStore(
     }
 
     private fun writeProfile(dir: File, template: WorkflowTemplate) {
-        AtomicFileWriter.writeText(
-            File(dir, "profile.json"),
-            json.encodeToString(WorkflowTemplate.serializer(), template),
-        )
+        AtomicFileWriter.writeText(File(dir, "profile.json"), json.encodeToString(WorkflowTemplate.serializer(), template))
+        profileCache.invalidate(dir.name)
     }
 
-    private fun readProfile(dir: File): WorkflowTemplate? {
+    private fun readProfile(dir: File): WorkflowTemplate? =
+        profileCache.getOrLoad(dir) { readProfileFromDisk(dir) }
+
+    private fun readProfileFromDisk(dir: File): WorkflowTemplate? {
         val template = readStoredProfile(dir) ?: return null
         val raw = File(dir, "api.json").takeIf { it.exists() }?.readText()
             ?: return template.copy(candidates = emptyList(), repairRequired = true)
@@ -684,10 +708,7 @@ internal class WorkflowTemplateStore(
                     nodeCount = parsed.graph.nodes.size,
                     reachableNodeCount = parsed.graph.reachableNodeIds.size,
                     outputNodeIds = parsed.graph.outputNodeIds.sorted(),
-                    nodeSummaries = WorkflowNodeSummaryPolicy.from(
-                        parsed.graph,
-                        detection.missingNodeTypes,
-                    ),
+                    nodeSummaries = WorkflowNodeSummaryPolicy.from(parsed.graph, detection.missingNodeTypes),
                     missingNodeTypes = detection.missingNodeTypes,
                     catalogChecked = detection.catalogChecked,
                     candidates = candidates,
@@ -713,12 +734,7 @@ internal class WorkflowTemplateStore(
         val withSummaries = if (template.nodeSummaries.isEmpty()) {
             val parsed = WorkflowParser.parse(raw) as? WorkflowParseResult.Success
             if (parsed != null) {
-                template.copy(
-                    nodeSummaries = WorkflowNodeSummaryPolicy.from(
-                        parsed.graph,
-                        template.missingNodeTypes,
-                    ),
-                )
+                template.copy(nodeSummaries = WorkflowNodeSummaryPolicy.from(parsed.graph, template.missingNodeTypes))
             } else {
                 template
             }
@@ -754,9 +770,7 @@ internal class WorkflowTemplateStore(
     private fun readStoredProfile(dir: File): WorkflowTemplate? {
         val file = File(dir, "profile.json")
         if (!file.exists()) return null
-        return runCatching {
-            json.decodeFromString(WorkflowTemplate.serializer(), file.readText())
-        }.getOrNull()
+        return runCatching { json.decodeFromString(WorkflowTemplate.serializer(), file.readText()) }.getOrNull()
     }
 
     private fun readApiJsonUnlocked(id: String): String? {

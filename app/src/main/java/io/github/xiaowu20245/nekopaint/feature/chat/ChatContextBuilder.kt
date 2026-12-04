@@ -44,7 +44,13 @@ class ChatContextBuilder(
             val task = tasks[item.promptId]
             val itemProgress = progress[item.promptId]
             val node = itemProgress?.currentNodeLabel ?: itemProgress?.currentNode ?: "计算中"
-            val stepText = if (itemProgress?.value != null && itemProgress.max != null) {
+            val stepText = if (
+                itemProgress?.value != null &&
+                itemProgress.value.isFinite() &&
+                itemProgress.max != null &&
+                itemProgress.max.isFinite() &&
+                itemProgress.max > 0.0
+            ) {
                 "${itemProgress.value.roundToInt()}/${itemProgress.max.roundToInt()} 步"
             } else {
                 "进度未知"
@@ -198,6 +204,9 @@ class ChatContextBuilder(
         WorkflowMode.MASK_INPAINT -> "蒙版重绘"
         WorkflowMode.AUTO_DETAIL -> "自动细节修复"
         WorkflowMode.VIDEO -> "视频生成"
+        WorkflowMode.AUDIO -> "音频生成"
+        WorkflowMode.THREE_D -> "3D 生成"
+        WorkflowMode.OTHER -> "非生图工作流"
         WorkflowMode.UNKNOWN, null -> "未知类型"
     }
 
@@ -206,6 +215,8 @@ class ChatContextBuilder(
         WorkflowCapability.UPSCALE -> "放大"
         WorkflowCapability.DETAILER -> "细节修复"
         WorkflowCapability.VIDEO -> "视频"
+        WorkflowCapability.AUDIO -> "音频"
+        WorkflowCapability.THREE_D -> "3D"
     }
 
     private fun statusLabel(status: String): String = chatStatusLabel(status)

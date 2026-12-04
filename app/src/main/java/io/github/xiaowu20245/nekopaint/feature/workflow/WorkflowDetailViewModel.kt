@@ -16,8 +16,12 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterType
 import io.github.xiaowu20245.nekopaint.core.model.workflow.PromptTagGroup
 import io.github.xiaowu20245.nekopaint.core.model.workflow.SeedStrategy
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
-import io.github.xiaowu20245.nekopaint.core.workflow.ModelInputResolver
+import io.github.xiaowu20245.nekopaint.core.network.ServerEndpointValidator
+import io.github.xiaowu20245.nekopaint.core.workflow.AreaCompositionPolicy
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowCandidateSafety
+import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowImageSendPolicy
+import io.github.xiaowu20245.nekopaint.core.workflow.lora.LoraAction
+import io.github.xiaowu20245.nekopaint.core.workflow.lora.LoraStackCodec
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowPresetMatcher
 import io.github.xiaowu20245.nekopaint.data.operation.OperationCenter
 import io.github.xiaowu20245.nekopaint.data.operation.OperationStatus
@@ -25,17 +29,19 @@ import io.github.xiaowu20245.nekopaint.data.operation.SubmissionOperationState
 import io.github.xiaowu20245.nekopaint.data.repository.ModelsRepository
 import io.github.xiaowu20245.nekopaint.data.repository.NodeInstallRepository
 import io.github.xiaowu20245.nekopaint.data.repository.PendingWorkflowRefillStore
+import io.github.xiaowu20245.nekopaint.data.repository.PromptTagGroupRepository
 import io.github.xiaowu20245.nekopaint.data.repository.TaskManager
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
 import io.github.xiaowu20245.nekopaint.di.AppContainer
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -46,22 +52,29 @@ import kotlinx.coroutines.launch
 class WorkflowDetailViewModel(
     private val templateId: String,
     private val repository: WorkflowRepository,
+    private val promptTagGroupRepository: PromptTagGroupRepository,
     private val operationCenter: OperationCenter,
     private val modelsRepository: ModelsRepository,
     private val taskManager: TaskManager,
     private val pendingRefillStore: PendingWorkflowRefillStore,
     private val nodeInstallRepository: NodeInstallRepository,
     private val maskExportScope: CoroutineScope,
+    private val activeServerBaseUrl: Flow<String?> = emptyFlow(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WorkflowDetailUiState())
     val uiState: StateFlow<WorkflowDetailUiState> = _uiState.asStateFlow()
+
+    val promptTagGroups: StateFlow<List<PromptTagGroup>> = promptTagGroupRepository.groups
 
     private val _nodeInstallState = MutableStateFlow(NodeInstallUiState())
     val nodeInstallState: StateFlow<NodeInstallUiState> = _nodeInstallState.asStateFlow()
 
     private val _maskExportState = MutableStateFlow(MaskExportState())
     val maskExportState: StateFlow<MaskExportState> = _maskExportState.asStateFlow()
+
+    private val _sketchExportState = MutableStateFlow(SketchExportState())
+    val sketchExportState: StateFlow<SketchExportState> = _sketchExportState.asStateFlow()
 
     /**
      * 蒙版来源图只在打开蒙版编辑器时订阅，避免历史刷新触发表单整页重组。
@@ -82,7 +95,22 @@ class WorkflowDetailViewModel(
     private var compatibilityFresh = false
     private var activeOperationId: String? = null
 
+    private val modelOptionsController = WorkflowModelOptionsController(
+        state = _uiState,
+        modelsRepository = modelsRepository,
+        scope = viewModelScope,
+        initialDelayMs = INITIAL_SETTLE_DELAY_MS,
+    )
+
     init {
+        viewModelScope.launch {
+            promptTagGroupRepository.ensureLoaded()
+        }
+        viewModelScope.launch {
+            activeServerBaseUrl.collect { baseUrl ->
+                _uiState.update { it.copy(serverBaseUrl = baseUrl) }
+            }
+        }
         viewModelScope.launch {
             val loaded = runCatching { repository.getTemplate(templateId) }.getOrNull()
                 ?.let { current ->
@@ -96,32 +124,36 @@ class WorkflowDetailViewModel(
                         },
                     )
                 }
-            val refillValues = loaded?.let { pendingRefillStore.consume(templateId) }
-            val template = if (loaded != null && refillValues != null) {
-                loaded.copy(
-                    candidates = loaded.candidates.map { candidate ->
-                        val value = refillValues[candidate.id]
-                        if (value != null && !candidate.readOnly) {
-                            candidate.copy(value = value, selected = true)
-                        } else {
-                            candidate
-                        }
-                    },
-                    // 历史参数是临时回填，不应继续显示为某个已保存预设。
-                    activePresetId = null,
-                )
+            val refill = loaded?.let { pendingRefillStore.consumeRefill(templateId) }
+            val pendingImageTargetId = if (loaded != null && refill?.pendingImage != null) {
+                refill.targetImageCandidateId?.takeIf { targetId ->
+                    loaded.candidates.any {
+                        it.id == targetId && !it.readOnly && it.type == ParameterType.IMAGE
+                    }
+                } ?: WorkflowImageSendPolicy.pickDefaultImageCandidate(loaded)?.id
+            } else {
+                null
+            }
+            val template = if (loaded != null && refill != null) {
+                applyPendingRefillToTemplate(loaded, refill, pendingImageTargetId)
             } else {
                 loaded
             }
+            val hasRefillEdits = refill != null &&
+                (refill.values.isNotEmpty() || refill.dynamicLoras.isNotEmpty() || refill.referencePatch != null)
             _uiState.update {
                 it.copy(
                     loading = false,
                     template = template,
-                    dirty = refillValues != null && template != null,
+                    seedStrategy = template?.seedStrategy ?: it.seedStrategy,
+                    dirty = hasRefillEdits && template != null,
                     errorRes = if (template == null) R.string.workflow_error_generic else null,
                 )
             }
-            template?.let { loadModelOptions(it) }
+            if (template != null && refill?.pendingImage != null && pendingImageTargetId != null) {
+                imageController.uploadHistoryImage(pendingImageTargetId, refill.pendingImage)
+            }
+            template?.let { modelOptionsController.loadInitial(it) }
             // 服务器可能切换过，旧模板的缺失节点缓存不一定适用于当前主机；每次打开都复核一次。
             template?.let { refreshCompatibility(it) }
         }
@@ -144,9 +176,11 @@ class WorkflowDetailViewModel(
                     }
                     if (operation.operationId != active) {
                         activeOperationId = operation.operationId
+                        operationCenter.claimDetailOwner(operation.operationId)
                     }
                     applyOperationState(operation)
                     if (operation.isTerminal) {
+                        operationCenter.acknowledge(operation.operationId)
                         activeOperationId = null
                     }
                 }
@@ -165,9 +199,12 @@ class WorkflowDetailViewModel(
                 if (!analyzed.catalogChecked) return@launch
                 val saved = repository.saveCompatibility(template.id, analyzed) ?: analyzed
                 compatibilityFresh = true
+                var gainedDynamicLora = false
                 _uiState.update { state ->
                     val current = state.template ?: return@update state
                     if (current.id != saved.id) return@update state
+                    gainedDynamicLora = current.compatibility?.dynamicLoraTarget == null &&
+                        saved.compatibility?.dynamicLoraTarget != null
                     state.copy(
                         template = current.copy(
                             missingNodeTypes = saved.missingNodeTypes,
@@ -176,6 +213,9 @@ class WorkflowDetailViewModel(
                         ),
                     )
                 }
+                if (gainedDynamicLora) {
+                    modelOptionsController.refresh()
+                }
             } finally {
                 _uiState.update { it.copy(checkingNodes = false) }
             }
@@ -183,50 +223,11 @@ class WorkflowDetailViewModel(
     }
 
     /**
-     * 增量补全模型下拉选项。
-     *
-     * 导入时如果服务器离线，object_info 里的模型列表可能为空；
-     * 这里在打开模板时用 `/models/{folder}` 再补一次，不改变参数值。
+     * 立即重新从当前 ComfyUI 拉取工作流涉及的模型与 LoRA 列表。
+     * 用于新增模型/LoRA 后在不退出页面的情况下刷新候选项。
      */
-    private fun loadModelOptions(template: WorkflowTemplate) {
-        val folderByCandidate = template.candidates.mapNotNull { candidate ->
-            ModelInputResolver.folderFor(candidate.classType, candidate.inputName)
-                ?.let { candidate.id to it }
-        }.toMap()
-        if (folderByCandidate.isEmpty()) return
-
-        viewModelScope.launch {
-            delay(INITIAL_SETTLE_DELAY_MS)
-            val result = modelsRepository.load(folderByCandidate.values.toSet())
-            _uiState.update { state ->
-                val current = state.template ?: return@update state
-                val updated = current.copy(
-                    candidates = current.candidates.map { candidate ->
-                        val folder = folderByCandidate[candidate.id]
-                            ?: return@map candidate
-                        val snapshot = result.folders[folder]
-                            ?: return@map candidate
-                        val remote = snapshot.models
-                        val options = if (remote.isEmpty()) {
-                            candidate.constraints.options
-                        } else {
-                            (
-                                listOf(candidate.value).filter { it.isNotBlank() } +
-                                    remote +
-                                    candidate.constraints.options
-                                ).distinct()
-                        }
-                        candidate.copy(
-                            constraints = candidate.constraints.copy(
-                                options = options,
-                                optionsSource = snapshot.source.name,
-                            ),
-                        )
-                    },
-                )
-                state.copy(template = updated)
-            }
-        }
+    fun refreshModelOptions() {
+        modelOptionsController.refresh()
     }
 
     fun setAdvanced(value: Boolean) {
@@ -326,10 +327,20 @@ class WorkflowDetailViewModel(
     }
 
     fun onValueChange(candidateId: String, value: String) {
+        onBatchValueChange(mapOf(candidateId to value))
+    }
+
+    fun onBatchValueChange(updates: Map<String, String>) {
+        if (updates.isEmpty()) return
         val template = _uiState.value.template ?: return
+        val effectiveUpdates = AreaCompositionPolicy.syncForCanvasResize(
+            candidates = template.candidates,
+            incomingUpdates = updates,
+        )
         val updated = template.copy(
             candidates = template.candidates.map { candidate ->
-                if (candidate.id == candidateId) candidate.copy(value = value) else candidate
+                val next = effectiveUpdates[candidate.id]
+                if (next != null) candidate.copy(value = next) else candidate
             },
         )
         _uiState.update {
@@ -337,12 +348,18 @@ class WorkflowDetailViewModel(
                 template = updated,
                 dirty = true,
                 saved = false,
-                fieldErrors = it.fieldErrors - candidateId,
+                fieldErrors = it.fieldErrors - effectiveUpdates.keys,
                 submission = null,
                 submitError = null,
             )
         }
     }
+
+    private val loraController = WorkflowLoraController(_uiState)
+
+    /** LoRA 编辑器的增删/排序/权重修改；只改现有输入值，不修改节点图。 */
+    fun applyLoraAction(sectionId: String, action: LoraAction) =
+        loraController.apply(sectionId, action)
 
     /**
      * 选图后上传到服务器，并直接把返回的文件名写入对应参数。
@@ -353,11 +370,15 @@ class WorkflowDetailViewModel(
         repository = repository,
         state = _uiState,
         maskState = _maskExportState,
+        sketchState = _sketchExportState,
         maskScope = maskExportScope,
         uploadScope = viewModelScope,
     )
 
     fun uploadImage(candidateId: String, uri: Uri) = imageController.uploadImage(candidateId, uri)
+
+    fun uploadHistoryImage(candidateId: String, image: HistoryImage) =
+        imageController.uploadHistoryImage(candidateId, image)
 
     fun exportMask(
         candidateId: String,
@@ -369,7 +390,39 @@ class WorkflowDetailViewModel(
 
     fun resetMaskExportState() = imageController.resetMaskExportState()
 
+    fun exportSketch(
+        candidateId: String,
+        strokes: List<SketchStroke>,
+        width: Int,
+        height: Int,
+        backgroundArgb: Int,
+        softBlur: Boolean,
+        baseImageUrl: String? = null,
+    ) = imageController.exportSketch(
+        candidateId = candidateId,
+        strokes = strokes,
+        width = width,
+        height = height,
+        backgroundArgb = backgroundArgb,
+        softBlur = softBlur,
+        baseImageUrl = baseImageUrl,
+    )
+
+    fun resetSketchExportState() = imageController.resetSketchExportState()
+
     fun clearImageUploadNotice() = imageController.clearImageUploadNotice()
+
+    private val referenceController = WorkflowReferenceController(_uiState)
+
+    fun addDynamicReferenceImage() = referenceController.add()
+
+    fun removeDynamicReferenceImage() = referenceController.remove()
+
+    fun setDynamicReferenceEnabled(enabled: Boolean) = referenceController.setEnabled(enabled)
+
+    fun setDynamicReferenceDenoise(denoise: Double) = referenceController.setDenoise(denoise)
+
+    fun clearDynamicReferenceImage() = referenceController.clearImage()
 
     private val uiStateController = WorkflowUiStateController(
         templateId = templateId,
@@ -399,13 +452,21 @@ class WorkflowDetailViewModel(
     }
 
     fun cycleSeedStrategy() {
+        var nextStrategy: SeedStrategy? = null
         _uiState.update { state ->
             val next = when (state.seedStrategy) {
                 SeedStrategy.RANDOM -> SeedStrategy.INCREMENT
                 SeedStrategy.INCREMENT -> SeedStrategy.FIXED
                 SeedStrategy.FIXED -> SeedStrategy.RANDOM
             }
-            state.copy(seedStrategy = next)
+            nextStrategy = next
+            state.copy(
+                seedStrategy = next,
+                template = state.template?.copy(seedStrategy = next),
+            )
+        }
+        nextStrategy?.let { strategy ->
+            viewModelScope.launch { repository.patchSeedStrategy(templateId, strategy) }
         }
     }
 
@@ -418,11 +479,29 @@ class WorkflowDetailViewModel(
 
     fun selectPreset(presetId: String?) = presetController.selectPreset(presetId)
 
-    fun saveNewPreset(name: String) = presetController.saveNewPreset(name)
+    fun saveNewPreset(name: String) {
+        val current = _uiState.value.template ?: return
+        val errors = WorkflowParameterValidator.validateForSave(current)
+        if (errors.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
+                    fieldErrors = errors,
+                    errorRes = R.string.workflow_validation_failed,
+                )
+            }
+            return
+        }
+        presetController.saveNewPreset(name)
+    }
 
     fun renameActivePreset(newName: String) = presetController.renameActivePreset(newName)
 
+    fun renamePreset(presetId: String, newName: String) =
+        presetController.renamePreset(presetId, newName)
+
     fun deleteActivePreset() = presetController.deleteActivePreset()
+
+    fun deletePreset(presetId: String) = presetController.deletePreset(presetId)
 
     fun clearPresetNotice() = presetController.clearPresetNotice()
 
@@ -466,10 +545,14 @@ class WorkflowDetailViewModel(
                         }
                     }
                     state.copy(
-                        template = updated.copy(candidates = mergedCandidates),
+                        template = WorkflowModelOptionsPolicy.preserveOptions(
+                            previous = state.template,
+                            incoming = updated.copy(candidates = mergedCandidates),
+                        ),
                         errorRes = null,
                     )
                 }
+                modelOptionsController.refresh()
             }.onFailure {
                 _uiState.update {
                     it.copy(errorRes = R.string.workflow_manual_binding_failed)
@@ -478,75 +561,30 @@ class WorkflowDetailViewModel(
         }
     }
 
-    fun addPromptTagGroup(name: String, tags: List<String>) {
-        val groupName = name.trim().removePrefix("#").trim()
-        val cleanTags = tags.map { it.trim() }.filter { it.isNotBlank() }
-        if (groupName.isBlank() || cleanTags.isEmpty()) return
-        val current = _uiState.value.template ?: return
-        val existing = current.promptTagGroups.firstOrNull {
-            it.name.equals(groupName, ignoreCase = true)
-        }
-        val groups = if (existing == null) {
-            current.promptTagGroups + PromptTagGroup(
-                id = UUID.randomUUID().toString(),
-                name = groupName,
-                tags = cleanTags,
-            )
-        } else {
-            current.promptTagGroups.map { group ->
-                if (group.id == existing.id) group.copy(tags = cleanTags) else group
-            }
-        }
-        _uiState.update {
-            it.copy(
-                template = it.template?.copy(promptTagGroups = groups),
-                errorRes = null,
-            )
-        }
+    fun savePromptTagGroup(
+        editingId: String?,
+        name: String,
+        tags: List<String>,
+    ) {
         viewModelScope.launch {
-            // 只 patch 标签组，不能顺带提交尚未保存的提示词/参数编辑。
-            repository.patchPromptTagGroups(current.id, groups)
-                .onSuccess { saved ->
-                    _uiState.update { state ->
-                        state.copy(
-                            template = state.template?.copy(
-                                promptTagGroups = saved.promptTagGroups,
-                            ) ?: saved,
-                        )
-                    }
+            promptTagGroupRepository.saveGroup(id = editingId, name = name, tags = tags)
+                .onSuccess {
+                    _uiState.update { it.copy(errorRes = null) }
                 }
                 .onFailure {
-                    _uiState.update { state ->
-                        state.copy(errorRes = R.string.workflow_error_generic)
-                    }
+                    _uiState.update { it.copy(errorRes = R.string.workflow_error_generic) }
                 }
         }
     }
 
     fun deletePromptTagGroup(id: String) {
-        val current = _uiState.value.template ?: return
-        val groups = current.promptTagGroups.filterNot { it.id == id }
-        _uiState.update {
-            it.copy(
-                template = it.template?.copy(promptTagGroups = groups),
-                errorRes = null,
-            )
-        }
         viewModelScope.launch {
-            repository.patchPromptTagGroups(current.id, groups)
-                .onSuccess { saved ->
-                    _uiState.update { state ->
-                        state.copy(
-                            template = state.template?.copy(
-                                promptTagGroups = saved.promptTagGroups,
-                            ) ?: saved,
-                        )
-                    }
+            promptTagGroupRepository.deleteGroup(id)
+                .onSuccess {
+                    _uiState.update { it.copy(errorRes = null) }
                 }
                 .onFailure {
-                    _uiState.update { state ->
-                        state.copy(errorRes = R.string.workflow_error_generic)
-                    }
+                    _uiState.update { it.copy(errorRes = R.string.workflow_error_generic) }
                 }
         }
     }
@@ -581,12 +619,16 @@ class WorkflowDetailViewModel(
                 .onSuccess { repaired ->
                     _uiState.update {
                         it.copy(
-                            template = repaired,
+                            template = WorkflowModelOptionsPolicy.preserveOptions(
+                                previous = it.template,
+                                incoming = repaired,
+                            ),
                             dirty = false,
                             repairing = false,
                             repairError = null,
                         )
                     }
+                    modelOptionsController.refresh()
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -604,6 +646,16 @@ class WorkflowDetailViewModel(
     fun save(onSaved: (() -> Unit)? = null) {
         val current = _uiState.value.template ?: return
         if (_uiState.value.saving) return
+        val errors = WorkflowParameterValidator.validateForSave(current)
+        if (errors.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
+                    fieldErrors = errors,
+                    errorRes = R.string.workflow_validation_failed,
+                )
+            }
+            return
+        }
         val activeId = current.activePresetId
         val activePresetName = current.presets.firstOrNull { it.id == activeId }?.name
         val templateToSave = if (activeId != null) {
@@ -613,6 +665,8 @@ class WorkflowDetailViewModel(
                     if (preset.id == activeId) {
                         preset.copy(
                             entries = freshEntries,
+                            dynamicLoras = current.dynamicLoras,
+                            dynamicReferenceImage = current.dynamicReferenceImage,
                             updatedAt = System.currentTimeMillis(),
                         )
                     } else {
@@ -656,7 +710,7 @@ class WorkflowDetailViewModel(
         val template = state.template ?: return
         if (state.submitting) return
 
-        val errors = validateSelected(template)
+        val errors = WorkflowParameterValidator.validateForSubmit(template)
         if (errors.isNotEmpty()) {
             _uiState.update {
                 it.copy(
@@ -671,7 +725,7 @@ class WorkflowDetailViewModel(
 
         val totalRuns = state.batchCount.coerceIn(1, 16)
         val strategy = state.seedStrategy
-        val started = operationCenter.start(template, totalRuns, strategy)
+        val started = operationCenter.start(template, totalRuns, strategy, ownedByDetail = true)
         started.onFailure { error ->
             _uiState.update {
                 it.copy(
@@ -692,8 +746,19 @@ class WorkflowDetailViewModel(
             }
             operationCenter.stateFor(templateId)
                 ?.takeIf { it.operationId == operationId }
-                ?.let(::applyOperationState)
+                ?.let { operation ->
+                    applyOperationState(operation)
+                    if (operation.isTerminal) {
+                        operationCenter.acknowledge(operation.operationId)
+                        activeOperationId = null
+                    }
+                }
         }
+    }
+
+    override fun onCleared() {
+        activeOperationId?.let(operationCenter::releaseDetailOwner)
+        super.onCleared()
     }
 
     private fun applyOperationState(operation: SubmissionOperationState) {
@@ -708,71 +773,6 @@ class WorkflowDetailViewModel(
         }
     }
 
-    private fun validateSelected(template: WorkflowTemplate): Map<String, FieldError> {
-        val errors = mutableMapOf<String, FieldError>()
-        for (candidate in template.selectedCandidates) {
-            if (candidate.readOnly) continue
-            val value = candidate.value.trim()
-            when (candidate.type) {
-                ParameterType.INT -> {
-                    val number = value.toLongOrNull()
-                    when {
-                        number == null -> errors[candidate.id] =
-                            FieldError.Local(R.string.workflow_invalid_int)
-
-                        candidate.constraints.min != null &&
-                            number < candidate.constraints.min -> errors[candidate.id] =
-                            FieldError.Local(R.string.workflow_out_of_range)
-
-                        candidate.constraints.max != null &&
-                            number > candidate.constraints.max -> errors[candidate.id] =
-                            FieldError.Local(R.string.workflow_out_of_range)
-                    }
-                }
-
-                ParameterType.FLOAT -> {
-                    val number = value.toDoubleOrNull()
-                    when {
-                        number == null -> errors[candidate.id] =
-                            FieldError.Local(R.string.workflow_invalid_float)
-
-                        candidate.constraints.min != null &&
-                            number < candidate.constraints.min -> errors[candidate.id] =
-                            FieldError.Local(R.string.workflow_out_of_range)
-
-                        candidate.constraints.max != null &&
-                            number > candidate.constraints.max -> errors[candidate.id] =
-                            FieldError.Local(R.string.workflow_out_of_range)
-                    }
-                }
-
-                ParameterType.ENUM -> {
-                    if (value.isEmpty()) {
-                        errors[candidate.id] = FieldError.Local(R.string.workflow_field_required)
-                    } else if (
-                        candidate.constraints.options.isNotEmpty() &&
-                        value !in candidate.constraints.options
-                    ) {
-                        errors[candidate.id] = FieldError.Local(R.string.workflow_invalid_enum)
-                    }
-                }
-
-                ParameterType.IMAGE -> {
-                    if (value.isEmpty()) {
-                        errors[candidate.id] = FieldError.Local(R.string.workflow_field_required)
-                    }
-                }
-
-                ParameterType.BOOLEAN,
-                ParameterType.TEXT,
-                ParameterType.MULTILINE_TEXT,
-                ParameterType.UNKNOWN,
-                -> Unit
-            }
-        }
-        return errors
-    }
-
     companion object {
         private const val INITIAL_SETTLE_DELAY_MS = 250L
 
@@ -784,12 +784,18 @@ class WorkflowDetailViewModel(
                 WorkflowDetailViewModel(
                     templateId = templateId,
                     repository = container.workflowRepository,
+                    promptTagGroupRepository = container.promptTagGroupRepository,
                     operationCenter = container.operationCenter,
                     modelsRepository = container.modelsRepository,
                     taskManager = container.taskManager,
                     pendingRefillStore = container.pendingWorkflowRefillStore,
                     nodeInstallRepository = container.nodeInstallRepository,
                     maskExportScope = container.operationScope,
+                    activeServerBaseUrl = container.serverConfigStore.config
+                        .map { config ->
+                            config?.let { ServerEndpointValidator.parse(it).getOrNull()?.baseUrl }
+                        }
+                        .distinctUntilChanged(),
                 )
             }
         }

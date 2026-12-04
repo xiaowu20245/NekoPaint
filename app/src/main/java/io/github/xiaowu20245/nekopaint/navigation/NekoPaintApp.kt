@@ -7,15 +7,25 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.ripple
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,8 +49,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -52,6 +67,7 @@ import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.navigation.NekoPaintDestination
 import io.github.xiaowu20245.nekopaint.core.ui.navigation.dispatchScreenBack
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,11 +177,15 @@ fun NekoPaintApp() {
                         }
                     }
                     topBarAction?.let { action ->
-                        TextButton(
-                            onClick = action.onClick,
-                            enabled = action.enabled,
-                        ) {
-                            Text(action.label)
+                        if (action.leadingIcon != null || action.showDropdownArrow) {
+                            NekoTopBarPillAction(action)
+                        } else {
+                            TextButton(
+                                onClick = action.onClick,
+                                enabled = action.enabled,
+                            ) {
+                                Text(action.label)
+                            }
                         }
                     }
                 },
@@ -279,6 +299,79 @@ private fun NekoTopBarOverflowAction(action: NekoTopBarIconAction) {
                         item.onClick()
                     },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NekoTopBarPillAction(action: NekoTopBarAction) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val desc = action.contentDescription ?: action.label
+    Box(
+        modifier = Modifier
+            .padding(end = 8.dp)
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = desc }
+            .clickable(
+                enabled = action.enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = action.onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 152.dp)
+                .heightIn(min = 32.dp)
+                .clip(NekoShape.pill)
+                .indication(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                ),
+            shape = NekoShape.pill,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                action.leadingIcon?.let { icon ->
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = action.label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (action.showBadgeDot) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(NekoTheme.colors.warning),
+                    )
+                }
+                if (action.showDropdownArrow) {
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }

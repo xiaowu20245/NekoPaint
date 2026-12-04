@@ -27,6 +27,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +63,7 @@ import kotlin.math.roundToInt
 fun ImagePreviewDialog(
     images: List<HistoryImage>,
     initialIndex: Int,
+    snackbarHostState: SnackbarHostState? = null,
     onDismiss: () -> Unit,
 ) {
     if (images.isEmpty()) return
@@ -165,6 +168,16 @@ fun ImagePreviewDialog(
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
+                }
+
+                snackbarHostState?.let { host ->
+                    SnackbarHost(
+                        hostState = host,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(start = 16.dp, end = 16.dp, bottom = 76.dp),
+                    )
                 }
             }
         }

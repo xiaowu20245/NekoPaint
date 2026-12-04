@@ -79,6 +79,30 @@ class WorkflowCandidateSafetyTest {
     }
 
     @Test
+    fun migratesOldLoraStrTextToLoraStackWhenValueIsValid() {
+        val old = ParameterCandidate(
+            id = "8:lora_str",
+            nodeId = "8",
+            inputName = "lora_str",
+            label = "Lora str",
+            type = ParameterType.MULTILINE_TEXT,
+            group = ParameterGroup.ADVANCED,
+            value = """[{"lora":"x.safetensors","weight":0.8}]""",
+            classType = "WeiLinPromptUIOnlyLoraStack",
+        )
+        val new = old.copy(type = ParameterType.LORA_STACK, group = ParameterGroup.MODEL)
+        assertTrue(WorkflowCandidateSafety.canReuseValue(old, new))
+        assertFalse(
+            WorkflowCandidateSafety.canReuseValue(
+                old.copy(value = "not-json"),
+                new,
+            ),
+        )
+        WorkflowCandidateSafety.validate(listOf(new))
+        assertFailsFor(listOf(new.copy(value = "not-json")))
+    }
+
+    @Test
     fun primaryPromptMustBeEditableText() {
         assertTrue(WorkflowCandidateSafety.isPrimaryPromptCandidate(candidate("3:text")))
         assertFalse(

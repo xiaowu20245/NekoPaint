@@ -413,10 +413,23 @@ class ServerViewModel(
             oldProfile = oldProfile,
             baseProfile = baseProfile,
             activate = activate,
-            formTargetId = formTargetId,
+            commitMode = ServerCommitMode.SAVE,
         )
     }
 
+    /** 同一台电脑因 IP/端口变动而就地更新地址：保留原 serverId、任务与历史记录。 */
+    fun confirmUpdateEndpointInPlace() {
+        val pending = _uiState.value.pendingEndpointChange ?: return
+        _uiState.update { it.copy(pendingEndpointChange = null) }
+        commitProfile(
+            oldProfile = pending.oldProfile,
+            baseProfile = pending.newProfile.copy(id = pending.oldProfile.id),
+            activate = pending.activate,
+            commitMode = ServerCommitMode.UPDATE_ENDPOINT_IN_PLACE,
+        )
+    }
+
+    /** 换了另一台主机：生成新 serverId 并归档旧主机（D-063 缓存隔离）。 */
     fun confirmEndpointChange() {
         val pending = _uiState.value.pendingEndpointChange ?: return
         _uiState.update { it.copy(pendingEndpointChange = null) }
@@ -424,23 +437,23 @@ class ServerViewModel(
             oldProfile = pending.oldProfile,
             baseProfile = pending.newProfile,
             activate = pending.activate,
-            formTargetId = pending.formTargetId,
+            commitMode = ServerCommitMode.REPLACE_ENDPOINT_NEW_ID,
         )
     }
 
     fun cancelEndpointChange() {
         if (_uiState.value.pendingEndpointChange == null) return
         _uiState.update { it.copy(pendingEndpointChange = null) }
-        cancelForm()
     }
 
     private fun commitProfile(
         oldProfile: ServerProfile?,
         baseProfile: ServerProfile,
         activate: Boolean,
-        formTargetId: String?,
+        commitMode: ServerCommitMode,
     ) {
-        val endpointChanged = oldProfile != null && oldProfile.id != baseProfile.id
+        val replaceWithNewId = commitMode == ServerCommitMode.REPLACE_ENDPOINT_NEW_ID &&
+            oldProfile != null
         _uiState.update { it.copy(formSaving = true, formError = null) }
         viewModelScope.launch {
             avatarMutex.withLock {
@@ -448,7 +461,7 @@ class ServerViewModel(
             runCatching {
                 val formAvatar = baseProfile.avatarUri
                 val isDraft = formAvatar != null && avatarStore.isDraft(formAvatar)
-                val staged = if (formAvatar != null && (endpointChanged || isDraft)) {
+                val staged = if (formAvatar != null && (replaceWithNewId || isDraft)) {
                     avatarStore.stageForSave(baseProfile.id, formAvatar, isDraft)
                         .getOrElse { error ->
                             throw AvatarPreparationException(
@@ -462,14 +475,24 @@ class ServerViewModel(
                 stagedAvatar = staged
                 val resolvedAvatar = staged?.uri ?: formAvatar
                 val profile = baseProfile.copy(avatarUri = resolvedAvatar)
-                if (endpointChanged) {
-                    repository.replaceServerEndpoint(
-                        oldProfile = requireNotNull(oldProfile),
-                        newProfile = profile,
-                        activate = activate,
-                    ).getOrThrow()
-                } else {
-                    repository.saveServer(profile, activate = activate).getOrThrow()
+                when (commitMode) {
+                    ServerCommitMode.REPLACE_ENDPOINT_NEW_ID -> {
+                        repository.replaceServerEndpoint(
+                            oldProfile = requireNotNull(oldProfile),
+                            newProfile = profile,
+                            activate = activate,
+                        ).getOrThrow()
+                    }
+                    ServerCommitMode.UPDATE_ENDPOINT_IN_PLACE -> {
+                        repository.updateServerEndpointInPlace(
+                            oldProfile = requireNotNull(oldProfile),
+                            updatedProfile = profile,
+                            activate = activate,
+                        ).getOrThrow()
+                    }
+                    ServerCommitMode.SAVE -> {
+                        repository.saveServer(profile, activate = activate).getOrThrow()
+                    }
                 }
                 profile
             }.onSuccess { profile ->
@@ -481,11 +504,11 @@ class ServerViewModel(
                 if (profile.avatarUri == null) {
                     avatarStore.delete(profile.id)
                 }
-                if (endpointChanged) {
+                if (replaceWithNewId) {
                     avatarStore.delete(oldProfile.id)
                 }
                 _uiState.update { state ->
-                    val cardsWithoutOld = if (endpointChanged) {
+                    val cardsWithoutOld = if (replaceWithNewId) {
                         state.cards.filterNot { it.profile.id == oldProfile.id }
                     } else {
                         state.cards

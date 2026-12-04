@@ -6,6 +6,8 @@ import org.junit.Test
 
 class ComfyImageUrlBuilderTest {
 
+    private val baseUrl = "http://127.0.0.1:8188/"
+
     @Test
     fun buildsViewUrlWithSubfolderAndType() {
         val url = ComfyImageUrlBuilder.build(
@@ -24,7 +26,7 @@ class ComfyImageUrlBuilderTest {
     @Test
     fun encodesSpacesChineseAndReservedCharacters() {
         val url = ComfyImageUrlBuilder.build(
-            baseUrl = "http://127.0.0.1:8188/",
+            baseUrl = baseUrl,
             filename = "结果 #1 ?.png",
             subfolder = "我的 图片",
             type = "temp",
@@ -62,5 +64,44 @@ class ComfyImageUrlBuilderTest {
                 type = "output",
             ),
         )
+    }
+
+    @Test
+    fun buildInputPreviewHandlesPlainAndSubfolderPaths() {
+        assertEquals(
+            "http://127.0.0.1:8188/view?filename=ref.png&subfolder=&type=input",
+            ComfyImageUrlBuilder.buildInputPreview(baseUrl, "ref.png"),
+        )
+        assertEquals(
+            "http://127.0.0.1:8188/view?filename=ref.png&subfolder=sub%2Fdir&type=input",
+            ComfyImageUrlBuilder.buildInputPreview(baseUrl, "sub\\dir\\ref.png"),
+        )
+        assertEquals(
+            "http://127.0.0.1:8188/view?filename=ref.png&subfolder=sub&type=input",
+            ComfyImageUrlBuilder.buildInputPreview(baseUrl, "/sub/ref.png"),
+        )
+    }
+
+    @Test
+    fun buildInputPreviewRespectsTrailingTypeAnnotations() {
+        assertEquals(
+            "http://127.0.0.1:8188/view?filename=out.png&subfolder=batch&type=output",
+            ComfyImageUrlBuilder.buildInputPreview(baseUrl, "batch/out.png [output]"),
+        )
+        assertEquals(
+            "http://127.0.0.1:8188/view?filename=tmp.png&subfolder=&type=temp",
+            ComfyImageUrlBuilder.buildInputPreview(baseUrl, "tmp.png [TEMP]"),
+        )
+        assertEquals(
+            "http://127.0.0.1:8188/view?filename=in.png&subfolder=&type=input",
+            ComfyImageUrlBuilder.buildInputPreview(baseUrl, "in.png [input]"),
+        )
+    }
+
+    @Test
+    fun buildInputPreviewRejectsBlankOrInvalidInputs() {
+        assertNull(ComfyImageUrlBuilder.buildInputPreview(baseUrl, "   "))
+        assertNull(ComfyImageUrlBuilder.buildInputPreview(baseUrl, "dir/"))
+        assertNull(ComfyImageUrlBuilder.buildInputPreview("not-a-url", "ref.png"))
     }
 }

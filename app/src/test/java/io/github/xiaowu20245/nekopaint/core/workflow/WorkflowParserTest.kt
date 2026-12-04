@@ -33,6 +33,37 @@ class WorkflowParserTest {
     }
 
     @Test
+    fun recognizesAudioAndThreeDTerminalOutputs() {
+        val raw = """
+            {
+              "1": {"class_type": "AudioModel", "inputs": {}},
+              "2": {"class_type": "SaveAudio", "inputs": {"audio": ["1", 0]}},
+              "3": {"class_type": "SaveGLB", "inputs": {"mesh": ["1", 0]}},
+              "99": {"class_type": "Note", "inputs": {"text": "orphan"}}
+            }
+        """.trimIndent()
+        val result = WorkflowParser.parse(raw) as WorkflowParseResult.Success
+        assertEquals(setOf("2", "3"), result.graph.outputNodeIds)
+        assertEquals(setOf("1", "2", "3"), result.graph.reachableNodeIds)
+    }
+
+    @Test
+    fun recognizesHy3dExportMeshAsThreeDOutputAndReachesLoaders() {
+        val raw = """
+            {
+              "1": {"class_type": "LoadImage", "inputs": {"image": "obj.png"}},
+              "2": {"class_type": "Hy3DModelLoader", "inputs": {"model": "hunyuan3d.safetensors"}},
+              "3": {"class_type": "Hy3DGenerateMesh", "inputs": {"image": ["1", 0], "pipeline": ["2", 0]}},
+              "4": {"class_type": "Hy3DExportMesh", "inputs": {"trimesh": ["3", 0], "filename_prefix": "3d/out"}},
+              "99": {"class_type": "Note", "inputs": {"text": "orphan"}}
+            }
+        """.trimIndent()
+        val result = WorkflowParser.parse(raw) as WorkflowParseResult.Success
+        assertEquals(setOf("4"), result.graph.outputNodeIds)
+        assertEquals(setOf("1", "2", "3", "4"), result.graph.reachableNodeIds)
+    }
+
+    @Test
     fun scalarTextOnlyReturnsPrimitiveContents() {
         assertEquals("hello", kotlinx.serialization.json.JsonPrimitive("hello").scalarText())
         assertEquals(null, kotlinx.serialization.json.JsonNull.scalarText())

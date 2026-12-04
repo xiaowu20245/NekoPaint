@@ -73,4 +73,29 @@ class ComfyEventParserTest {
         assertNull(parser.parse("not-json"))
         assertNull(parser.parse("""{"data":{}}"""))
     }
+
+    @Test
+    fun rejectsOrSanitizesNonFiniteAndNegativeProgressNumbers() {
+        assertNull(
+            parser.parse(
+                """{"type":"progress","data":{"prompt_id":"p1","node":"5","value":"NaN","max":10}}""",
+            ),
+        )
+
+        val zeroMax = parser.parse(
+            """{"type":"progress","data":{"prompt_id":"p1","node":"5","value":3,"max":0}}""",
+        ) as ComfyEvent.Progress
+        assertEquals(1.0, zeroMax.max, 0.0)
+
+        val state = parser.parse(
+            """{"type":"progress_state","data":{"prompt_id":"p1","nodes":{"5":{"value":"NaN","max":-2,"state":"running"}}}}""",
+        ) as ComfyEvent.ProgressState
+        assertEquals(0.0, state.nodes.single().value, 0.0)
+        assertEquals(1.0, state.nodes.single().max, 0.0)
+
+        val negativeRemaining = parser.parse(
+            """{"type":"status","data":{"status":{"exec_info":{"queue_remaining":-3}}}}""",
+        ) as ComfyEvent.Status
+        assertEquals(0, negativeRemaining.queueRemaining)
+    }
 }

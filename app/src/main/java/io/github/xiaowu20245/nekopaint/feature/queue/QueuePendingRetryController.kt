@@ -20,6 +20,15 @@ sealed interface QueueNotice {
         val promptId: String,
         val warning: NekoMessage? = null,
     ) : QueueNotice
+    data class Regenerated(
+        val promptId: String,
+        val warning: NekoMessage? = null,
+    ) : QueueNotice
+    data class InterruptRegenerated(
+        val promptId: String,
+        val warning: NekoMessage? = null,
+    ) : QueueNotice
+    data class InterruptFailed(val message: NekoMessage) : QueueNotice
     data class Unknown(
         val promptId: String,
         val message: NekoMessage,

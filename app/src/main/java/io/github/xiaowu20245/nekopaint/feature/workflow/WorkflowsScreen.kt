@@ -7,32 +7,41 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -69,8 +80,11 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowPreset
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowSlotKind
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowTemplate
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoEmptyState
+import io.github.xiaowu20245.nekopaint.core.ui.component.nekoVerticalScrollbar
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 @Composable
 fun WorkflowsScreen(
@@ -86,7 +100,9 @@ fun WorkflowsScreen(
     var renameTarget by remember { mutableStateOf<WorkflowTemplate?>(null) }
     var renameName by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<WorkflowTemplate?>(null) }
+    var showAddChoice by rememberSaveable { mutableStateOf(false) }
     var showImportNotice by rememberSaveable { mutableStateOf(false) }
+    var showBuiltinCatalog by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val filePicker = rememberLauncherForActivityResult(
@@ -106,13 +122,26 @@ fun WorkflowsScreen(
         }
     }
 
+    // 切换筛选类别后回到顶部，避免停留在前一列表的中后位置。
+    LaunchedEffect(state.modeFilter) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+
     // 一次性通知用稳定的 collector：清空状态不会取消当前 Snackbar。
     LaunchedEffect(viewModel) {
         snapshotFlow { state.actionNotice }
             .filterNotNull()
             .collect { notice ->
                 viewModel.consumeActionNotice()
-                if (notice is WorkflowActionNotice.Copied) {
+                val scrollToTop = when (notice) {
+                    is WorkflowActionNotice.Copied -> true
+                    is WorkflowActionNotice.Imported -> notice.summary.imported > 0
+                    is WorkflowActionNotice.BuiltinAdded -> notice.added > 0
+                    else -> false
+                }
+                if (scrollToTop) {
                     listState.animateScrollToItem(0)
                 }
                 snackbarHostState.showSnackbar(workflowActionMessage(notice, context))
@@ -146,8 +175,8 @@ fun WorkflowsScreen(
                     icon = NekoIcons.WorkflowNodes,
                     title = stringResource(R.string.workflow_empty_title),
                     subtitle = stringResource(R.string.workflow_empty_desc),
-                    actionLabel = stringResource(R.string.workflow_import),
-                    onAction = { showImportNotice = true },
+                    actionLabel = stringResource(R.string.workflow_add),
+                    onAction = { showAddChoice = true },
                 )
             }
 
@@ -158,67 +187,89 @@ fun WorkflowsScreen(
                         .filter { it != WorkflowMode.UNKNOWN }
                         .distinct()
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 12.dp,
-                        bottom = 96.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (availableModes.size > 1) {
-                        item(key = "mode-filters") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                FilterChip(
-                                    selected = state.modeFilter == null,
-                                    onClick = { viewModel.setModeFilter(null) },
-                                    label = {
-                                        Text("${stringResource(R.string.workflow_filter_all)} (${state.templates.size})")
-                                    },
-                                )
-                                availableModes.forEach { mode ->
+                val showFilters = availableModes.size > 1
+                val isScrolled by remember {
+                    derivedStateOf { listState.canScrollBackward }
+                }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (showFilters) {
+                        Surface(color = MaterialTheme.colorScheme.background) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 8.dp, bottom = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     FilterChip(
-                                        selected = state.modeFilter == mode,
-                                        onClick = { viewModel.setModeFilter(mode) },
-                                        label = { Text(workflowModeLabel(mode)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = workflowModeIcon(mode),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
+                                        selected = state.modeFilter == null,
+                                        onClick = { viewModel.setModeFilter(null) },
+                                        label = {
+                                            Text("${stringResource(R.string.workflow_filter_all)} (${state.templates.size})")
                                         },
+                                    )
+                                    availableModes.forEach { mode ->
+                                        FilterChip(
+                                            selected = state.modeFilter == mode,
+                                            onClick = { viewModel.setModeFilter(mode) },
+                                            label = { Text(workflowModeLabel(mode)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = workflowModeIcon(mode),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                                if (isScrolled) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                     )
                                 }
                             }
                         }
                     }
 
-                    items(state.filteredTemplates, key = { it.id }) { template ->
-                        WorkflowCard(
-                            template = template,
-                            busy = state.busyTemplateId == template.id,
-                            running = state.runningTemplateId == template.id,
-                            quickRunBlocked = state.runningTemplateId != null &&
-                                state.runningTemplateId != template.id ||
-                                template.repairRequired,
-                            onClick = { onOpenTemplate(template.id) },
-                            onQuickRun = { count -> viewModel.quickRun(template.id, count) },
-                            onRename = {
-                                renameTarget = template
-                                renameName = template.name
-                            },
-                            onDuplicate = { viewModel.copyTemplate(template.id) },
-                            onDelete = { deleteTarget = template },
-                        )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .nekoVerticalScrollbar(
+                                state = listState,
+                                topPadding = 8.dp,
+                                bottomPadding = 88.dp,
+                            ),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (showFilters) 6.dp else 12.dp,
+                            bottom = 96.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(state.filteredTemplates, key = { it.id }) { template ->
+                            WorkflowCard(
+                                template = template,
+                                busy = state.busyTemplateId == template.id,
+                                running = state.runningTemplateId == template.id,
+                                quickRunBlocked = state.runningTemplateId != null &&
+                                    state.runningTemplateId != template.id ||
+                                    template.repairRequired,
+                                onClick = { onOpenTemplate(template.id) },
+                                onQuickRun = { count -> viewModel.quickRun(template.id, count) },
+                                onRename = {
+                                    renameTarget = template
+                                    renameName = template.name
+                                },
+                                onDuplicate = { viewModel.copyTemplate(template.id) },
+                                onDelete = { deleteTarget = template },
+                            )
+                        }
                     }
                 }
             }
@@ -240,9 +291,9 @@ fun WorkflowsScreen(
                     .padding(20.dp),
             ) {
                 ExtendedFloatingActionButton(
-                    onClick = { showImportNotice = true },
+                    onClick = { showAddChoice = true },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.workflow_import)) },
+                    text = { Text(stringResource(R.string.workflow_add)) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -370,6 +421,35 @@ fun WorkflowsScreen(
             },
         )
     }
+
+    if (showAddChoice) {
+        WorkflowAddChoiceSheet(
+            onSelectBuiltin = {
+                showAddChoice = false
+                showBuiltinCatalog = true
+            },
+            onSelectImport = {
+                showAddChoice = false
+                showImportNotice = true
+            },
+            onDismiss = { showAddChoice = false },
+        )
+    }
+
+    if (showBuiltinCatalog) {
+        val existingSourceFileNames = remember(state.templates) {
+            state.templates.mapTo(HashSet()) { it.sourceFileName }
+        }
+        BuiltinWorkflowSheet(
+            existingSourceFileNames = existingSourceFileNames,
+            busy = state.importing,
+            onConfirm = { selections ->
+                showBuiltinCatalog = false
+                viewModel.addBuiltinWorkflows(selections)
+            },
+            onDismiss = { showBuiltinCatalog = false },
+        )
+    }
 }
 
 private fun workflowActionMessage(
@@ -380,6 +460,11 @@ private fun workflowActionMessage(
     is WorkflowActionNotice.Copied -> context.getString(R.string.workflow_copied, notice.name)
     WorkflowActionNotice.Deleted -> context.getString(R.string.workflow_deleted)
     is WorkflowActionNotice.Imported -> workflowImportSummaryMessage(notice.summary, context)
+    is WorkflowActionNotice.BuiltinAdded -> if (notice.failed > 0) {
+        context.getString(R.string.workflow_builtin_added_partial, notice.added, notice.failed)
+    } else {
+        context.getString(R.string.workflow_builtin_added_summary, notice.added)
+    }
     is WorkflowActionNotice.QuickSubmitted -> if (
         notice.failed > 0 || notice.unknown > 0 || notice.skipped > 0
     ) {
@@ -431,6 +516,9 @@ internal fun workflowModeLabel(mode: WorkflowMode): String = when (mode) {
     WorkflowMode.MASK_INPAINT -> stringResource(R.string.workflow_mode_mask_inpaint)
     WorkflowMode.AUTO_DETAIL -> stringResource(R.string.workflow_mode_auto_detail)
     WorkflowMode.VIDEO -> stringResource(R.string.workflow_mode_video)
+    WorkflowMode.AUDIO -> stringResource(R.string.workflow_mode_audio)
+    WorkflowMode.THREE_D -> stringResource(R.string.workflow_mode_three_d)
+    WorkflowMode.OTHER -> stringResource(R.string.workflow_mode_other)
     WorkflowMode.UNKNOWN -> stringResource(R.string.workflow_mode_unknown)
 }
 
@@ -440,6 +528,8 @@ internal fun workflowCapabilityLabel(capability: WorkflowCapability): String = w
     WorkflowCapability.UPSCALE -> stringResource(R.string.workflow_capability_upscale)
     WorkflowCapability.DETAILER -> stringResource(R.string.workflow_capability_detailer)
     WorkflowCapability.VIDEO -> stringResource(R.string.workflow_capability_video)
+    WorkflowCapability.AUDIO -> stringResource(R.string.workflow_capability_audio)
+    WorkflowCapability.THREE_D -> stringResource(R.string.workflow_capability_three_d)
 }
 
 internal fun workflowModeIcon(mode: WorkflowMode): ImageVector = when (mode) {
@@ -448,13 +538,19 @@ internal fun workflowModeIcon(mode: WorkflowMode): ImageVector = when (mode) {
     WorkflowMode.MASK_INPAINT -> NekoIcons.BrushMask
     WorkflowMode.AUTO_DETAIL -> NekoIcons.TargetCrosshair
     WorkflowMode.VIDEO -> NekoIcons.PlayFilled
-    WorkflowMode.UNKNOWN -> NekoIcons.WorkflowNodes
+    WorkflowMode.AUDIO,
+    WorkflowMode.THREE_D,
+    WorkflowMode.OTHER,
+    WorkflowMode.UNKNOWN,
+    -> NekoIcons.WorkflowNodes
 }
 
 private val JSON_MIME_TYPES = arrayOf(
     "application/json",
     "text/json",
     "text/plain",
+    "image/png",
+    "application/octet-stream",
 )
 
 @Preview(showBackground = true, widthDp = 412)

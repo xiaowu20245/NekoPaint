@@ -23,4 +23,28 @@ object HistorySelectionPolicy {
 
     fun allSelected(selected: Set<String>, selectable: Set<String>): Boolean =
         selectable.isNotEmpty() && selected.containsAll(selectable)
+
+    /**
+     * 按网格展示顺序计算连续区间 `[startIndex..endIndex]` 的勾选/取消结果，
+     * 始终基于手势起点快照 [baseSelected] 重算，使回退手势自动撤销多余勾选。
+     */
+    fun applyDragRange(
+        baseSelected: Set<String>,
+        orderedPromptIds: List<String>,
+        startIndex: Int,
+        endIndex: Int,
+        select: Boolean,
+        selectable: Set<String>,
+    ): Set<String> {
+        if (orderedPromptIds.isEmpty()) return baseSelected
+        val from = minOf(startIndex, endIndex).coerceIn(0, orderedPromptIds.lastIndex)
+        val to = maxOf(startIndex, endIndex).coerceIn(0, orderedPromptIds.lastIndex)
+        val rangeIds = buildSet {
+            for (i in from..to) {
+                val id = orderedPromptIds[i]
+                if (id in selectable) add(id)
+            }
+        }
+        return if (select) baseSelected + rangeIds else baseSelected - rangeIds
+    }
 }
