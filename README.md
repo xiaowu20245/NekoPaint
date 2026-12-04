@@ -10,6 +10,7 @@
 | 支持系统 | Android 8.0+（`minSdk = 26` / `targetSdk = 37`） |
 | Release 包体 | 约 `3.74 MB`（已开启 R8 代码与资源压缩） |
 | 通信方式 | 局域网直连 ComfyUI HTTP / WebSocket API |
+| 开源协议 | [GPL-3.0](LICENSE) |
 
 ---
 
@@ -135,3 +136,9 @@ app/src/main/java/io/github/xiaowu20245/nekopaint/
 - [ROADMAP.md](ROADMAP.md)：开发阶段、进度与风险跟踪
 - [DECISIONS.md](DECISIONS.md)：重要产品与技术决策记录（ADR）
 - [AGENTS.md](AGENTS.md)：仓库协作规范与工程约束
+
+---
+
+## 开源协议
+
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 协议开源。你可以自由使用、修改与再分发本软件；如果基于本项目进行修改并分发衍生版本，须同样以 GPL-3.0 协议公开对应源码。
