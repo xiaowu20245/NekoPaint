@@ -208,7 +208,7 @@ private fun LastTaskQuickActionCardPreview() {
                 templateName = "IL_Controlnet_V2.6N",
                 clientId = "client-1",
                 submittedAt = 1_700_000_000_000L,
-                values = mapOf("6:text" to "original, kemomimi-chan, 1girl, animal ears"),
+                values = mapOf("6:text" to "masterpiece, best quality, 1girl, soft lighting"),
             ),
             regenerating = false,
             onRegenerate = {},

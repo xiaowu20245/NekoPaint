@@ -52,7 +52,7 @@ object PromptTagCatalog {
         PromptTagSuggestion("red eyes", "红瞳", listOf("红眼")),
         PromptTagSuggestion("fox ears", "狐狸耳朵", listOf("兽耳", "狐耳")),
         PromptTagSuggestion("fox tail", "狐狸尾巴", listOf("尾巴")),
-        PromptTagSuggestion("kemomimi-chan \\(naga u\\)", "兽耳酱", listOf("kemomimi")),
+        PromptTagSuggestion("cat ears", "猫耳", listOf("猫耳朵", "兽耳")),
         PromptTagSuggestion("white thighhighs", "白色过膝袜", listOf("白丝")),
         PromptTagSuggestion("dress", "连衣裙"),
         PromptTagSuggestion("school uniform", "校服"),

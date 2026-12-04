@@ -29,7 +29,7 @@
     <string name="workflow_batch_duplicate_overwrite">全部覆盖</string>
     <string name="workflow_batch_duplicate_copy">全部另存副本</string>
     <string name="workflow_empty_title">还没有工作流</string>
-    <string name="workflow_empty_desc">先在 ComfyUI 中使用 Export (API) 导出 JSON，再导入这里。</string>
+    <string name="workflow_empty_desc">可直接添加内置预置工作流，或导入 ComfyUI 的 API JSON / 原图 PNG。</string>
     <string name="workflow_error_ui_format">这是 UI 画布格式，请在 ComfyUI 中使用 Export (API) 重新导出。</string>
     <string name="workflow_error_generic">导入失败</string>
     <string name="workflow_nodes">节点</string>
@@ -220,7 +220,7 @@
     <string name="workflow_numeric_presets">常用数值</string>
     <string name="workflow_preset_save_dialog_title">存为参数预设</string>
     <string name="workflow_preset_save_dialog_desc">保存当前选中的参数值。之后即使工作流节点有增删，也会尽量按节点和参数含义自动匹配。</string>
-    <string name="workflow_preset_name_hint">预设名称（例如：白发少女光影）</string>
+    <string name="workflow_preset_name_hint">预设名称（例如：日系柔和光影）</string>
     <string name="workflow_preset_save_confirm">保存预设</string>
     <string name="workflow_preset_rename_title">重命名预设</string>
     <string name="workflow_preset_delete">删除</string>
@@ -837,11 +837,11 @@
     <string name="prompt_lexicon_custom_dialog_title">添加自定义标签</string>
     <string name="prompt_lexicon_custom_edit_dialog_title">编辑自定义标签</string>
     <string name="prompt_lexicon_custom_tag_label">英文标签</string>
-    <string name="prompt_lexicon_custom_tag_hint">例如：white thighhighs 或 cat_ears</string>
+    <string name="prompt_lexicon_custom_tag_hint">例如：cinematic lighting 或 soft_rim_light</string>
     <string name="prompt_lexicon_custom_zh_label">中文释义（可选）</string>
-    <string name="prompt_lexicon_custom_zh_hint">例如：白色过膝袜；覆盖已有词时留空将沿用原释义</string>
+    <string name="prompt_lexicon_custom_zh_hint">例如：电影感光影；覆盖已有词时留空将沿用原释义</string>
     <string name="prompt_lexicon_custom_aliases_label">搜索别名（可选，逗号分隔）</string>
-    <string name="prompt_lexicon_custom_aliases_hint">例如：白丝, 过膝白袜</string>
+    <string name="prompt_lexicon_custom_aliases_hint">例如：电影光, 氛围光</string>
     <string name="prompt_lexicon_custom_aliases_helper">输入中文释义或任意别名均可触发联想；覆盖已有词时会与原别名合并</string>
     <string name="prompt_lexicon_custom_override_hint">词库已有此词（当前：%1$s），保存后将优先使用你的配置</string>
     <string name="prompt_lexicon_custom_override_no_zh">无中文释义</string>
@@ -1103,7 +1103,7 @@
     <string name="error_image_upload">上传失败：%1$s</string>
 
 
-    <string name="placeholder_badge">V0.0 脚手架</string>
+    <string name="placeholder_badge">开发中</string>
     <string name="placeholder_hint">此页面将在后续阶段实现。</string>
 
     <string name="chat_title">Neko I</string>
