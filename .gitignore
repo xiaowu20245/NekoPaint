@@ -21,3 +21,5 @@ keystore.properties
 /design/settings_scheme_a_nav.html
 /workflow_analysis.txt
 /workflow_keynodes.txt
+*.log
+.commandcode/
