@@ -37,6 +37,22 @@ object ResolutionPresetPolicy {
         val editableInts = candidates.filter {
             !it.readOnly && it.type == ParameterType.INT
         }
+        findSameNodePair(editableInts.filter { it.classType in latentSizeNodeTypes })
+            ?.let { return it }
+
+        val upstreamByTarget = editableInts
+            .filter { !it.upstreamNodeId.isNullOrBlank() }
+            .groupBy { it.upstreamNodeId!! }
+        for ((_, group) in upstreamByTarget) {
+            val width = group.firstOrNull { it.upstreamInput == "width" } ?: continue
+            val height = group.firstOrNull { it.upstreamInput == "height" } ?: continue
+            return WidthHeightPair(width = width, height = height)
+        }
+
+        return findSameNodePair(editableInts)
+    }
+
+    private fun findSameNodePair(editableInts: List<ParameterCandidate>): WidthHeightPair? {
         val widthsByNode = editableInts
             .filter { it.inputName == "width" }
             .associateBy { it.nodeId }

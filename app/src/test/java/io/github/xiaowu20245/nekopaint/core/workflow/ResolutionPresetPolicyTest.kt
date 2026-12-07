@@ -1,5 +1,6 @@
 package io.github.xiaowu20245.nekopaint.core.workflow
 
+import io.github.xiaowu20245.nekopaint.core.model.workflow.BindingSource
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterCandidate
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterConstraints
 import io.github.xiaowu20245.nekopaint.core.model.workflow.ParameterGroup
@@ -26,6 +27,47 @@ class ResolutionPresetPolicyTest {
         assertEquals("4:height", pair?.height?.id)
 
         assertNull(ResolutionPresetPolicy.findWidthHeightPair(listOf(wOther, hReadOnly)))
+    }
+
+    @Test
+    fun findWidthHeightPairPrioritizesLatentAndSupportsUpstreamLinks() {
+        val areaW = intCandidate("12:width", "12", "width", "640", classType = "ConditioningSetArea")
+        val areaH = intCandidate("12:height", "12", "height", "896", classType = "ConditioningSetArea")
+        val latentW = intCandidate("5:width", "5", "width", "1152", classType = "EmptyLatentImage")
+        val latentH = intCandidate("5:height", "5", "height", "896", classType = "EmptyLatentImage")
+        val prioritized = ResolutionPresetPolicy.findWidthHeightPair(listOf(areaW, areaH, latentW, latentH))
+        assertEquals("5:width", prioritized?.width?.id)
+        assertEquals("5:height", prioritized?.height?.id)
+
+        val upW = ParameterCandidate(
+            id = "10:value",
+            nodeId = "10",
+            inputName = "value",
+            label = "宽度",
+            type = ParameterType.INT,
+            group = ParameterGroup.IMAGE,
+            value = "832",
+            source = BindingSource.UPSTREAM,
+            upstreamNodeId = "5",
+            upstreamInput = "width",
+            classType = "PrimitiveInt",
+        )
+        val upH = ParameterCandidate(
+            id = "11:value",
+            nodeId = "11",
+            inputName = "value",
+            label = "高度",
+            type = ParameterType.INT,
+            group = ParameterGroup.IMAGE,
+            value = "1216",
+            source = BindingSource.UPSTREAM,
+            upstreamNodeId = "5",
+            upstreamInput = "height",
+            classType = "PrimitiveInt",
+        )
+        val upstreamPair = ResolutionPresetPolicy.findWidthHeightPair(listOf(upW, upH))
+        assertEquals("10:value", upstreamPair?.width?.id)
+        assertEquals("11:value", upstreamPair?.height?.id)
     }
 
     @Test
@@ -86,6 +128,7 @@ class ResolutionPresetPolicyTest {
         inputName: String,
         value: String,
         readOnly: Boolean = false,
+        classType: String = "",
         constraints: ParameterConstraints = ParameterConstraints(),
     ) = ParameterCandidate(
         id = id,
@@ -96,6 +139,7 @@ class ResolutionPresetPolicyTest {
         group = ParameterGroup.IMAGE,
         value = value,
         readOnly = readOnly,
+        classType = classType,
         constraints = constraints,
     )
 }

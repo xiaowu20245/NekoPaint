@@ -102,34 +102,51 @@ internal object SketchEditorPolicy {
         baseImageWidth: Int? = null,
         baseImageHeight: Int? = null,
     ): Pair<List<SketchCanvasPreset>, SketchCanvasPreset> {
-        if (baseImageWidth != null && baseImageHeight != null &&
-            baseImageWidth > 0 && baseImageHeight > 0
-        ) {
-            val sized = targetSize(baseImageWidth, baseImageHeight)
-            val matched = findPresetByDimensions(sized.width, sized.height)
-            if (matched != null) return CANVAS_PRESETS to matched
-            val custom = SketchCanvasPreset(
-                id = BASE_IMAGE_PRESET_ID,
-                label = "${baseImageWidth}×${baseImageHeight}",
-                width = sized.width,
-                height = sized.height,
-            )
-            return listOf(custom) + CANVAS_PRESETS to custom
-        }
-
-        if (workflowWidth != null && workflowHeight != null &&
+        val workflowCustom = if (
+            workflowWidth != null && workflowHeight != null &&
             workflowWidth in 64..4096 && workflowHeight in 64..4096
         ) {
             val sized = targetSize(workflowWidth, workflowHeight)
-            val matched = findPresetByDimensions(sized.width, sized.height)
-            if (matched != null) return CANVAS_PRESETS to matched
-            val custom = SketchCanvasPreset(
+            findPresetByDimensions(sized.width, sized.height) ?: SketchCanvasPreset(
                 id = WORKFLOW_FOLLOW_PRESET_ID,
                 label = "${workflowWidth}×${workflowHeight}",
                 width = sized.width,
                 height = sized.height,
             )
-            return listOf(custom) + CANVAS_PRESETS to custom
+        } else {
+            null
+        }
+
+        if (baseImageWidth != null && baseImageHeight != null &&
+            baseImageWidth > 0 && baseImageHeight > 0
+        ) {
+            val sized = targetSize(baseImageWidth, baseImageHeight)
+            val matched = findPresetByDimensions(sized.width, sized.height)
+            val defaultPreset = matched ?: SketchCanvasPreset(
+                id = BASE_IMAGE_PRESET_ID,
+                label = "${baseImageWidth}×${baseImageHeight}",
+                width = sized.width,
+                height = sized.height,
+            )
+            val customExtras = buildList {
+                if (matched == null) add(defaultPreset)
+                if (workflowCustom != null &&
+                    workflowCustom.id == WORKFLOW_FOLLOW_PRESET_ID &&
+                    (workflowCustom.width != defaultPreset.width || workflowCustom.height != defaultPreset.height)
+                ) {
+                    add(workflowCustom)
+                }
+            }
+            return customExtras + CANVAS_PRESETS to defaultPreset
+        }
+
+        if (workflowCustom != null) {
+            val options = if (workflowCustom.id == WORKFLOW_FOLLOW_PRESET_ID) {
+                listOf(workflowCustom) + CANVAS_PRESETS
+            } else {
+                CANVAS_PRESETS
+            }
+            return options to workflowCustom
         }
 
         return CANVAS_PRESETS to DEFAULT_PRESET

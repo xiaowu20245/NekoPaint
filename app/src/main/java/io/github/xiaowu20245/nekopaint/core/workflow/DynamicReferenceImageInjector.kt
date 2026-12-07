@@ -7,11 +7,14 @@ import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowInputSlot
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowMode
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowNode
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlin.math.roundToInt
 
 /**
  * 在提交阶段将标准文生图工作流中的空潜空间（`EmptyLatentImage` 等）按需替换为
@@ -86,7 +89,8 @@ object DynamicReferenceImageInjector {
             throw WorkflowApplyException("找不到参考图所需 VAE 节点 ${target.vaeSourceNodeId}")
         }
 
-        val (targetWidth, targetHeight) = resolveCanvasDimensions(prompt, target.latentNodeId)
+        val targetWidth = resolveDimensionInput(prompt, target.latentNodeId, "width")
+        val targetHeight = resolveDimensionInput(prompt, target.latentNodeId, "height")
         val occupiedIds = prompt.keys.toMutableSet()
         var nextNumericId = (prompt.keys.mapNotNull { it.toLongOrNull() }.maxOrNull() ?: 0L) + 1L
         fun allocateId(): String {
@@ -126,8 +130,8 @@ object DynamicReferenceImageInjector {
                     buildJsonObject {
                         put("image", linkArray(loadImageId, 0))
                         put("upscale_method", JsonPrimitive("lanczos"))
-                        put("width", JsonPrimitive(targetWidth))
-                        put("height", JsonPrimitive(targetHeight))
+                        put("width", targetWidth)
+                        put("height", targetHeight)
                         put("crop", JsonPrimitive("center"))
                     },
                 )
@@ -210,14 +214,22 @@ object DynamicReferenceImageInjector {
         return null
     }
 
-    private fun resolveCanvasDimensions(
+    private fun resolveDimensionInput(
         prompt: JsonObject,
         latentNodeId: String,
-    ): Pair<Int, Int> {
+        key: String,
+    ): JsonElement {
         val inputs = (prompt[latentNodeId] as? JsonObject)?.get("inputs") as? JsonObject
-        val rawWidth = (inputs?.get("width") as? JsonPrimitive)?.intOrNull ?: DEFAULT_DIMENSION
-        val rawHeight = (inputs?.get("height") as? JsonPrimitive)?.intOrNull ?: DEFAULT_DIMENSION
-        return alignDimension(rawWidth) to alignDimension(rawHeight)
+        val raw = inputs?.get(key)
+        if (raw != null && raw.asNodeLink(prompt.keys) != null) {
+            // 宽高来自上游节点连线时直接透传给 ImageScale，保留工作流原始分辨率。
+            return raw
+        }
+        val numeric = (raw as? JsonPrimitive)?.let { primitive ->
+            primitive.intOrNull
+                ?: primitive.doubleOrNull?.takeIf { it.isFinite() }?.roundToInt()
+        } ?: DEFAULT_DIMENSION
+        return JsonPrimitive(alignDimension(numeric))
     }
 
     private fun alignDimension(value: Int): Int {

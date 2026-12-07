@@ -152,7 +152,11 @@ object ParameterDetector {
                     link != null &&
                         node.classType in latentSizeNodeTypes &&
                         (inputName == "width" || inputName == "height") -> {
-                        val upstream = resolveUpstreamScalar(graph, link.first)
+                        val upstream = resolveUpstreamScalar(
+                            graph = graph,
+                            startNodeId = link.first,
+                            preferredInputName = inputName,
+                        )
                         if (upstream != null) {
                             add(
                                 buildCandidate(
@@ -178,7 +182,11 @@ object ParameterDetector {
                     link != null &&
                         node.classType == "ImageResizeKJv2" &&
                         (inputName == "width" || inputName == "height") -> {
-                        val upstream = resolveUpstreamScalar(graph, link.first)
+                        val upstream = resolveUpstreamScalar(
+                            graph = graph,
+                            startNodeId = link.first,
+                            preferredInputName = inputName,
+                        )
                         if (upstream != null) {
                             add(
                                 buildCandidate(
@@ -368,11 +376,20 @@ object ParameterDetector {
         val value: JsonElement,
     )
 
-    private fun resolveUpstreamScalar(graph: WorkflowGraph, startNodeId: String): UpstreamScalar? {
+    private fun resolveUpstreamScalar(
+        graph: WorkflowGraph,
+        startNodeId: String,
+        preferredInputName: String? = null,
+    ): UpstreamScalar? {
         var currentId = startNodeId
         repeat(4) {
             val node = graph.nodes[currentId] ?: return null
-            val preferred = listOf("value", "width", "height", "int", "float", "text")
+            val preferred = buildList {
+                if (!preferredInputName.isNullOrBlank()) {
+                    add(preferredInputName)
+                }
+                addAll(listOf("value", "width", "height", "int", "float", "text"))
+            }
             for (name in preferred + node.inputs.keys) {
                 val value = node.inputs[name] ?: continue
                 if (value.asNodeLink(graph.nodes.keys) == null && value.isScalarInput()) {

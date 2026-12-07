@@ -78,6 +78,7 @@ import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarAction
 import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 
@@ -617,8 +618,8 @@ fun WorkflowDetailScreen(
         SketchEditorDialog(
             uploading = sketchExportState.busy,
             uploadError = sketchExportState.error,
-            initialWorkflowWidth = workflowResolution?.width?.value?.toIntOrNull(),
-            initialWorkflowHeight = workflowResolution?.height?.value?.toIntOrNull(),
+            initialWorkflowWidth = workflowResolution?.width?.value.toWorkflowDimensionInt(),
+            initialWorkflowHeight = workflowResolution?.height?.value.toWorkflowDimensionInt(),
             initialBaseImageUrl = initialBaseImageUrl,
             dimensionReader = app.container.imageDimensionReader,
             onDismiss = {
@@ -681,6 +682,12 @@ fun WorkflowDetailScreen(
             onRestartChange = viewModel::setRestartAfterInstall,
         )
     }
+}
+
+private fun String?.toWorkflowDimensionInt(): Int? {
+    val raw = this?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return (raw.toIntOrNull() ?: raw.toDoubleOrNull()?.takeIf { it.isFinite() }?.roundToInt())
+        ?.takeIf { it > 0 }
 }
 
 private fun presetNoticeMessage(

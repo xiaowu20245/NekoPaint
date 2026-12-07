@@ -136,6 +136,78 @@ class DynamicReferenceImageInjectorTest {
         assertTrue(injected.values.any { it.jsonObject["class_type"]?.jsonPrimitive?.content == "LoraLoaderModelOnly" })
     }
 
+    @Test
+    fun preservesUpstreamDimensionLinksAndFloatScalarsInsteadOfFallback1024() {
+        val raw = """
+            {
+              "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sdxl.safetensors"}},
+              "10": {"class_type": "PrimitiveInt", "inputs": {"value": 1024}},
+              "11": {"class_type": "PrimitiveInt", "inputs": {"value": 1024}},
+              "5": {"class_type": "EmptyLatentImage", "inputs": {"width": ["10", 0], "height": ["11", 0], "batch_size": 1}},
+              "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "1girl", "clip": ["4", 1]}},
+              "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "bad", "clip": ["4", 1]}},
+              "3": {"class_type": "KSampler", "inputs": {"model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0], "seed": 1, "steps": 20, "cfg": 7.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0}},
+              "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
+              "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0]}}
+            }
+        """.trimIndent()
+        val graph = parse(raw)
+        val compat = WorkflowCompatibilityAnalyzer.analyze(graph, catalog = null)
+        val candidates = ParameterDetector.detect(graph, catalog = null).candidates.map { candidate ->
+            when (candidate.id) {
+                "10:value" -> candidate.copy(value = "832", selected = true)
+                "11:value" -> candidate.copy(value = "1216", selected = true)
+                else -> candidate
+            }
+        }
+        val basePrompt = WorkflowJsonApplier.apply(raw, candidates)
+        val injected = DynamicReferenceImageInjector.injectIfEnabled(
+            rawJson = raw,
+            prompt = basePrompt,
+            target = compat.dynamicReferenceTarget,
+            config = DynamicReferenceImageConfig(enabled = true, image = "sketch.png", denoise = 0.8),
+        )
+
+        assertEquals(832, injected["10"]!!.jsonObject["inputs"]!!.jsonObject["value"]?.jsonPrimitive?.intOrNull)
+        assertEquals(1216, injected["11"]!!.jsonObject["inputs"]!!.jsonObject["value"]?.jsonPrimitive?.intOrNull)
+
+        val encodeId = (injected["3"]!!.jsonObject["inputs"]!!.jsonObject["latent_image"] as JsonArray)[0].jsonPrimitive.content
+        val scaleId = (injected[encodeId]!!.jsonObject["inputs"]!!.jsonObject["pixels"] as JsonArray)[0].jsonPrimitive.content
+        val scaleInputs = injected[scaleId]!!.jsonObject["inputs"]!!.jsonObject
+        val widthLink = scaleInputs["width"] as JsonArray
+        val heightLink = scaleInputs["height"] as JsonArray
+        assertEquals("10", widthLink[0].jsonPrimitive.content)
+        assertEquals(0, widthLink[1].jsonPrimitive.intOrNull)
+        assertEquals("11", heightLink[0].jsonPrimitive.content)
+        assertEquals(0, heightLink[1].jsonPrimitive.intOrNull)
+
+        // 标量为浮点字符串/数字时也按 8 对齐，不回退 1024
+        val floatRaw = """
+            {
+              "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sdxl.safetensors"}},
+              "5": {"class_type": "EmptyLatentImage", "inputs": {"width": 896.0, "height": 1152.0, "batch_size": 1}},
+              "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "1girl", "clip": ["4", 1]}},
+              "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "bad", "clip": ["4", 1]}},
+              "3": {"class_type": "KSampler", "inputs": {"model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0], "seed": 1, "steps": 20, "cfg": 7.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0}},
+              "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
+              "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0]}}
+            }
+        """.trimIndent()
+        val floatGraph = parse(floatRaw)
+        val floatCompat = WorkflowCompatibilityAnalyzer.analyze(floatGraph, catalog = null)
+        val floatPrompt = WorkflowJsonApplier.apply(floatRaw, emptyList())
+        val floatInjected = DynamicReferenceImageInjector.inject(
+            prompt = floatPrompt,
+            target = floatCompat.dynamicReferenceTarget,
+            config = DynamicReferenceImageConfig(enabled = true, image = "sketch.png", denoise = 0.75),
+        )
+        val floatEncodeId = (floatInjected["3"]!!.jsonObject["inputs"]!!.jsonObject["latent_image"] as JsonArray)[0].jsonPrimitive.content
+        val floatScaleId = (floatInjected[floatEncodeId]!!.jsonObject["inputs"]!!.jsonObject["pixels"] as JsonArray)[0].jsonPrimitive.content
+        val floatScaleInputs = floatInjected[floatScaleId]!!.jsonObject["inputs"]!!.jsonObject
+        assertEquals(896, floatScaleInputs["width"]?.jsonPrimitive?.intOrNull)
+        assertEquals(1152, floatScaleInputs["height"]?.jsonPrimitive?.intOrNull)
+    }
+
     @Test(expected = WorkflowApplyException::class)
     fun throwsWhenEnabledWithoutImage() {
         val spec = BuiltinWorkflowCatalog.findById("builtin_txt2img")!!

@@ -242,4 +242,31 @@ class ParameterDetectorTest {
         assertEquals("text_encoders", ModelInputResolver.folderFor("QuadrupleCLIPLoader", "clip_name4"))
         assertEquals("controlnet", ModelInputResolver.folderFor("DiffControlNetLoader", "control_net_name"))
     }
+
+    @Test
+    fun detectsSeparateWidthAndHeightFromSingleUpstreamAspectNode() {
+        val raw = """
+            {
+              "10": {"class_type": "CR SDXL Aspect Ratio", "inputs": {"width": 832, "height": 1216}},
+              "5": {"class_type": "EmptyLatentImage", "inputs": {"width": ["10", 0], "height": ["10", 1], "batch_size": 1}},
+              "3": {"class_type": "KSampler", "inputs": {"latent_image": ["5", 0], "seed": 1, "steps": 20, "cfg": 7.0, "denoise": 1.0}},
+              "9": {"class_type": "SaveImage", "inputs": {"images": ["3", 0]}}
+            }
+        """.trimIndent()
+        val graph = (WorkflowParser.parse(raw) as WorkflowParseResult.Success).graph
+        val candidates = ParameterDetector.detect(graph, catalog = null).candidates
+
+        val width = candidates.first { it.id == "10:width" }
+        val height = candidates.first { it.id == "10:height" }
+        assertEquals("宽度", width.label)
+        assertEquals("832", width.value)
+        assertEquals("width", width.upstreamInput)
+        assertEquals("高度", height.label)
+        assertEquals("1216", height.value)
+        assertEquals("height", height.upstreamInput)
+
+        val pair = ResolutionPresetPolicy.findWidthHeightPair(candidates)
+        assertEquals("10:width", pair?.width?.id)
+        assertEquals("10:height", pair?.height?.id)
+    }
 }

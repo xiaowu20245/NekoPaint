@@ -63,6 +63,18 @@ class SketchEditorPolicyTest {
         assertEquals(768, basePreset.height)
         assertEquals(SketchEditorPolicy.CANVAS_PRESETS.size + 1, baseOpts.size)
 
+        // 同时存在底图与自定义工作流比例时，默认选底图并保留工作流自定义比例方便切换
+        val (bothOpts, bothDefault) = SketchEditorPolicy.resolveCanvasOptions(
+            workflowWidth = 768,
+            workflowHeight = 1024,
+            baseImageWidth = 2000,
+            baseImageHeight = 1000,
+        )
+        assertEquals(SketchEditorPolicy.BASE_IMAGE_PRESET_ID, bothDefault.id)
+        assertEquals(SketchEditorPolicy.CANVAS_PRESETS.size + 2, bothOpts.size)
+        assertEquals(SketchEditorPolicy.WORKFLOW_FOLLOW_PRESET_ID, bothOpts[1].id)
+        assertEquals("768×1024", bothOpts[1].label)
+
         val (_, fallback) = SketchEditorPolicy.resolveCanvasOptions(null, null)
         assertEquals(SketchEditorPolicy.DEFAULT_PRESET, fallback)
     }
