@@ -6,9 +6,9 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| 当前版本 | `0.1.0-beta`（`versionCode = 3`） |
+| 当前版本 | `0.1.0-beta.2`（`versionCode = 4`） |
 | 支持系统 | Android 8.0+（`minSdk = 26` / `targetSdk = 37`） |
-| Release 包体 | 约 `3.74 MB`（已开启 R8 代码与资源压缩） |
+| Release 包体 | 约 `3.76 MB`（已开启 R8 代码与资源压缩） |
 | 通信方式 | 局域网直连 ComfyUI HTTP / WebSocket API |
 | 开源协议 | [GPL-3.0](LICENSE) |
 
