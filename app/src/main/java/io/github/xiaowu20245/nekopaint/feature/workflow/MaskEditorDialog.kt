@@ -55,7 +55,7 @@ import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
-import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.icon.CanvasIcons
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoEditorCanvas
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
@@ -256,16 +256,20 @@ private fun MaskEditorStudioBody(
 ) {
     var zoom by remember(image.url) { mutableFloatStateOf(1f) }
     var pan by remember(image.url) { mutableStateOf(Offset.Zero) }
-    var gestureActive by remember(image.url) { mutableStateOf(false) }
-    var manuallyCollapsed by remember(image.url) { mutableStateOf(false) }
     var activePopover by remember(image.url) { mutableStateOf<MaskStudioPopover?>(null) }
     var adjustingBrushSize by remember(image.url) { mutableStateOf(false) }
 
-    val chromeVisible = CanvasStudioMotion.rememberChromeVisible(
-        gestureActive = gestureActive,
-        manuallyCollapsed = manuallyCollapsed,
-    )
+    val isZoomed = zoom > 1.02f
+    val chromeState = rememberCanvasChromeState(key = image.url, isZoomed = isZoomed)
+    val chromeVisible = chromeState.visible
     val density = LocalDensity.current
+
+    LaunchedEffect(chromeVisible) {
+        if (!chromeVisible) {
+            activePopover = null
+            adjustingBrushSize = false
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -287,16 +291,19 @@ private fun MaskEditorStudioBody(
             zoom = zoom,
             pan = pan,
             hasOpenPopover = activePopover != null,
-            onDismissPopover = {
-                activePopover = null
-                adjustingBrushSize = false
+            onTapCanvas = {
+                if (activePopover != null) {
+                    activePopover = null
+                    adjustingBrushSize = false
+                } else {
+                    chromeState.toggle()
+                }
             },
             onViewportTransform = { newZoom, newPan ->
                 zoom = newZoom
                 pan = newPan
             },
             onGestureActiveChange = { active ->
-                gestureActive = active
                 if (active) {
                     activePopover = null
                     adjustingBrushSize = false
@@ -324,77 +331,45 @@ private fun MaskEditorStudioBody(
             modifier = Modifier.align(Alignment.Center),
         )
 
-        // Layer 1（顶部）：浮动顶栏 + 缩放重置胶囊 + 上传错误横幅
+        // Layer 1（顶部）：从屏幕最顶边起算的无边界暗角顶栏 + 错误提示（仅出错时显示）
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars),
+                .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs),
         ) {
             CanvasFloatingTopBar(
                 visible = chromeVisible,
                 canUndo = canUndo,
                 canRedo = canRedo,
-                primaryLabel = stringResource(
-                    if (uploading) R.string.mask_editor_uploading else R.string.mask_editor_upload,
-                ),
-                primaryEnabled = canUpload,
                 uploading = uploading,
                 closeContentDescription = stringResource(R.string.mask_editor_close),
                 onClose = onClose,
                 onUndo = onUndo,
                 onRedo = onRedo,
-                onCollapseChrome = {
-                    activePopover = null
-                    adjustingBrushSize = false
-                    manuallyCollapsed = true
-                },
-                onPrimaryAction = onUpload,
-                extraActionIcon = NekoIcons.ImageFrame,
+                extraActionIcon = CanvasIcons.ImageOutlined,
                 extraActionDescription = stringResource(R.string.mask_editor_change_image),
                 onExtraAction = onChangeImage,
             )
 
-            CanvasZoomResetPill(
-                visible = chromeVisible && (zoom > 1.02f || pan != Offset.Zero),
-                zoom = zoom,
-                onReset = {
-                    zoom = 1f
-                    pan = Offset.Zero
-                },
-            )
-
             if (uploadError != null) {
-                CanvasStudioHintPill(
+                CanvasErrorPill(
                     text = uploadError.asString(),
-                    isError = true,
+                    modifier = Modifier.padding(top = NekoSpacing.xs),
                 )
             }
         }
 
-        // Layer 1（底部）：轻提示 + 二级调节卡 + 浮动单行工具坞
+        // Layer 1（底部）：按需展开调节卡 + 标准 MD3 Floating Toolbar & Companion FAB
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = NekoSpacing.md),
+                .padding(bottom = NekoSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
         ) {
-            if (chromeVisible && activePopover == null) {
-                val hintText = when {
-                    inverted -> stringResource(R.string.mask_editor_invert_hint)
-                    strokes.isEmpty() && currentStroke == null -> stringResource(R.string.mask_editor_hint)
-                    else -> null
-                }
-                if (hintText != null) {
-                    CanvasStudioHintPill(text = hintText)
-                }
-            }
-
             MaskStudioPopoverCard(
                 visible = chromeVisible,
                 activePopover = activePopover,
@@ -412,11 +387,10 @@ private fun MaskEditorStudioBody(
 
             MaskStudioBottomDock(
                 visible = chromeVisible,
-                brushSize = brushSize,
                 eraser = eraser,
-                featherPreset = featherPreset,
                 inverted = inverted,
                 canClear = strokes.isNotEmpty() || inverted,
+                canUpload = canUpload,
                 uploading = uploading,
                 activePopover = activePopover,
                 onSelectBrush = {
@@ -458,18 +432,9 @@ private fun MaskEditorStudioBody(
                     activePopover = null
                     onClear()
                 },
+                onUpload = onUpload,
             )
         }
-
-        // 手动收起后的角落展开圆钮
-        CanvasExpandChromeFab(
-            visible = manuallyCollapsed && !gestureActive,
-            onExpand = { manuallyCollapsed = false },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(end = NekoSpacing.md, bottom = NekoSpacing.md),
-        )
     }
 }
 

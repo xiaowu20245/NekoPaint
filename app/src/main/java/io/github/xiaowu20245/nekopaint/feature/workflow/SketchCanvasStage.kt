@@ -67,7 +67,7 @@ internal fun SketchCanvasStage(
     zoom: Float,
     pan: Offset,
     hasOpenPopover: Boolean,
-    onDismissPopover: () -> Unit,
+    onTapCanvas: () -> Unit,
     onViewportTransform: (Float, Offset) -> Unit,
     onGestureActiveChange: (Boolean) -> Unit,
     onDisplayWidthChange: (Float) -> Unit,
@@ -89,10 +89,10 @@ internal fun SketchCanvasStage(
         val density = LocalDensity.current
         val fullWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val fullHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val safeHorizontalInsetPx = with(density) { 12.dp.toPx() * 2f }
-        val safeVerticalInsetPx = with(density) { (statusTopDp + navBottomDp + 168.dp).toPx() }
-        val fitWidthPx = (fullWidthPx - safeHorizontalInsetPx).coerceAtLeast(fullWidthPx * 0.6f)
-        val fitHeightPx = (fullHeightPx - safeVerticalInsetPx).coerceAtLeast(fullHeightPx * 0.45f)
+        val safeHorizontalInsetPx = with(density) { 4.dp.toPx() * 2f }
+        val safeVerticalInsetPx = with(density) { (statusTopDp + navBottomDp + 124.dp).toPx() }
+        val fitWidthPx = (fullWidthPx - safeHorizontalInsetPx).coerceAtLeast(fullWidthPx * 0.7f)
+        val fitHeightPx = (fullHeightPx - safeVerticalInsetPx).coerceAtLeast(fullHeightPx * 0.55f)
 
         val displayScale = min(
             fitWidthPx / canvasPreset.width.toFloat().coerceAtLeast(1f),
@@ -118,7 +118,7 @@ internal fun SketchCanvasStage(
         val latestZoom by rememberUpdatedState(zoom)
         val latestPan by rememberUpdatedState(pan)
         val latestHasOpenPopover by rememberUpdatedState(hasOpenPopover)
-        val latestOnDismissPopover by rememberUpdatedState(onDismissPopover)
+        val latestOnTapCanvas by rememberUpdatedState(onTapCanvas)
         val latestOnViewportTransform by rememberUpdatedState(onViewportTransform)
         val latestOnGestureActiveChange by rememberUpdatedState(onGestureActiveChange)
         val latestOnStrokeChange by rememberUpdatedState(onStrokeChange)
@@ -130,8 +130,9 @@ internal fun SketchCanvasStage(
                 .pointerInput(canvasPreset.id, activeBaseImageUrl) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        val touchSlopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
                         if (latestHasOpenPopover) {
-                            latestOnDismissPopover()
+                            latestOnTapCanvas()
                             down.consume()
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -158,29 +159,23 @@ internal fun SketchCanvasStage(
                         val strokeWidth = latestBrushFraction
                         val strokeEraser = latestEraser
                         val strokeAlpha = if (strokeEraser) 1f else latestBrushAlpha
-                        val points = mutableListOf(normalized(down.position))
-                        var drawing = true
+                        val startScreenPos = down.position
+                        val points = mutableListOf(normalized(startScreenPos))
+                        var strokeStarted = false
                         var transforming = false
-                        latestOnGestureActiveChange(true)
-                        latestOnStrokeChange(
-                            SketchStroke(
-                                points = points.toList(),
-                                widthFraction = strokeWidth,
-                                colorArgb = strokeColor,
-                                alpha = strokeAlpha,
-                                eraser = strokeEraser,
-                            ),
-                        )
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.filter { it.pressed }
                                 if (pressed.size >= 2) {
-                                    if (drawing) {
-                                        drawing = false
+                                    if (strokeStarted) {
+                                        strokeStarted = false
                                         latestOnStrokeChange(null)
                                     }
-                                    transforming = true
+                                    if (!transforming) {
+                                        transforming = true
+                                        latestOnGestureActiveChange(true)
+                                    }
                                     val zoomChange = event.calculateZoom()
                                     val panChange = event.calculatePan()
                                     currentZoom = MaskEditorPolicy.clampZoom(currentZoom * zoomChange)
@@ -195,26 +190,33 @@ internal fun SketchCanvasStage(
                                     latestOnViewportTransform(currentZoom, currentPan)
                                     event.changes.forEach { it.consume() }
                                 } else if (pressed.size == 1 && !transforming) {
-                                    val next = normalized(pressed.first().position)
-                                    val last = points.last()
-                                    if ((next - last).getDistanceSquared() > 0.00001f) {
-                                        points.add(next)
-                                        latestOnStrokeChange(
-                                            SketchStroke(
-                                                points = points.toList(),
-                                                widthFraction = strokeWidth,
-                                                colorArgb = strokeColor,
-                                                alpha = strokeAlpha,
-                                                eraser = strokeEraser,
-                                            ),
-                                        )
+                                    val change = pressed.first()
+                                    if (!strokeStarted && (change.position - startScreenPos).getDistanceSquared() >= touchSlopSq) {
+                                        strokeStarted = true
+                                        latestOnGestureActiveChange(true)
                                     }
-                                    pressed.first().consume()
+                                    if (strokeStarted) {
+                                        val next = normalized(change.position)
+                                        val last = points.last()
+                                        if ((next - last).getDistanceSquared() > 0.00001f) {
+                                            points.add(next)
+                                            latestOnStrokeChange(
+                                                SketchStroke(
+                                                    points = points.toList(),
+                                                    widthFraction = strokeWidth,
+                                                    colorArgb = strokeColor,
+                                                    alpha = strokeAlpha,
+                                                    eraser = strokeEraser,
+                                                ),
+                                            )
+                                        }
+                                        change.consume()
+                                    }
                                 } else if (pressed.isEmpty()) {
                                     break
                                 }
                             }
-                            if (drawing) {
+                            if (strokeStarted) {
                                 latestOnStrokeCommit(
                                     SketchStroke(
                                         points = points.toList(),
@@ -224,6 +226,9 @@ internal fun SketchCanvasStage(
                                         eraser = strokeEraser,
                                     ),
                                 )
+                            } else if (!transforming) {
+                                // 轻点切换工具栏显隐（与历史大图灯箱一致），滑动即起笔绘制。
+                                latestOnTapCanvas()
                             }
                         } finally {
                             latestOnGestureActiveChange(false)

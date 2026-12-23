@@ -70,7 +70,7 @@ internal fun MaskFullScreenCanvas(
     zoom: Float,
     pan: Offset,
     hasOpenPopover: Boolean,
-    onDismissPopover: () -> Unit,
+    onTapCanvas: () -> Unit,
     onViewportTransform: (Float, Offset) -> Unit,
     onGestureActiveChange: (Boolean) -> Unit,
     onRetry: () -> Unit,
@@ -93,11 +93,10 @@ internal fun MaskFullScreenCanvas(
         val source = imageSize?.takeIf { it.width > 0 && it.height > 0 }
         val fullWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val fullHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        // 1.0x 初始展示自动避让上下浮动栏与系统安全区，放大后可滑满整块屏幕。
-        val safeHorizontalInsetPx = with(density) { 12.dp.toPx() * 2f }
-        val safeVerticalInsetPx = with(density) { (statusTopDp + navBottomDp + 168.dp).toPx() }
-        val fitWidthPx = (fullWidthPx - safeHorizontalInsetPx).coerceAtLeast(fullWidthPx * 0.6f)
-        val fitHeightPx = (fullHeightPx - safeVerticalInsetPx).coerceAtLeast(fullHeightPx * 0.45f)
+        // 1.0x 初始铺满屏宽并紧贴上下栏高度预留，放大后画布可自由滑满整块屏幕。
+        val safeVerticalInsetPx = with(density) { (statusTopDp + navBottomDp + 124.dp).toPx() }
+        val fitWidthPx = fullWidthPx
+        val fitHeightPx = (fullHeightPx - safeVerticalInsetPx).coerceAtLeast(fullHeightPx * 0.55f)
 
         val scale = if (source != null) {
             min(fitWidthPx / source.width.toFloat(), fitHeightPx / source.height.toFloat())
@@ -131,7 +130,7 @@ internal fun MaskFullScreenCanvas(
         val latestZoom by rememberUpdatedState(zoom)
         val latestPan by rememberUpdatedState(pan)
         val latestHasOpenPopover by rememberUpdatedState(hasOpenPopover)
-        val latestOnDismissPopover by rememberUpdatedState(onDismissPopover)
+        val latestOnTapCanvas by rememberUpdatedState(onTapCanvas)
         val latestOnViewportTransform by rememberUpdatedState(onViewportTransform)
         val latestOnGestureActiveChange by rememberUpdatedState(onGestureActiveChange)
         val latestOnStrokeChange by rememberUpdatedState(onStrokeChange)
@@ -146,8 +145,10 @@ internal fun MaskFullScreenCanvas(
                         Modifier.pointerInput(image.url) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                if (latestHasOpenPopover) {
-                                    latestOnDismissPopover()
+                                val touchSlopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
+                                val hadOpenPopover = latestHasOpenPopover
+                                if (hadOpenPopover) {
+                                    latestOnTapCanvas()
                                     down.consume()
                                     while (true) {
                                         val event = awaitPointerEvent()
@@ -172,27 +173,23 @@ internal fun MaskFullScreenCanvas(
 
                                 val strokeBrush = latestBrushFraction
                                 val strokeEraser = latestEraser
-                                val points = mutableListOf(normalized(down.position))
-                                var drawing = true
+                                val startScreenPos = down.position
+                                val points = mutableListOf(normalized(startScreenPos))
+                                var strokeStarted = false
                                 var transforming = false
-                                latestOnGestureActiveChange(true)
-                                latestOnStrokeChange(
-                                    MaskStroke(
-                                        points = points.toList(),
-                                        widthFraction = strokeBrush,
-                                        eraser = strokeEraser,
-                                    ),
-                                )
                                 try {
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val pressed = event.changes.filter { it.pressed }
                                         if (pressed.size >= 2) {
-                                            if (drawing) {
-                                                drawing = false
+                                            if (strokeStarted) {
+                                                strokeStarted = false
                                                 latestOnStrokeChange(null)
                                             }
-                                            transforming = true
+                                            if (!transforming) {
+                                                transforming = true
+                                                latestOnGestureActiveChange(true)
+                                            }
                                             val zoomChange = event.calculateZoom()
                                             val panChange = event.calculatePan()
                                             currentZoom = MaskEditorPolicy.clampZoom(currentZoom * zoomChange)
@@ -207,20 +204,27 @@ internal fun MaskFullScreenCanvas(
                                             latestOnViewportTransform(currentZoom, currentPan)
                                             event.changes.forEach { it.consume() }
                                         } else if (pressed.size == 1 && !transforming) {
-                                            points += normalized(pressed.first().position)
-                                            latestOnStrokeChange(
-                                                MaskStroke(
-                                                    points = points.toList(),
-                                                    widthFraction = strokeBrush,
-                                                    eraser = strokeEraser,
-                                                ),
-                                            )
-                                            pressed.first().consume()
+                                            val change = pressed.first()
+                                            if (!strokeStarted && (change.position - startScreenPos).getDistanceSquared() >= touchSlopSq) {
+                                                strokeStarted = true
+                                                latestOnGestureActiveChange(true)
+                                            }
+                                            if (strokeStarted) {
+                                                points += normalized(change.position)
+                                                latestOnStrokeChange(
+                                                    MaskStroke(
+                                                        points = points.toList(),
+                                                        widthFraction = strokeBrush,
+                                                        eraser = strokeEraser,
+                                                    ),
+                                                )
+                                                change.consume()
+                                            }
                                         } else if (pressed.isEmpty()) {
                                             break
                                         }
                                     }
-                                    if (drawing) {
+                                    if (strokeStarted) {
                                         latestOnStrokeCommit(
                                             MaskStroke(
                                                 points = points.toList(),
@@ -228,6 +232,9 @@ internal fun MaskFullScreenCanvas(
                                                 eraser = strokeEraser,
                                             ),
                                         )
+                                    } else if (!transforming) {
+                                        // 轻点切换工具栏显隐（与历史大图灯箱一致），滑动即起笔绘制。
+                                        latestOnTapCanvas()
                                     }
                                 } finally {
                                     latestOnGestureActiveChange(false)

@@ -4,66 +4,67 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -75,71 +76,94 @@ import io.github.xiaowu20245.nekopaint.core.ui.theme.LocalNekoDynamicColor
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoEditorCanvas
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoElevation
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoIconSize
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoMotion
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
-import kotlinx.coroutines.delay
 
 /**
- * 全屏画板共享工作室容器与 MD3 浮动工具栏组件。
- *
- * 动效策略：伸缩 + 淡出（仅在收起时淡出）。展开时直接从屏幕边缘平滑伸展滑入，
- * 收起时向边缘收缩并同步淡出，兼顾干脆的响应手感与退避时的柔和视觉。
+ * 严格遵循 Material Design 3 `FloatingToolbarTokens` 与 M3 Expressive Motion 规范的全屏画板共享组件：
+ * - 顶栏：从屏幕最顶端 `y = 0`（含状态栏）平滑铺下的自然暗角 Scrim + 纯透明无底色图标；
+ * - 底栏：`64.dp` 高全圆角胶囊 `CircleShape`、`surfaceContainer`、`8.dp` 水平内边距、`4.dp` 间距 + `56.dp` FAB；
+ * - 动效：Spatial Spring 物理位移/微缩放 + Effects 快速无过冲淡入淡出（不使用会裁切圆角的 `expandVertically`）。
  */
 internal object CanvasStudioMotion {
-    private const val CHROME_RESTORE_DEBOUNCE_MS = 260L
+    private val chromeSlideInSpec = spring<IntOffset>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    private val chromeSlideOutSpec = tween<IntOffset>(durationMillis = 150)
+    private val popoverScaleInSpec = spring<Float>(
+        dampingRatio = 0.82f,
+        stiffness = Spring.StiffnessMedium,
+    )
+    private val popoverSlideInSpec = spring<IntOffset>(
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMedium,
+    )
+    private val popoverOrigin = TransformOrigin(0.5f, 1f)
 
     val topEnter: EnterTransition =
-        slideInVertically(tween(NekoMotion.StandardMs)) { -it / 2 } +
-            scaleIn(tween(NekoMotion.StandardMs), initialScale = 0.92f)
+        slideInVertically(chromeSlideInSpec) { -it / 3 } +
+            fadeIn(tween(140))
 
     val topExit: ExitTransition =
-        slideOutVertically(tween(NekoMotion.FastMs)) { -it / 2 } +
-            scaleOut(tween(NekoMotion.FastMs), targetScale = 0.92f) +
-            fadeOut(tween(NekoMotion.FastMs))
+        slideOutVertically(chromeSlideOutSpec) { -it / 3 } +
+            fadeOut(tween(110))
 
     val bottomEnter: EnterTransition =
-        slideInVertically(tween(NekoMotion.StandardMs)) { it / 2 } +
-            scaleIn(tween(NekoMotion.StandardMs), initialScale = 0.92f)
+        slideInVertically(chromeSlideInSpec) { it / 2 } +
+            fadeIn(tween(140))
 
     val bottomExit: ExitTransition =
-        slideOutVertically(tween(NekoMotion.FastMs)) { it / 2 } +
-            scaleOut(tween(NekoMotion.FastMs), targetScale = 0.92f) +
-            fadeOut(tween(NekoMotion.FastMs))
+        slideOutVertically(chromeSlideOutSpec) { it / 2 } +
+            fadeOut(tween(110))
 
     val popoverEnter: EnterTransition =
-        expandVertically(tween(NekoMotion.StandardMs), expandFrom = Alignment.Bottom) +
-            scaleIn(tween(NekoMotion.StandardMs), initialScale = 0.95f)
+        scaleIn(popoverScaleInSpec, initialScale = 0.92f, transformOrigin = popoverOrigin) +
+            slideInVertically(popoverSlideInSpec) { it / 5 } +
+            fadeIn(tween(140))
 
     val popoverExit: ExitTransition =
-        shrinkVertically(tween(NekoMotion.FastMs), shrinkTowards = Alignment.Bottom) +
-            scaleOut(tween(NekoMotion.FastMs), targetScale = 0.95f) +
-            fadeOut(tween(NekoMotion.FastMs))
+        scaleOut(tween(110), targetScale = 0.94f, transformOrigin = popoverOrigin) +
+            slideOutVertically(tween(110)) { it / 6 } +
+            fadeOut(tween(100))
+}
 
-    @Composable
-    fun rememberChromeVisible(
-        gestureActive: Boolean,
-        manuallyCollapsed: Boolean,
-    ): Boolean {
-        var autoHidden by remember { mutableStateOf(false) }
-        LaunchedEffect(gestureActive) {
-            if (gestureActive) {
-                autoHidden = true
-            } else if (autoHidden) {
-                // 连续短笔画间保持工具栏收起，避免反复弹出闪烁。
-                delay(CHROME_RESTORE_DEBOUNCE_MS)
-                autoHidden = false
-            }
+@Stable
+internal class CanvasChromeState {
+    var visible by mutableStateOf(true)
+        private set
+    private var visibleBeforeZoom = true
+    private var wasZoomed = false
+
+    fun syncZoom(isZoomed: Boolean) {
+        if (isZoomed && !wasZoomed) {
+            visibleBeforeZoom = visible
+            visible = false
+        } else if (!isZoomed && wasZoomed) {
+            visible = visibleBeforeZoom
         }
-        return !manuallyCollapsed && !autoHidden
+        wasZoomed = isZoomed
+    }
+
+    fun toggle() {
+        visible = !visible
     }
 }
 
-/**
- * 固定暗色工作室底板的全屏 Edge-to-Edge Dialog，继承用户的动态取色偏好并强制浅色系统栏图标。
- */
+@Composable
+internal fun rememberCanvasChromeState(
+    key: Any?,
+    isZoomed: Boolean,
+): CanvasChromeState {
+    val state = remember(key) { CanvasChromeState() }
+    LaunchedEffect(state, isZoomed) {
+        state.syncZoom(isZoomed)
+    }
+    return state
+}
+
 @Composable
 internal fun CanvasStudioDialog(
     onDismissRequest: () -> Unit,
@@ -181,20 +205,21 @@ internal fun CanvasStudioDialog(
     }
 }
 
+/**
+ * 极简通透顶栏（MD3 全屏媒体暗角方案）：
+ * 渐变从屏幕最顶边 `y = 0`（覆盖状态栏）开始，经多段柔化曲线自然消散，无任何硬切边；
+ * 图标本身完全无圆底、无边框，左置关闭/撤销/重做，右置可选辅助操作。
+ */
 @Composable
 internal fun CanvasFloatingTopBar(
     visible: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
-    primaryLabel: String,
-    primaryEnabled: Boolean,
     uploading: Boolean,
     closeContentDescription: String,
     onClose: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
-    onCollapseChrome: () -> Unit,
-    onPrimaryAction: () -> Unit,
     modifier: Modifier = Modifier,
     extraActionIcon: ImageVector? = null,
     extraActionDescription: String? = null,
@@ -207,106 +232,88 @@ internal fun CanvasFloatingTopBar(
         exit = CanvasStudioMotion.topExit,
         modifier = modifier,
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = NekoSpacing.md, vertical = NekoSpacing.sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Black.copy(alpha = 0.48f),
+                        0.45f to Color.Black.copy(alpha = 0.24f),
+                        0.78f to Color.Black.copy(alpha = 0.06f),
+                        1.00f to Color.Transparent,
+                    ),
+                )
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(bottom = 18.dp),
         ) {
-            // 左侧主胶囊：关闭 + 撤销 + 重做
-            StudioCapsuleSurface {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = NekoSpacing.xs, vertical = NekoSpacing.xxs),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose, enabled = !uploading) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = closeContentDescription,
-                            modifier = Modifier.size(NekoIconSize.md),
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     IconButton(onClick = onUndo, enabled = canUndo && !uploading) {
                         Icon(
                             imageVector = CanvasIcons.Undo,
                             contentDescription = stringResource(R.string.sketch_editor_undo),
-                            modifier = Modifier.size(NekoIconSize.md),
+                            tint = if (canUndo && !uploading) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+                            },
                         )
                     }
                     IconButton(onClick = onRedo, enabled = canRedo && !uploading) {
                         Icon(
                             imageVector = CanvasIcons.Redo,
                             contentDescription = stringResource(R.string.sketch_editor_redo),
-                            modifier = Modifier.size(NekoIconSize.md),
+                            tint = if (canRedo && !uploading) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+                            },
                         )
                     }
                 }
-            }
 
-            // 右侧动作区：收起工具栏 + 可选设置/换图 + 唯一主操作按钮
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StudioCapsuleSurface {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (extraActionIcon != null && onExtraAction != null) {
-                            IconButton(
-                                onClick = onExtraAction,
-                                enabled = !uploading,
-                            ) {
-                                Icon(
-                                    imageVector = extraActionIcon,
-                                    contentDescription = extraActionDescription,
-                                    tint = if (extraActionSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    modifier = Modifier.size(NekoIconSize.md),
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onCollapseChrome,
-                            enabled = !uploading,
-                        ) {
-                            Icon(
-                                imageVector = CanvasIcons.CollapseChrome,
-                                contentDescription = stringResource(R.string.canvas_studio_collapse_tools),
-                                modifier = Modifier.size(NekoIconSize.md),
-                            )
-                        }
-                    }
-                }
-
-                Button(
-                    onClick = onPrimaryAction,
-                    enabled = primaryEnabled && !uploading,
-                    shape = NekoShape.pill,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    if (uploading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                if (extraActionIcon != null && onExtraAction != null) {
+                    IconButton(onClick = onExtraAction, enabled = !uploading) {
+                        Icon(
+                            imageVector = extraActionIcon,
+                            contentDescription = extraActionDescription,
+                            tint = if (extraActionSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                         )
-                        Spacer(Modifier.width(6.dp))
                     }
-                    Text(
-                        text = primaryLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }
     }
 }
 
+/**
+ * 标准 MD3 Horizontal Floating Toolbar + Companion FAB（对齐官方 `FloatingToolbarTokens`）：
+ * `64.dp` 高全圆角胶囊（`8.dp` 水平内边距、`4.dp` 间距、`surfaceContainer`）+ 右侧 `56.dp` 主操作 FAB。
+ */
 @Composable
-internal fun CanvasFloatingBottomDock(
+internal fun CanvasFloatingToolbarWithFab(
     visible: Boolean,
+    primaryEnabled: Boolean,
+    uploading: Boolean,
+    primaryContentDescription: String,
+    onPrimaryAction: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -316,16 +323,93 @@ internal fun CanvasFloatingBottomDock(
         exit = CanvasStudioMotion.bottomExit,
         modifier = modifier,
     ) {
-        StudioCapsuleSurface(
-            alpha = 0.94f,
-            shadowElevation = NekoElevation.level3,
+        Row(
+            modifier = Modifier.padding(horizontal = NekoSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = NekoSpacing.xs, vertical = NekoSpacing.xxs),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
-            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shadowElevation = NekoElevation.level2,
+                modifier = Modifier.height(64.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = content,
+                )
+            }
+
+            val fabActive = primaryEnabled && !uploading
+            FloatingActionButton(
+                onClick = { if (fabActive) onPrimaryAction() },
+                shape = RoundedCornerShape(NekoRadius.lg),
+                containerColor = if (fabActive || uploading) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (fabActive || uploading) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
+                },
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = NekoElevation.level2,
+                    pressedElevation = NekoElevation.level3,
+                ),
+            ) {
+                if (uploading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.2.dp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = primaryContentDescription,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * MD3 Floating Toolbar 专用纯图标切换按钮：圆形 `FilledTonalIconToggleButton`（`48dp` 热区）。
+ */
+@Composable
+internal fun CanvasToolbarToggleButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    contentDescription: String,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
+) {
+    FilledTonalIconToggleButton(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
+        ),
+        modifier = Modifier.size(48.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(NekoIconSize.lg),
+            contentAlignment = Alignment.Center,
+        ) {
+            icon()
         }
     }
 }
@@ -344,16 +428,12 @@ internal fun CanvasPopoverCard(
     ) {
         Surface(
             shape = RoundedCornerShape(NekoRadius.xl),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = NekoElevation.level3,
-            border = BorderStroke(
-                width = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-            ),
             modifier = Modifier
-                .padding(horizontal = NekoSpacing.md)
-                .widthIn(max = 400.dp)
+                .padding(horizontal = NekoSpacing.lg)
+                .widthIn(max = 396.dp)
                 .fillMaxWidth(),
         ) {
             Column(
@@ -365,131 +445,6 @@ internal fun CanvasPopoverCard(
     }
 }
 
-@Composable
-internal fun CanvasDockToolButton(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
-) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        Color.Transparent
-    }
-    val contentColor = when {
-        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
-        selected -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(
-        shape = NekoShape.pill,
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(NekoShape.pill)
-            .semantics {
-                this.selected = selected
-                this.contentDescription = label
-            }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(min = 52.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Box(
-                modifier = Modifier.size(NekoIconSize.md),
-                contentAlignment = Alignment.Center,
-            ) {
-                icon()
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun CanvasExpandChromeFab(
-    visible: Boolean,
-    onExpand: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = CanvasStudioMotion.bottomEnter,
-        exit = CanvasStudioMotion.bottomExit,
-        modifier = modifier,
-    ) {
-        StudioCapsuleSurface(
-            alpha = 0.78f,
-            shadowElevation = NekoElevation.level2,
-        ) {
-            IconButton(onClick = onExpand) {
-                Icon(
-                    imageVector = CanvasIcons.ExpandChrome,
-                    contentDescription = stringResource(R.string.canvas_studio_expand_tools),
-                    modifier = Modifier.size(NekoIconSize.md),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun CanvasZoomResetPill(
-    visible: Boolean,
-    zoom: Float,
-    onReset: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = CanvasStudioMotion.topEnter,
-        exit = CanvasStudioMotion.topExit,
-        modifier = modifier,
-    ) {
-        val label = if (zoom > 1.02f) {
-            stringResource(R.string.canvas_studio_zoom_reset_fmt, zoom)
-        } else {
-            stringResource(R.string.canvas_studio_zoom_reset_pan)
-        }
-        Surface(
-            shape = NekoShape.pill,
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shadowElevation = NekoElevation.level2,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(NekoShape.pill)
-                .clickable(role = Role.Button, onClick = onReset),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                ),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            )
-        }
-    }
-}
-
-/**
- * 拖动笔刷粗细滑块时，在画布正中央实时渲染等比例笔头圆圈 HUD。
- */
 @Composable
 internal fun CanvasBrushSizeHud(
     visible: Boolean,
@@ -509,10 +464,7 @@ internal fun CanvasBrushSizeHud(
     ) {
         Canvas(modifier = Modifier.size(diameterDp)) {
             val radius = (size.minDimension / 2f).coerceAtLeast(2f)
-            drawCircle(
-                color = fillColor,
-                radius = radius,
-            )
+            drawCircle(color = fillColor, radius = radius)
             drawCircle(
                 color = Color.Black.copy(alpha = 0.55f),
                 radius = radius,
@@ -526,7 +478,7 @@ internal fun CanvasBrushSizeHud(
         }
         Surface(
             shape = NekoShape.pill,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Text(
@@ -539,24 +491,15 @@ internal fun CanvasBrushSizeHud(
 }
 
 @Composable
-internal fun CanvasStudioHintPill(
+internal fun CanvasErrorPill(
     text: String,
     modifier: Modifier = Modifier,
-    isError: Boolean = false,
 ) {
     Surface(
         modifier = modifier.padding(horizontal = NekoSpacing.lg),
-        shape = RoundedCornerShape(NekoRadius.md),
-        color = if (isError) {
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.95f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f)
-        },
-        contentColor = if (isError) {
-            MaterialTheme.colorScheme.onErrorContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        shape = NekoShape.pill,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {
         Text(
             text = text,
@@ -564,23 +507,4 @@ internal fun CanvasStudioHintPill(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
-}
-
-@Composable
-private fun StudioCapsuleSurface(
-    alpha: Float = 0.92f,
-    shadowElevation: androidx.compose.ui.unit.Dp = NekoElevation.level2,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        shape = NekoShape.pill,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = shadowElevation,
-        border = BorderStroke(
-            width = 0.75.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        ),
-        content = content,
-    )
 }

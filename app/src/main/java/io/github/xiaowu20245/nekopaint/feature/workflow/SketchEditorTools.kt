@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -29,13 +32,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.icon.CanvasIcons
-import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoIconSize
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
 import kotlin.math.roundToInt
@@ -52,6 +55,7 @@ internal fun SketchStudioBottomDock(
     brushColorArgb: Int,
     eraser: Boolean,
     canClear: Boolean,
+    canUpload: Boolean,
     uploading: Boolean,
     activePopover: SketchStudioPopover?,
     onSelectBrush: () -> Unit,
@@ -59,76 +63,77 @@ internal fun SketchStudioBottomDock(
     onToggleColorPopover: () -> Unit,
     onToggleBrushPopover: () -> Unit,
     onClear: () -> Unit,
+    onUpload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CanvasFloatingBottomDock(
+    val colorDesc = stringResource(R.string.canvas_studio_color_picker)
+    CanvasFloatingToolbarWithFab(
         visible = visible,
+        primaryEnabled = canUpload,
+        uploading = uploading,
+        primaryContentDescription = stringResource(R.string.canvas_studio_done),
+        onPrimaryAction = onUpload,
         modifier = modifier,
     ) {
-        CanvasDockToolButton(
-            label = stringResource(R.string.sketch_editor_brush),
-            selected = !eraser,
+        CanvasToolbarToggleButton(
+            checked = !eraser,
+            onCheckedChange = { onSelectBrush() },
+            contentDescription = stringResource(R.string.sketch_editor_brush),
             enabled = !uploading,
-            onClick = onSelectBrush,
         ) {
             Icon(
-                imageVector = NekoIcons.BrushMask,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                imageVector = CanvasIcons.Brush,
+                contentDescription = stringResource(R.string.sketch_editor_brush),
             )
         }
-        CanvasDockToolButton(
-            label = stringResource(R.string.sketch_editor_eraser),
-            selected = eraser,
+        CanvasToolbarToggleButton(
+            checked = eraser,
+            onCheckedChange = { onSelectEraser() },
+            contentDescription = stringResource(R.string.sketch_editor_eraser),
             enabled = !uploading,
-            onClick = onSelectEraser,
         ) {
             Icon(
                 imageVector = CanvasIcons.Eraser,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                contentDescription = stringResource(R.string.sketch_editor_eraser),
             )
         }
-        CanvasDockToolButton(
-            label = stringResource(R.string.canvas_studio_color_picker),
-            selected = activePopover == SketchStudioPopover.COLOR,
+        CanvasToolbarToggleButton(
+            checked = activePopover == SketchStudioPopover.COLOR,
+            onCheckedChange = { onToggleColorPopover() },
+            contentDescription = colorDesc,
             enabled = !uploading,
-            onClick = onToggleColorPopover,
         ) {
             Box(
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(20.dp)
+                    .semantics { contentDescription = colorDesc }
                     .clip(CircleShape)
                     .background(Color(brushColorArgb))
                     .border(
-                        width = 1.8.dp,
-                        color = Color.White.copy(alpha = 0.85f),
+                        width = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                         shape = CircleShape,
                     ),
             )
         }
-        CanvasDockToolButton(
-            label = stringResource(R.string.canvas_studio_brush_settings),
-            selected = activePopover == SketchStudioPopover.BRUSH,
+        CanvasToolbarToggleButton(
+            checked = activePopover == SketchStudioPopover.BRUSH,
+            onCheckedChange = { onToggleBrushPopover() },
+            contentDescription = stringResource(R.string.canvas_studio_brush_settings),
             enabled = !uploading,
-            onClick = onToggleBrushPopover,
         ) {
             Icon(
-                imageVector = NekoIcons.Tune,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                imageVector = CanvasIcons.Tune,
+                contentDescription = stringResource(R.string.canvas_studio_brush_settings),
             )
         }
-        CanvasDockToolButton(
-            label = stringResource(R.string.sketch_editor_clear),
-            selected = false,
-            enabled = canClear && !uploading,
+        IconButton(
             onClick = onClear,
+            enabled = canClear && !uploading,
         ) {
             Icon(
-                imageVector = CanvasIcons.ClearTrash,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = stringResource(R.string.sketch_editor_clear),
             )
         }
     }
@@ -274,10 +279,9 @@ internal fun SketchStudioPopoverCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = CanvasIcons.SoftBlur,
+                            imageVector = CanvasIcons.Feather,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(NekoIconSize.md),
                         )
                         Text(
                             text = stringResource(R.string.sketch_editor_soft_blur),

@@ -3,9 +3,11 @@ package io.github.xiaowu20245.nekopaint.feature.workflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -17,8 +19,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.icon.CanvasIcons
-import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoIconSize
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
 import kotlin.math.roundToInt
 
@@ -96,16 +96,6 @@ internal fun MaskStudioPopoverCard(
                         )
                     }
                 }
-                val descRes = when (featherPreset) {
-                    MaskFeatherPreset.NONE -> R.string.mask_editor_feather_desc_none
-                    MaskFeatherPreset.SOFT -> R.string.mask_editor_feather_desc_soft
-                    MaskFeatherPreset.STRONG -> R.string.mask_editor_feather_desc_strong
-                }
-                Text(
-                    text = stringResource(descRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             null -> Unit
@@ -116,11 +106,10 @@ internal fun MaskStudioPopoverCard(
 @Composable
 internal fun MaskStudioBottomDock(
     visible: Boolean,
-    brushSize: Float,
     eraser: Boolean,
-    featherPreset: MaskFeatherPreset,
     inverted: Boolean,
     canClear: Boolean,
+    canUpload: Boolean,
     uploading: Boolean,
     activePopover: MaskStudioPopover?,
     onSelectBrush: () -> Unit,
@@ -128,87 +117,72 @@ internal fun MaskStudioBottomDock(
     onToggleFeatherPopover: () -> Unit,
     onToggleInverted: () -> Unit,
     onClear: () -> Unit,
+    onUpload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val featherShortRes = when (featherPreset) {
-        MaskFeatherPreset.NONE -> R.string.mask_editor_feather_none
-        MaskFeatherPreset.SOFT -> R.string.mask_editor_feather_soft
-        MaskFeatherPreset.STRONG -> R.string.mask_editor_feather_short_strong
-    }
-    val brushLabel = if (!eraser) {
-        "${stringResource(R.string.mask_editor_brush)} ${brushSize.roundToInt()}"
-    } else {
-        stringResource(R.string.mask_editor_brush)
-    }
-    val eraserLabel = if (eraser) {
-        "${stringResource(R.string.mask_editor_eraser)} ${brushSize.roundToInt()}"
-    } else {
-        stringResource(R.string.mask_editor_eraser)
-    }
-    CanvasFloatingBottomDock(
+    CanvasFloatingToolbarWithFab(
         visible = visible,
+        primaryEnabled = canUpload,
+        uploading = uploading,
+        primaryContentDescription = stringResource(R.string.canvas_studio_done),
+        onPrimaryAction = onUpload,
         modifier = modifier,
     ) {
-        CanvasDockToolButton(
-            label = brushLabel,
-            selected = !eraser,
+        CanvasToolbarToggleButton(
+            checked = !eraser,
+            onCheckedChange = { onSelectBrush() },
+            contentDescription = stringResource(R.string.mask_editor_brush),
             enabled = !uploading,
-            onClick = onSelectBrush,
         ) {
             Icon(
-                imageVector = NekoIcons.BrushMask,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                imageVector = CanvasIcons.Brush,
+                contentDescription = stringResource(R.string.mask_editor_brush),
             )
         }
-        CanvasDockToolButton(
-            label = eraserLabel,
-            selected = eraser,
+        CanvasToolbarToggleButton(
+            checked = eraser,
+            onCheckedChange = { onSelectEraser() },
+            contentDescription = stringResource(R.string.mask_editor_eraser),
             enabled = !uploading,
-            onClick = onSelectEraser,
         ) {
             Icon(
                 imageVector = CanvasIcons.Eraser,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                contentDescription = stringResource(R.string.mask_editor_eraser),
             )
         }
-        CanvasDockToolButton(
-            label = stringResource(featherShortRes),
-            selected = activePopover == MaskStudioPopover.FEATHER,
+        CanvasToolbarToggleButton(
+            checked = activePopover == MaskStudioPopover.FEATHER,
+            onCheckedChange = { onToggleFeatherPopover() },
+            contentDescription = stringResource(R.string.mask_editor_feather_label),
             enabled = !uploading,
-            onClick = onToggleFeatherPopover,
         ) {
             Icon(
                 imageVector = CanvasIcons.Feather,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                contentDescription = stringResource(R.string.mask_editor_feather_label),
             )
         }
-        CanvasDockToolButton(
-            label = stringResource(
+        CanvasToolbarToggleButton(
+            checked = inverted,
+            onCheckedChange = { onToggleInverted() },
+            contentDescription = stringResource(
                 if (inverted) R.string.mask_editor_invert_on else R.string.mask_editor_invert,
             ),
-            selected = inverted,
             enabled = !uploading,
-            onClick = onToggleInverted,
         ) {
             Icon(
                 imageVector = CanvasIcons.Invert,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                contentDescription = stringResource(
+                    if (inverted) R.string.mask_editor_invert_on else R.string.mask_editor_invert,
+                ),
             )
         }
-        CanvasDockToolButton(
-            label = stringResource(R.string.mask_editor_clear),
-            selected = false,
-            enabled = canClear && !uploading,
+        IconButton(
             onClick = onClear,
+            enabled = canClear && !uploading,
         ) {
             Icon(
-                imageVector = CanvasIcons.ClearTrash,
-                contentDescription = null,
-                modifier = Modifier.size(NekoIconSize.md),
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = stringResource(R.string.mask_editor_clear),
             )
         }
     }
