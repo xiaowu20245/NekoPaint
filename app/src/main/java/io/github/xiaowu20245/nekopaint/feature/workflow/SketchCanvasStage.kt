@@ -3,26 +3,25 @@ package io.github.xiaowu20245.nekopaint.feature.workflow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,27 +41,22 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import io.github.xiaowu20245.nekopaint.R
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoEditorCanvas
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 import kotlin.math.min
 
 /**
- * 草图/色块中央画布区：支持底图叠加、独立笔迹层（仅模糊笔迹、局部橡皮露底图）以及双指缩放平移。
+ * 全屏草图/色块画布层：铺满整屏暗色工作室底板，1.0x 自动避让上下浮动栏，
+ * 缩放后画布可自由滑满全屏，手势监听挂在外层未变换全屏容器以确保落点零偏移。
  */
 @Composable
 internal fun SketchCanvasStage(
     canvasPreset: SketchCanvasPreset,
     backgroundArgb: Int,
     activeBaseImageUrl: String?,
-    baseLoadFailedBanner: Boolean,
     brushColorArgb: Int,
     brushFraction: Float,
     brushAlpha: Float,
@@ -70,149 +64,190 @@ internal fun SketchCanvasStage(
     softBlur: Boolean,
     strokes: List<SketchStroke>,
     currentStroke: SketchStroke?,
+    zoom: Float,
+    pan: Offset,
+    hasOpenPopover: Boolean,
+    onDismissPopover: () -> Unit,
+    onViewportTransform: (Float, Offset) -> Unit,
+    onGestureActiveChange: (Boolean) -> Unit,
+    onDisplayWidthChange: (Float) -> Unit,
     onBaseImageLoaded: (IntSize) -> Unit,
     onBaseImageError: () -> Unit,
     onStrokeChange: (SketchStroke?) -> Unit,
     onStrokeCommit: (SketchStroke) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var zoom by remember(canvasPreset.id, activeBaseImageUrl) { mutableFloatStateOf(1f) }
-    var pan by remember(canvasPreset.id, activeBaseImageUrl) { mutableStateOf(Offset.Zero) }
+    val statusTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(12.dp),
-        contentAlignment = Alignment.Center,
+            .clipToBounds()
+            .background(NekoEditorCanvas),
     ) {
         val density = LocalDensity.current
-        val maxWidthPx = with(density) { maxWidth.toPx() }
-        val maxHeightPx = with(density) { maxHeight.toPx() }
-        val ratio = canvasPreset.width.toFloat() / canvasPreset.height.toFloat()
+        val fullWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val fullHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val safeHorizontalInsetPx = with(density) { 12.dp.toPx() * 2f }
+        val safeVerticalInsetPx = with(density) { (statusTopDp + navBottomDp + 168.dp).toPx() }
+        val fitWidthPx = (fullWidthPx - safeHorizontalInsetPx).coerceAtLeast(fullWidthPx * 0.6f)
+        val fitHeightPx = (fullHeightPx - safeVerticalInsetPx).coerceAtLeast(fullHeightPx * 0.45f)
+
         val displayScale = min(
-            maxWidthPx / canvasPreset.width.toFloat().coerceAtLeast(1f),
-            maxHeightPx / canvasPreset.height.toFloat().coerceAtLeast(1f),
+            fitWidthPx / canvasPreset.width.toFloat().coerceAtLeast(1f),
+            fitHeightPx / canvasPreset.height.toFloat().coerceAtLeast(1f),
         )
         val displayWidthPx = (canvasPreset.width * displayScale).coerceAtLeast(1f)
         val displayHeightPx = (canvasPreset.height * displayScale).coerceAtLeast(1f)
         val displayWidthDp = with(density) { displayWidthPx.toDp() }
         val displayHeightDp = with(density) { displayHeightPx.toDp() }
 
+        LaunchedEffect(displayWidthPx) {
+            onDisplayWidthChange(displayWidthPx)
+        }
+
+        val latestDisplayWidthPx by rememberUpdatedState(displayWidthPx)
+        val latestDisplayHeightPx by rememberUpdatedState(displayHeightPx)
+        val latestFitWidthPx by rememberUpdatedState(fitWidthPx)
+        val latestFitHeightPx by rememberUpdatedState(fitHeightPx)
+        val latestBrushColorArgb by rememberUpdatedState(brushColorArgb)
+        val latestBrushFraction by rememberUpdatedState(brushFraction)
+        val latestBrushAlpha by rememberUpdatedState(brushAlpha)
+        val latestEraser by rememberUpdatedState(eraser)
+        val latestZoom by rememberUpdatedState(zoom)
+        val latestPan by rememberUpdatedState(pan)
+        val latestHasOpenPopover by rememberUpdatedState(hasOpenPopover)
+        val latestOnDismissPopover by rememberUpdatedState(onDismissPopover)
+        val latestOnViewportTransform by rememberUpdatedState(onViewportTransform)
+        val latestOnGestureActiveChange by rememberUpdatedState(onGestureActiveChange)
+        val latestOnStrokeChange by rememberUpdatedState(onStrokeChange)
+        val latestOnStrokeCommit by rememberUpdatedState(onStrokeCommit)
+
         Box(
             modifier = Modifier
-                .size(displayWidthDp, displayHeightDp)
-                .clip(RoundedCornerShape(NekoRadius.smPlus))
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(NekoRadius.smPlus),
-                )
-                .clipToBounds()
-                .pointerInput(
-                    canvasPreset,
-                    activeBaseImageUrl,
-                    brushColorArgb,
-                    brushFraction,
-                    brushAlpha,
-                    eraser,
-                ) {
+                .fillMaxSize()
+                .pointerInput(canvasPreset.id, activeBaseImageUrl) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
-                        val width = size.width.toFloat().coerceAtLeast(1f)
-                        val height = size.height.toFloat().coerceAtLeast(1f)
+                        if (latestHasOpenPopover) {
+                            latestOnDismissPopover()
+                            down.consume()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                if (event.changes.none { it.pressed }) break
+                                event.changes.forEach { it.consume() }
+                            }
+                            return@awaitEachGesture
+                        }
+
+                        var currentZoom = latestZoom
+                        var currentPan = latestPan
                         fun normalized(position: Offset): Offset =
                             MaskEditorPolicy.screenToNormalized(
                                 position = position,
-                                viewportWidth = width,
-                                viewportHeight = height,
-                                baseWidth = width,
-                                baseHeight = height,
-                                zoom = zoom,
-                                pan = pan,
+                                viewportWidth = size.width.toFloat().coerceAtLeast(1f),
+                                viewportHeight = size.height.toFloat().coerceAtLeast(1f),
+                                baseWidth = latestDisplayWidthPx,
+                                baseHeight = latestDisplayHeightPx,
+                                zoom = currentZoom,
+                                pan = currentPan,
                             )
 
+                        val strokeColor = latestBrushColorArgb
+                        val strokeWidth = latestBrushFraction
+                        val strokeEraser = latestEraser
+                        val strokeAlpha = if (strokeEraser) 1f else latestBrushAlpha
                         val points = mutableListOf(normalized(down.position))
                         var drawing = true
                         var transforming = false
-                        val strokeAlpha = if (eraser) 1f else brushAlpha
-                        onStrokeChange(
+                        latestOnGestureActiveChange(true)
+                        latestOnStrokeChange(
                             SketchStroke(
                                 points = points.toList(),
-                                widthFraction = brushFraction,
-                                colorArgb = brushColorArgb,
+                                widthFraction = strokeWidth,
+                                colorArgb = strokeColor,
                                 alpha = strokeAlpha,
-                                eraser = eraser,
+                                eraser = strokeEraser,
                             ),
                         )
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.filter { it.pressed }
-                            if (pressed.size >= 2) {
-                                if (drawing) {
-                                    drawing = false
-                                    onStrokeChange(null)
-                                }
-                                transforming = true
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                val newZoom = MaskEditorPolicy.clampZoom(zoom * zoomChange)
-                                zoom = newZoom
-                                pan = MaskEditorPolicy.clampPan(
-                                    pan = pan + panChange,
-                                    viewportWidth = displayWidthPx,
-                                    viewportHeight = displayHeightPx,
-                                    baseWidth = displayWidthPx,
-                                    baseHeight = displayHeightPx,
-                                    zoom = newZoom,
-                                )
-                                event.changes.forEach { it.consume() }
-                            } else if (pressed.size == 1 && !transforming) {
-                                val next = normalized(pressed.first().position)
-                                val last = points.last()
-                                if ((next - last).getDistanceSquared() > 0.00001f) {
-                                    points.add(next)
-                                    onStrokeChange(
-                                        SketchStroke(
-                                            points = points.toList(),
-                                            widthFraction = brushFraction,
-                                            colorArgb = brushColorArgb,
-                                            alpha = strokeAlpha,
-                                            eraser = eraser,
-                                        ),
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.size >= 2) {
+                                    if (drawing) {
+                                        drawing = false
+                                        latestOnStrokeChange(null)
+                                    }
+                                    transforming = true
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    currentZoom = MaskEditorPolicy.clampZoom(currentZoom * zoomChange)
+                                    currentPan = MaskEditorPolicy.clampPan(
+                                        pan = currentPan + panChange,
+                                        viewportWidth = latestFitWidthPx,
+                                        viewportHeight = latestFitHeightPx,
+                                        baseWidth = latestDisplayWidthPx,
+                                        baseHeight = latestDisplayHeightPx,
+                                        zoom = currentZoom,
                                     )
+                                    latestOnViewportTransform(currentZoom, currentPan)
+                                    event.changes.forEach { it.consume() }
+                                } else if (pressed.size == 1 && !transforming) {
+                                    val next = normalized(pressed.first().position)
+                                    val last = points.last()
+                                    if ((next - last).getDistanceSquared() > 0.00001f) {
+                                        points.add(next)
+                                        latestOnStrokeChange(
+                                            SketchStroke(
+                                                points = points.toList(),
+                                                widthFraction = strokeWidth,
+                                                colorArgb = strokeColor,
+                                                alpha = strokeAlpha,
+                                                eraser = strokeEraser,
+                                            ),
+                                        )
+                                    }
+                                    pressed.first().consume()
+                                } else if (pressed.isEmpty()) {
+                                    break
                                 }
-                                pressed.first().consume()
-                            } else if (pressed.isEmpty()) {
-                                break
                             }
-                        }
-                        if (drawing) {
-                            onStrokeCommit(
-                                SketchStroke(
-                                    points = points.toList(),
-                                    widthFraction = brushFraction,
-                                    colorArgb = brushColorArgb,
-                                    alpha = strokeAlpha,
-                                    eraser = eraser,
-                                ),
-                            )
+                            if (drawing) {
+                                latestOnStrokeCommit(
+                                    SketchStroke(
+                                        points = points.toList(),
+                                        widthFraction = strokeWidth,
+                                        colorArgb = strokeColor,
+                                        alpha = strokeAlpha,
+                                        eraser = strokeEraser,
+                                    ),
+                                )
+                            }
+                        } finally {
+                            latestOnGestureActiveChange(false)
                         }
                     }
                 },
         ) {
-            // 内层随 zoom/pan 缩放；外层保留原始屏幕坐标系以精确反算指尖落点与裁剪边界。
+            val paperShape = RoundedCornerShape(NekoRadius.xs)
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .align(Alignment.Center)
+                    .size(displayWidthDp, displayHeightDp)
                     .graphicsLayer {
                         scaleX = zoom
                         scaleY = zoom
                         translationX = pan.x
                         translationY = pan.y
-                    },
+                    }
+                    .clip(paperShape)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        shape = paperShape,
+                    ),
             ) {
                 Box(
                     modifier = Modifier
@@ -239,7 +274,7 @@ internal fun SketchCanvasStage(
                     )
                 }
 
-                val blurEffect = if (softBlur && strokes.isNotEmpty()) {
+                val blurEffect = if (softBlur && (strokes.isNotEmpty() || currentStroke != null)) {
                     remember(softBlur) {
                         BlurEffect(10f, 10f, TileMode.Clamp)
                     }
@@ -257,64 +292,6 @@ internal fun SketchCanvasStage(
                     val allStrokes = if (currentStroke != null) strokes + currentStroke else strokes
                     allStrokes.forEach { stroke -> drawSketchStroke(stroke) }
                 }
-            }
-        }
-
-        if (zoom > 1.02f || pan != Offset.Zero) {
-            Surface(
-                shape = NekoShape.pill,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .clip(NekoShape.pill)
-                    .clickable(role = Role.Button) {
-                        zoom = 1f
-                        pan = Offset.Zero
-                    },
-            ) {
-                Text(
-                    text = stringResource(R.string.sketch_editor_zoom_reset),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-
-        if (baseLoadFailedBanner) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(NekoRadius.smPlus),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f),
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ) {
-                Text(
-                    text = stringResource(R.string.sketch_editor_base_load_failed),
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-
-        if (strokes.isEmpty() && currentStroke == null && activeBaseImageUrl == null && ratio > 0f) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                shape = RoundedCornerShape(NekoRadius.smPlus),
-                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-            ) {
-                Text(
-                    text = stringResource(R.string.sketch_editor_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
             }
         }
     }

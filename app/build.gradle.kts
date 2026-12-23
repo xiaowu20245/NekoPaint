@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.xiaowu20245.nekopaint"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.1.0-beta.2"
+        versionCode = 5
+        versionName = "0.1.1-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

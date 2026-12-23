@@ -98,6 +98,7 @@ internal fun SubmissionOperationState.operationErrorDetail(): NekoMessage? =
 sealed interface WorkflowActionNotice {
     data class Renamed(val name: String) : WorkflowActionNotice
     data class Copied(val name: String) : WorkflowActionNotice
+    data class Pinned(val name: String, val pinned: Boolean) : WorkflowActionNotice
     data object Deleted : WorkflowActionNotice
     data class Imported(val summary: WorkflowImportSummary) : WorkflowActionNotice
     data class BuiltinAdded(val added: Int, val failed: Int = 0) : WorkflowActionNotice
@@ -475,6 +476,26 @@ class WorkflowsViewModel(
 
     fun cancelDuplicateImport() {
         _uiState.update { it.copy(duplicateImport = null, pendingImportUri = null) }
+    }
+
+    fun togglePinned(id: String) {
+        if (_uiState.value.busyTemplateId != null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyTemplateId = id, errorRes = null, errorDetail = null) }
+            repository.togglePinned(id)
+                .onSuccess { updated ->
+                    refreshTemplates()
+                    _uiState.update {
+                        it.copy(
+                            busyTemplateId = null,
+                            actionNotice = WorkflowActionNotice.Pinned(updated.name, updated.pinned),
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update { it.copy(busyTemplateId = null, errorRes = R.string.workflow_error_generic) }
+                }
+        }
     }
 
     fun renameTemplate(id: String, name: String) {

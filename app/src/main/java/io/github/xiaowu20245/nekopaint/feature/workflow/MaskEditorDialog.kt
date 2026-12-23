@@ -1,18 +1,10 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
-import android.graphics.Color as AndroidColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,82 +13,63 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.net.toUri
-import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
-import io.github.xiaowu20245.nekopaint.core.ui.theme.LocalNekoDarkTheme
-import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
-import kotlinx.coroutines.delay
-import kotlin.math.min
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoEditorCanvas
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
+import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
+import io.github.xiaowu20245.nekopaint.feature.common.asString
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
- * 单图蒙版编辑器。
+ * 全屏沉浸式单图蒙版编辑器。
  *
- * 不修改原图，只记录归一化笔迹；上传时按原图尺寸（最大 4096）导出黑白 PNG。
+ * 不修改原图，只记录归一化笔迹；画布铺满整屏，工具栏悬浮于上下安全区，
+ * 作画或双指缩放时平滑收缩并淡出，抬手后自动伸展回位。
  */
 @Composable
 fun MaskEditorDialog(
@@ -154,187 +127,349 @@ fun MaskEditorDialog(
         }
     }
 
-    if (showDiscardConfirm) {
-        NekoConfirmDialog(
-            title = stringResource(R.string.mask_editor_discard_title),
-            message = stringResource(R.string.mask_editor_discard_message),
-            confirmLabel = stringResource(R.string.mask_editor_discard_confirm),
-            onConfirm = {
-                showDiscardConfirm = false
-                onDismiss()
-            },
-            onDismiss = { showDiscardConfirm = false },
-        )
+    CanvasStudioDialog(onDismissRequest = requestClose) {
+        if (showDiscardConfirm) {
+            NekoConfirmDialog(
+                title = stringResource(R.string.mask_editor_discard_title),
+                message = stringResource(R.string.mask_editor_discard_message),
+                confirmLabel = stringResource(R.string.mask_editor_discard_confirm),
+                onConfirm = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                },
+                onDismiss = { showDiscardConfirm = false },
+            )
+        }
+
+        if (selectedImage == null) {
+            ImageSourcePicker(
+                images = candidates,
+                onSelect = { selectedImage = it },
+                onClose = requestClose,
+            )
+        } else {
+            MaskEditorStudioBody(
+                image = selectedImage!!,
+                strokes = strokes,
+                currentStroke = currentStroke,
+                brushSize = brushSize,
+                eraser = eraser,
+                featherPreset = featherPreset,
+                inverted = inverted,
+                imageSize = decodedSize ?: sourceSize,
+                imageLoadFailed = imageLoadFailed,
+                loadTimedOut = loadTimedOut,
+                loadAttempt = loadAttempt,
+                canUndo = strokes.isNotEmpty(),
+                canRedo = redoStrokes.isNotEmpty(),
+                uploading = uploading,
+                canUpload = (strokes.isNotEmpty() || inverted) && sourceSize != null,
+                uploadError = uploadError,
+                onBrushSizeChange = { brushSize = it },
+                onEraserChange = { eraser = it },
+                onFeatherPresetChange = { featherPreset = it },
+                onToggleInverted = { inverted = MaskEditorPolicy.toggleInverted(inverted) },
+                onRetry = {
+                    imageLoadFailed = false
+                    loadTimedOut = false
+                    loadAttempt += 1
+                },
+                onImageSize = { decoded ->
+                    decodedSize = decoded
+                    if (sourceSize == null) sourceSize = decoded
+                },
+                onImageFailed = { imageLoadFailed = true },
+                onStrokeChange = { currentStroke = it },
+                onStrokeCommit = { stroke ->
+                    strokes.add(stroke)
+                    redoStrokes.clear()
+                    currentStroke = null
+                },
+                onUndo = {
+                    val history = MaskEditorPolicy.undo(strokes.toList(), redoStrokes.toList())
+                    strokes.clear()
+                    strokes.addAll(history.strokes)
+                    redoStrokes.clear()
+                    redoStrokes.addAll(history.redo)
+                    currentStroke = null
+                },
+                onRedo = {
+                    val history = MaskEditorPolicy.redo(strokes.toList(), redoStrokes.toList())
+                    strokes.clear()
+                    strokes.addAll(history.strokes)
+                    redoStrokes.clear()
+                    redoStrokes.addAll(history.redo)
+                    currentStroke = null
+                },
+                onClear = {
+                    val cleared = MaskEditorPolicy.clear()
+                    strokes.clear()
+                    strokes.addAll(cleared.strokes)
+                    redoStrokes.clear()
+                    inverted = false
+                    currentStroke = null
+                },
+                onChangeImage = { selectedImage = null },
+                onClose = requestClose,
+                onUpload = {
+                    val size = sourceSize ?: return@MaskEditorStudioBody
+                    onUpload(strokes.toList(), size, inverted, featherPreset.ratio)
+                },
+            )
+        }
     }
+}
 
-    Dialog(
-        onDismissRequest = requestClose,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+@Composable
+private fun MaskEditorStudioBody(
+    image: HistoryImage,
+    strokes: List<MaskStroke>,
+    currentStroke: MaskStroke?,
+    brushSize: Float,
+    eraser: Boolean,
+    featherPreset: MaskFeatherPreset,
+    inverted: Boolean,
+    imageSize: IntSize?,
+    imageLoadFailed: Boolean,
+    loadTimedOut: Boolean,
+    loadAttempt: Int,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    uploading: Boolean,
+    canUpload: Boolean,
+    uploadError: NekoMessage?,
+    onBrushSizeChange: (Float) -> Unit,
+    onEraserChange: (Boolean) -> Unit,
+    onFeatherPresetChange: (MaskFeatherPreset) -> Unit,
+    onToggleInverted: () -> Unit,
+    onRetry: () -> Unit,
+    onImageSize: (IntSize) -> Unit,
+    onImageFailed: () -> Unit,
+    onStrokeChange: (MaskStroke?) -> Unit,
+    onStrokeCommit: (MaskStroke) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onClear: () -> Unit,
+    onChangeImage: () -> Unit,
+    onClose: () -> Unit,
+    onUpload: () -> Unit,
+) {
+    var zoom by remember(image.url) { mutableFloatStateOf(1f) }
+    var pan by remember(image.url) { mutableStateOf(Offset.Zero) }
+    var gestureActive by remember(image.url) { mutableStateOf(false) }
+    var manuallyCollapsed by remember(image.url) { mutableStateOf(false) }
+    var activePopover by remember(image.url) { mutableStateOf<MaskStudioPopover?>(null) }
+    var adjustingBrushSize by remember(image.url) { mutableStateOf(false) }
+
+    val chromeVisible = CanvasStudioMotion.rememberChromeVisible(
+        gestureActive = gestureActive,
+        manuallyCollapsed = manuallyCollapsed,
+    )
+    val density = LocalDensity.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NekoEditorCanvas),
     ) {
-        val view = LocalView.current
-        val darkTheme = LocalNekoDarkTheme.current
-        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-        DisposableEffect(dialogWindow, darkTheme, view) {
-            if (dialogWindow != null) {
-                WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
-                @Suppress("DEPRECATION")
-                dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
-                @Suppress("DEPRECATION")
-                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
-                WindowCompat.getInsetsController(dialogWindow, view).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
+        // Layer 0：100% 全屏 Edge-to-Edge 画布
+        MaskFullScreenCanvas(
+            image = image,
+            strokes = strokes,
+            currentStroke = currentStroke,
+            brushSize = brushSize,
+            eraser = eraser,
+            inverted = inverted,
+            imageSize = imageSize,
+            imageLoadFailed = imageLoadFailed,
+            loadTimedOut = loadTimedOut,
+            loadAttempt = loadAttempt,
+            zoom = zoom,
+            pan = pan,
+            hasOpenPopover = activePopover != null,
+            onDismissPopover = {
+                activePopover = null
+                adjustingBrushSize = false
+            },
+            onViewportTransform = { newZoom, newPan ->
+                zoom = newZoom
+                pan = newPan
+            },
+            onGestureActiveChange = { active ->
+                gestureActive = active
+                if (active) {
+                    activePopover = null
+                    adjustingBrushSize = false
                 }
-            }
-            onDispose { }
-        }
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.mask_editor_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (selectedImage != null) {
-                        IconButton(onClick = { selectedImage = null }) {
-                            Icon(
-                                imageVector = NekoIcons.ImageFrame,
-                                contentDescription = stringResource(
-                                    R.string.mask_editor_change_image,
-                                ),
-                            )
-                        }
-                    }
-                    IconButton(onClick = requestClose) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.mask_editor_close),
-                        )
-                    }
-                }
+            },
+            onRetry = onRetry,
+            onImageSize = onImageSize,
+            onImageFailed = onImageFailed,
+            onStrokeChange = onStrokeChange,
+            onStrokeCommit = onStrokeCommit,
+            modifier = Modifier.fillMaxSize(),
+        )
 
-                if (selectedImage == null) {
-                    ImageSourcePicker(
-                        images = candidates,
-                        onSelect = { selectedImage = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Box(modifier = Modifier.weight(1f)) {
-                        MaskCanvas(
-                            image = selectedImage!!,
-                            strokes = strokes,
-                            currentStroke = currentStroke,
-                            brushSize = brushSize,
-                            eraser = eraser,
-                            imageSize = decodedSize ?: sourceSize,
-                            imageLoadFailed = imageLoadFailed,
-                            loadTimedOut = loadTimedOut,
-                            loadAttempt = loadAttempt,
-                            onRetry = {
-                                imageLoadFailed = false
-                                loadTimedOut = false
-                                loadAttempt += 1
-                            },
-                            onImageSize = { decoded ->
-                                decodedSize = decoded
-                                if (sourceSize == null) sourceSize = decoded
-                            },
-                            onImageFailed = { imageLoadFailed = true },
-                            onStrokeChange = { currentStroke = it },
-                            onStrokeCommit = { stroke ->
-                                strokes.add(stroke)
-                                redoStrokes.clear()
-                                currentStroke = null
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        if (strokes.isEmpty() && currentStroke == null) {
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                shape = RoundedCornerShape(NekoRadius.smPlus),
-                                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.mask_editor_hint),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
-                    }
+        // 中心笔头大小 HUD（拖动粗细滑块时实时显示）
+        val hudDiameterPx = with(density) { brushSize.dp.toPx() * zoom }
+        CanvasBrushSizeHud(
+            visible = adjustingBrushSize,
+            diameterPx = hudDiameterPx,
+            fillColor = if (eraser) {
+                Color.White.copy(alpha = 0.22f)
+            } else {
+                MaskOverlaySolidColor.copy(alpha = MASK_OVERLAY_ALPHA)
+            },
+            valueLabel = "${brushSize.roundToInt()} dp",
+            modifier = Modifier.align(Alignment.Center),
+        )
 
-                    MaskTools(
-                        brushSize = brushSize,
-                        onBrushSizeChange = { brushSize = it },
-                        eraser = eraser,
-                        onEraserChange = { eraser = it },
-                        featherPreset = featherPreset,
-                        onFeatherPresetChange = { featherPreset = it },
-                        canUndo = strokes.isNotEmpty(),
-                        onUndo = {
-                            val history = MaskEditorPolicy.undo(
-                                strokes.toList(),
-                                redoStrokes.toList(),
-                            )
-                            strokes.clear()
-                            strokes.addAll(history.strokes)
-                            redoStrokes.clear()
-                            redoStrokes.addAll(history.redo)
-                            currentStroke = null
-                        },
-                        canRedo = redoStrokes.isNotEmpty(),
-                        onRedo = {
-                            val history = MaskEditorPolicy.redo(
-                                strokes.toList(),
-                                redoStrokes.toList(),
-                            )
-                            strokes.clear()
-                            strokes.addAll(history.strokes)
-                            redoStrokes.clear()
-                            redoStrokes.addAll(history.redo)
-                            currentStroke = null
-                        },
-                        inverted = inverted,
-                        onToggleInverted = {
-                            inverted = MaskEditorPolicy.toggleInverted(inverted)
-                        },
-                        onClear = {
-                            val cleared = MaskEditorPolicy.clear()
-                            strokes.clear()
-                            strokes.addAll(cleared.strokes)
-                            redoStrokes.clear()
-                            inverted = false
-                            currentStroke = null
-                        },
-                        uploading = uploading,
-                        canUpload = (strokes.isNotEmpty() || inverted) && sourceSize != null,
-                        uploadError = uploadError,
-                        onUpload = {
-                            val size = sourceSize ?: return@MaskTools
-                            onUpload(strokes.toList(), size, inverted, featherPreset.ratio)
-                        },
-                    )
-                }
+        // Layer 1（顶部）：浮动顶栏 + 缩放重置胶囊 + 上传错误横幅
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs),
+        ) {
+            CanvasFloatingTopBar(
+                visible = chromeVisible,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                primaryLabel = stringResource(
+                    if (uploading) R.string.mask_editor_uploading else R.string.mask_editor_upload,
+                ),
+                primaryEnabled = canUpload,
+                uploading = uploading,
+                closeContentDescription = stringResource(R.string.mask_editor_close),
+                onClose = onClose,
+                onUndo = onUndo,
+                onRedo = onRedo,
+                onCollapseChrome = {
+                    activePopover = null
+                    adjustingBrushSize = false
+                    manuallyCollapsed = true
+                },
+                onPrimaryAction = onUpload,
+                extraActionIcon = NekoIcons.ImageFrame,
+                extraActionDescription = stringResource(R.string.mask_editor_change_image),
+                onExtraAction = onChangeImage,
+            )
+
+            CanvasZoomResetPill(
+                visible = chromeVisible && (zoom > 1.02f || pan != Offset.Zero),
+                zoom = zoom,
+                onReset = {
+                    zoom = 1f
+                    pan = Offset.Zero
+                },
+            )
+
+            if (uploadError != null) {
+                CanvasStudioHintPill(
+                    text = uploadError.asString(),
+                    isError = true,
+                )
             }
         }
+
+        // Layer 1（底部）：轻提示 + 二级调节卡 + 浮动单行工具坞
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = NekoSpacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
+        ) {
+            if (chromeVisible && activePopover == null) {
+                val hintText = when {
+                    inverted -> stringResource(R.string.mask_editor_invert_hint)
+                    strokes.isEmpty() && currentStroke == null -> stringResource(R.string.mask_editor_hint)
+                    else -> null
+                }
+                if (hintText != null) {
+                    CanvasStudioHintPill(text = hintText)
+                }
+            }
+
+            MaskStudioPopoverCard(
+                visible = chromeVisible,
+                activePopover = activePopover,
+                brushSize = brushSize,
+                onBrushSizeChange = {
+                    adjustingBrushSize = true
+                    onBrushSizeChange(it)
+                },
+                onBrushSizeDragEnd = { adjustingBrushSize = false },
+                eraser = eraser,
+                featherPreset = featherPreset,
+                onFeatherPresetChange = onFeatherPresetChange,
+                uploading = uploading,
+            )
+
+            MaskStudioBottomDock(
+                visible = chromeVisible,
+                brushSize = brushSize,
+                eraser = eraser,
+                featherPreset = featherPreset,
+                inverted = inverted,
+                canClear = strokes.isNotEmpty() || inverted,
+                uploading = uploading,
+                activePopover = activePopover,
+                onSelectBrush = {
+                    if (!eraser) {
+                        activePopover = if (activePopover == MaskStudioPopover.BRUSH) {
+                            null
+                        } else {
+                            MaskStudioPopover.BRUSH
+                        }
+                    } else {
+                        onEraserChange(false)
+                        activePopover = MaskStudioPopover.BRUSH
+                    }
+                },
+                onSelectEraser = {
+                    if (eraser) {
+                        activePopover = if (activePopover == MaskStudioPopover.BRUSH) {
+                            null
+                        } else {
+                            MaskStudioPopover.BRUSH
+                        }
+                    } else {
+                        onEraserChange(true)
+                        activePopover = MaskStudioPopover.BRUSH
+                    }
+                },
+                onToggleFeatherPopover = {
+                    activePopover = if (activePopover == MaskStudioPopover.FEATHER) {
+                        null
+                    } else {
+                        MaskStudioPopover.FEATHER
+                    }
+                },
+                onToggleInverted = {
+                    activePopover = null
+                    onToggleInverted()
+                },
+                onClear = {
+                    activePopover = null
+                    onClear()
+                },
+            )
+        }
+
+        // 手动收起后的角落展开圆钮
+        CanvasExpandChromeFab(
+            visible = manuallyCollapsed && !gestureActive,
+            onExpand = { manuallyCollapsed = false },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(end = NekoSpacing.md, bottom = NekoSpacing.md),
+        )
     }
 }
 
@@ -342,7 +477,7 @@ fun MaskEditorDialog(
 private fun ImageSourcePicker(
     images: List<HistoryImage>,
     onSelect: (HistoryImage) -> Unit,
-    modifier: Modifier = Modifier,
+    onClose: () -> Unit,
 ) {
     val galleryFallbackName = stringResource(R.string.mask_editor_gallery_image_name)
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -361,355 +496,140 @@ private fun ImageSourcePicker(
         }
     }
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = NekoSpacing.sm, vertical = NekoSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(NekoSpacing.xs),
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.mask_editor_close),
+                )
+            }
+            Text(
+                text = stringResource(R.string.mask_editor_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(
+                onClick = { galleryLauncher.launch("image/*") },
+                shape = NekoShape.pill,
+            ) {
+                Text(stringResource(R.string.mask_editor_pick_from_gallery))
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = NekoSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.md),
         ) {
             Text(
                 text = stringResource(R.string.mask_editor_pick_image),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
             )
-            OutlinedButton(
-                onClick = { galleryLauncher.launch("image/*") },
-            ) {
-                Text(stringResource(R.string.mask_editor_pick_from_gallery))
-            }
-        }
-        if (images.isEmpty()) {
-            Text(
-                text = stringResource(R.string.mask_editor_no_images),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(
-                    images,
-                    key = { index, image -> "${image.url ?: "${image.type}_${image.subfolder}_${image.filename}"}_$index" },
-                ) { _, image ->
-                    Card(onClick = { onSelect(image) }) {
-                        AsyncImage(
-                            model = image.url,
-                            contentDescription = image.filename,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(150.dp),
-                        )
-                        Text(
-                            text = image.filename,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            modifier = Modifier.padding(6.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MaskCanvas(
-    image: HistoryImage,
-    strokes: List<MaskStroke>,
-    currentStroke: MaskStroke?,
-    brushSize: Float,
-    eraser: Boolean,
-    imageSize: IntSize?,
-    imageLoadFailed: Boolean,
-    loadTimedOut: Boolean,
-    loadAttempt: Int,
-    onRetry: () -> Unit,
-    onImageSize: (IntSize) -> Unit,
-    onImageFailed: () -> Unit,
-    onStrokeChange: (MaskStroke?) -> Unit,
-    onStrokeCommit: (MaskStroke) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var zoom by remember(image.url) { mutableFloatStateOf(1f) }
-    var pan by remember(image.url) { mutableStateOf(Offset.Zero) }
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .clipToBounds()
-            .background(Color.Black)
-            .padding(8.dp),
-    ) {
-        val density = LocalDensity.current
-        val source = imageSize?.takeIf { it.width > 0 && it.height > 0 }
-        val maxWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val maxHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val scale = if (source != null) {
-            min(
-                maxWidthPx / source.width.toFloat(),
-                maxHeightPx / source.height.toFloat(),
-            )
-        } else {
-            1f
-        }
-        val displayWidthPx = if (source != null) {
-            (source.width * scale).coerceAtLeast(1f)
-        } else {
-            maxWidthPx
-        }
-        val displayHeightPx = if (source != null) {
-            (source.height * scale).coerceAtLeast(1f)
-        } else {
-            maxHeightPx
-        }
-        val displayWidthDp = with(density) { displayWidthPx.toDp() }
-        val displayHeightDp = with(density) { displayHeightPx.toDp() }
-        val viewportWidthPx = constraints.maxWidth.toFloat()
-        val viewportHeightPx = constraints.maxHeight.toFloat()
-        val brushFraction = if (displayWidthDp.value > 0f) {
-            brushSize / displayWidthDp.value
-        } else {
-            0.02f
-        }
-        val latestDisplayWidthPx by rememberUpdatedState(displayWidthPx)
-        val latestDisplayHeightPx by rememberUpdatedState(displayHeightPx)
-        val latestViewportWidthPx by rememberUpdatedState(viewportWidthPx)
-        val latestViewportHeightPx by rememberUpdatedState(viewportHeightPx)
-        val latestBrushFraction by rememberUpdatedState(brushFraction)
-        val latestEraser by rememberUpdatedState(eraser)
-        val latestOnStrokeChange by rememberUpdatedState(onStrokeChange)
-        val latestOnStrokeCommit by rememberUpdatedState(onStrokeCommit)
-
-        // 手势监听挂在外层未缩放视口上，避免放在 graphicsLayer 内触发二次逆变换导致触控坐标偏移。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (source != null) {
-                        Modifier.pointerInput(image.url) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                fun normalized(position: Offset): Offset =
-                                    MaskEditorPolicy.screenToNormalized(
-                                        position = position,
-                                        viewportWidth = size.width.toFloat().coerceAtLeast(1f),
-                                        viewportHeight = size.height.toFloat().coerceAtLeast(1f),
-                                        baseWidth = latestDisplayWidthPx,
-                                        baseHeight = latestDisplayHeightPx,
-                                        zoom = zoom,
-                                        pan = pan,
-                                    )
-                                val strokeBrush = latestBrushFraction
-                                val strokeEraser = latestEraser
-                                val points = mutableListOf(normalized(down.position))
-                                var drawing = true
-                                var transforming = false
-                                latestOnStrokeChange(
-                                    MaskStroke(
-                                        points = points.toList(),
-                                        widthFraction = strokeBrush,
-                                        eraser = strokeEraser,
-                                    ),
-                                )
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val pressed = event.changes.filter { it.pressed }
-                                    if (pressed.size >= 2) {
-                                        if (drawing) {
-                                            drawing = false
-                                            latestOnStrokeChange(null)
-                                        }
-                                        transforming = true
-                                        val zoomChange = event.calculateZoom()
-                                        val panChange = event.calculatePan()
-                                        val newZoom = MaskEditorPolicy.clampZoom(zoom * zoomChange)
-                                        zoom = newZoom
-                                        pan = MaskEditorPolicy.clampPan(
-                                            pan = pan + panChange,
-                                            viewportWidth = latestViewportWidthPx,
-                                            viewportHeight = latestViewportHeightPx,
-                                            baseWidth = latestDisplayWidthPx,
-                                            baseHeight = latestDisplayHeightPx,
-                                            zoom = newZoom,
-                                        )
-                                        event.changes.forEach { it.consume() }
-                                    } else if (pressed.size == 1 && !transforming) {
-                                        points += normalized(pressed.first().position)
-                                        latestOnStrokeChange(
-                                            MaskStroke(
-                                                points = points.toList(),
-                                                widthFraction = strokeBrush,
-                                                eraser = strokeEraser,
-                                            ),
-                                        )
-                                        pressed.first().consume()
-                                    } else if (pressed.isEmpty()) {
-                                        break
-                                    }
-                                }
-                                if (drawing) {
-                                    latestOnStrokeCommit(
-                                        MaskStroke(
-                                            points = points.toList(),
-                                            widthFraction = strokeBrush,
-                                            eraser = strokeEraser,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(displayWidthDp, displayHeightDp)
-                    .graphicsLayer {
-                        scaleX = zoom
-                        scaleY = zoom
-                        translationX = pan.x
-                        translationY = pan.y
-                    },
-            ) {
-                key(loadAttempt) {
-                    AsyncImage(
-                        model = image.url,
-                        contentDescription = image.filename,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                        onSuccess = { success ->
-                            val size = IntSize(
-                                success.result.image.width,
-                                success.result.image.height,
-                            )
-                            if (size.width > 0 && size.height > 0) {
-                                if (size != imageSize) onImageSize(size)
-                            } else {
-                                onImageFailed()
-                            }
-                        },
-                        onError = { onImageFailed() },
-                    )
-                }
-
-                if (source != null) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            },
-                    ) {
-                        strokes.forEach { drawMaskStroke(it) }
-                        currentStroke?.let { drawMaskStroke(it) }
-                    }
-                }
-
-                if (source == null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (imageLoadFailed || loadTimedOut) {
-                                Text(
-                                    text = stringResource(
-                                        if (loadTimedOut) {
-                                            R.string.mask_editor_load_timeout
-                                        } else {
-                                            R.string.mask_editor_image_failed
-                                        },
-                                    ),
-                                    color = Color.White,
-                                )
-                                Button(onClick = onRetry) {
-                                    Text(stringResource(R.string.mask_editor_retry))
-                                }
-                            } else {
-                                CircularProgressIndicator()
-                                Text(
-                                    text = stringResource(R.string.mask_editor_loading_image),
-                                    color = Color.White,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (zoom > 1.02f || pan != Offset.Zero) {
-                Surface(
-                    shape = NekoShape.pill,
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .clip(NekoShape.pill)
-                        .clickable(role = Role.Button) {
-                            zoom = 1f
-                            pan = Offset.Zero
-                        },
+            if (images.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.mask_editor_no_images),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
                 ) {
-                    Text(
-                        text = stringResource(R.string.sketch_editor_zoom_reset),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
+                    itemsIndexed(
+                        images,
+                        key = { index, image ->
+                            "${image.url ?: "${image.type}_${image.subfolder}_${image.filename}"}_$index"
+                        },
+                    ) { _, image ->
+                        Card(
+                            onClick = { onSelect(image) },
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            ),
+                        ) {
+                            AsyncImage(
+                                model = image.url,
+                                contentDescription = image.filename,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(156.dp),
+                            )
+                            Text(
+                                text = image.filename,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = NekoSpacing.sm, vertical = NekoSpacing.xs),
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-private fun DrawScope.drawMaskStroke(stroke: MaskStroke) {
-    val color = if (stroke.eraser) Color.Transparent else Color.Red.copy(alpha = 0.45f)
-    val blendMode = if (stroke.eraser) BlendMode.Clear else BlendMode.SrcOver
-    val width = (stroke.widthFraction * size.width).coerceAtLeast(1f)
-    if (stroke.points.size == 1) {
-        val point = stroke.points.first()
-        drawCircle(
-            color = color,
-            radius = width / 2f,
-            center = Offset(point.x * size.width, point.y * size.height),
-            blendMode = blendMode,
-        )
-    } else {
-        val path = Path().apply {
-            val first = stroke.points.first()
-            moveTo(first.x * size.width, first.y * size.height)
-            stroke.points.drop(1).forEach { point ->
-                lineTo(point.x * size.width, point.y * size.height)
-            }
+@Preview(showBackground = true, widthDp = 412, heightDp = 820)
+@Composable
+private fun MaskEditorStudioPreview() {
+    NekoPaintTheme(darkTheme = true) {
+        Surface(color = NekoEditorCanvas) {
+            MaskEditorStudioBody(
+                image = HistoryImage(
+                    filename = "sample.png",
+                    subfolder = "",
+                    type = "output",
+                    url = "https://example.invalid/sample.png",
+                ),
+                strokes = emptyList(),
+                currentStroke = null,
+                brushSize = 28f,
+                eraser = false,
+                featherPreset = MaskFeatherPreset.SOFT,
+                inverted = false,
+                imageSize = IntSize(832, 1216),
+                imageLoadFailed = false,
+                loadTimedOut = false,
+                loadAttempt = 0,
+                canUndo = true,
+                canRedo = false,
+                uploading = false,
+                canUpload = true,
+                uploadError = null,
+                onBrushSizeChange = {},
+                onEraserChange = {},
+                onFeatherPresetChange = {},
+                onToggleInverted = {},
+                onRetry = {},
+                onImageSize = {},
+                onImageFailed = {},
+                onStrokeChange = {},
+                onStrokeCommit = {},
+                onUndo = {},
+                onRedo = {},
+                onClear = {},
+                onChangeImage = {},
+                onClose = {},
+                onUpload = {},
+            )
         }
-        drawPath(
-            path = path,
-            color = color,
-            style = Stroke(
-                width = width,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-            ),
-            blendMode = blendMode,
-        )
     }
 }

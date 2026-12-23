@@ -137,6 +137,7 @@ fun WorkflowsScreen(
                 viewModel.consumeActionNotice()
                 val scrollToTop = when (notice) {
                     is WorkflowActionNotice.Copied -> true
+                    is WorkflowActionNotice.Pinned -> notice.pinned
                     is WorkflowActionNotice.Imported -> notice.summary.imported > 0
                     is WorkflowActionNotice.BuiltinAdded -> notice.added > 0
                     else -> false
@@ -262,6 +263,7 @@ fun WorkflowsScreen(
                                     template.repairRequired,
                                 onClick = { onOpenTemplate(template.id) },
                                 onQuickRun = { count -> viewModel.quickRun(template.id, count) },
+                                onTogglePin = { viewModel.togglePinned(template.id) },
                                 onRename = {
                                     renameTarget = template
                                     renameName = template.name
@@ -458,6 +460,10 @@ private fun workflowActionMessage(
 ): String = when (notice) {
     is WorkflowActionNotice.Renamed -> context.getString(R.string.workflow_renamed, notice.name)
     is WorkflowActionNotice.Copied -> context.getString(R.string.workflow_copied, notice.name)
+    is WorkflowActionNotice.Pinned -> context.getString(
+        if (notice.pinned) R.string.workflow_pinned_notice else R.string.workflow_unpinned_notice,
+        notice.name,
+    )
     WorkflowActionNotice.Deleted -> context.getString(R.string.workflow_deleted)
     is WorkflowActionNotice.Imported -> workflowImportSummaryMessage(notice.summary, context)
     is WorkflowActionNotice.BuiltinAdded -> if (notice.failed > 0) {
@@ -569,6 +575,7 @@ private fun WorkflowCardPreview() {
                 quickRunBlocked = false,
                 onClick = {},
                 onQuickRun = {},
+                onTogglePin = {},
                 onRename = {},
                 onDuplicate = {},
                 onDelete = {},

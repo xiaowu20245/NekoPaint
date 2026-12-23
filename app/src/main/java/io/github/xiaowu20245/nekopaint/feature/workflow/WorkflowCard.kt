@@ -67,6 +67,7 @@ internal fun WorkflowCard(
     quickRunBlocked: Boolean,
     onClick: () -> Unit,
     onQuickRun: (Int) -> Unit,
+    onTogglePin: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
@@ -107,7 +108,11 @@ internal fun WorkflowCard(
         modifier = Modifier.fillMaxWidth(),
         shape = NekoShape.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = if (template.pinned) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
         ),
         border = null,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -140,15 +145,29 @@ internal fun WorkflowCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(
-                        text = template.name,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = NekoFontSize.titleLarge,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (template.pinned) {
+                            Icon(
+                                imageVector = NekoIcons.StarFilled,
+                                contentDescription = stringResource(R.string.workflow_pinned_badge),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                        Text(
+                            text = template.name,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = NekoFontSize.titleLarge,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     if (!promptPreview.isNullOrBlank()) {
                         Text(
                             text = "\"$promptPreview\"",
@@ -159,7 +178,7 @@ internal fun WorkflowCard(
                         )
                     } else {
                         Text(
-                            text = "${template.sourceFileName} · ${formatWorkflowTime(template.importedAt)}",
+                            text = "${template.sourceFileName} · ${formatWorkflowTime(template.effectiveLastUsedAt)}",
                             style = NekoMonoSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -187,6 +206,35 @@ internal fun WorkflowCard(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (template.pinned) R.string.workflow_unpin else R.string.workflow_pin,
+                                        ),
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (template.pinned) {
+                                            NekoIcons.StarFilled
+                                        } else {
+                                            NekoIcons.StarOutline
+                                        },
+                                        contentDescription = null,
+                                        tint = if (template.pinned) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onTogglePin()
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.workflow_rename)) },
                                 onClick = {

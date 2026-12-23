@@ -260,7 +260,13 @@ data class WorkflowTemplate(
     val repairRequired: Boolean = false,
     val dynamicLoras: List<DynamicLoraItem> = emptyList(),
     val dynamicReferenceImage: DynamicReferenceImageConfig? = null,
+    val pinned: Boolean = false,
+    val lastUsedAt: Long = 0L,
 ) {
+    /** 用于排序的活跃时间戳：优先取最近使用时间，从未使用过的模板以导入时间兜底。 */
+    val effectiveLastUsedAt: Long
+        get() = maxOf(lastUsedAt, importedAt)
+
     val selectedCandidates: List<ParameterCandidate>
         get() = candidates.filter { it.selected && !it.readOnly }
 

@@ -251,6 +251,9 @@ class WorkflowRepository private constructor(
     suspend fun renameTemplate(id: String, newName: String): Result<Unit> =
         templateStore.renameTemplate(id, newName)
 
+    suspend fun togglePinned(id: String): Result<WorkflowTemplate> =
+        templateStore.togglePinned(id)
+
     /** 手动绑定参数；catalog 仅补充 schema，节点/输入存在性由当前 api.json 校验。 */
     suspend fun addManualCandidate(
         templateId: String,
@@ -710,6 +713,7 @@ class WorkflowRepository private constructor(
             else -> null
         }
 
+        runCatching { templateStore.markUsed(template.id, completed.statusUpdatedAt ?: System.currentTimeMillis()) }
         WorkflowSubmitResult.Success(
             promptId = promptId,
             queueNumber = body.number,

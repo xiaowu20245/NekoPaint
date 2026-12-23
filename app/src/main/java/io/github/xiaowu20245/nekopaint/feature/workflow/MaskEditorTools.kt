@@ -1,173 +1,214 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import io.github.xiaowu20245.nekopaint.R
-import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
-import io.github.xiaowu20245.nekopaint.feature.common.asString
+import io.github.xiaowu20245.nekopaint.core.ui.icon.CanvasIcons
+import io.github.xiaowu20245.nekopaint.core.ui.icon.NekoIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoIconSize
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
+import kotlin.math.roundToInt
+
+internal enum class MaskStudioPopover {
+    BRUSH,
+    FEATHER,
+}
 
 @Composable
-internal fun MaskTools(
+internal fun MaskStudioPopoverCard(
+    visible: Boolean,
+    activePopover: MaskStudioPopover?,
     brushSize: Float,
     onBrushSizeChange: (Float) -> Unit,
+    onBrushSizeDragEnd: () -> Unit,
     eraser: Boolean,
-    onEraserChange: (Boolean) -> Unit,
     featherPreset: MaskFeatherPreset,
     onFeatherPresetChange: (MaskFeatherPreset) -> Unit,
-    canUndo: Boolean,
-    onUndo: () -> Unit,
-    canRedo: Boolean,
-    onRedo: () -> Unit,
+    uploading: Boolean,
+) {
+    CanvasPopoverCard(visible = visible && activePopover != null) {
+        when (activePopover) {
+            MaskStudioPopover.BRUSH -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (eraser) R.string.mask_editor_eraser else R.string.mask_editor_brush_size,
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "${brushSize.roundToInt()} dp",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = brushSize,
+                    onValueChange = onBrushSizeChange,
+                    onValueChangeFinished = onBrushSizeDragEnd,
+                    valueRange = 4f..80f,
+                    enabled = !uploading,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            MaskStudioPopover.FEATHER -> {
+                Text(
+                    text = stringResource(R.string.mask_editor_feather_label),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MaskFeatherPreset.entries.forEach { preset ->
+                        val labelRes = when (preset) {
+                            MaskFeatherPreset.NONE -> R.string.mask_editor_feather_none
+                            MaskFeatherPreset.SOFT -> R.string.mask_editor_feather_soft
+                            MaskFeatherPreset.STRONG -> R.string.mask_editor_feather_strong
+                        }
+                        FilterChip(
+                            selected = featherPreset == preset,
+                            onClick = { onFeatherPresetChange(preset) },
+                            enabled = !uploading,
+                            label = { Text(stringResource(labelRes)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                val descRes = when (featherPreset) {
+                    MaskFeatherPreset.NONE -> R.string.mask_editor_feather_desc_none
+                    MaskFeatherPreset.SOFT -> R.string.mask_editor_feather_desc_soft
+                    MaskFeatherPreset.STRONG -> R.string.mask_editor_feather_desc_strong
+                }
+                Text(
+                    text = stringResource(descRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            null -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun MaskStudioBottomDock(
+    visible: Boolean,
+    brushSize: Float,
+    eraser: Boolean,
+    featherPreset: MaskFeatherPreset,
     inverted: Boolean,
+    canClear: Boolean,
+    uploading: Boolean,
+    activePopover: MaskStudioPopover?,
+    onSelectBrush: () -> Unit,
+    onSelectEraser: () -> Unit,
+    onToggleFeatherPopover: () -> Unit,
     onToggleInverted: () -> Unit,
     onClear: () -> Unit,
-    uploading: Boolean,
-    canUpload: Boolean,
-    uploadError: NekoMessage?,
-    onUpload: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val featherShortRes = when (featherPreset) {
+        MaskFeatherPreset.NONE -> R.string.mask_editor_feather_none
+        MaskFeatherPreset.SOFT -> R.string.mask_editor_feather_soft
+        MaskFeatherPreset.STRONG -> R.string.mask_editor_feather_short_strong
+    }
+    val brushLabel = if (!eraser) {
+        "${stringResource(R.string.mask_editor_brush)} ${brushSize.roundToInt()}"
+    } else {
+        stringResource(R.string.mask_editor_brush)
+    }
+    val eraserLabel = if (eraser) {
+        "${stringResource(R.string.mask_editor_eraser)} ${brushSize.roundToInt()}"
+    } else {
+        stringResource(R.string.mask_editor_eraser)
+    }
+    CanvasFloatingBottomDock(
+        visible = visible,
+        modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        CanvasDockToolButton(
+            label = brushLabel,
+            selected = !eraser,
+            enabled = !uploading,
+            onClick = onSelectBrush,
         ) {
-            FilterChip(
-                selected = !eraser,
-                onClick = { onEraserChange(false) },
-                label = { Text(stringResource(R.string.mask_editor_brush)) },
-            )
-            FilterChip(
-                selected = eraser,
-                onClick = { onEraserChange(true) },
-                label = { Text(stringResource(R.string.mask_editor_eraser)) },
-            )
-            Text(
-                text = stringResource(R.string.mask_editor_brush_size),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-                value = brushSize,
-                onValueChange = onBrushSizeChange,
-                valueRange = 4f..80f,
-                modifier = Modifier.weight(1f),
+            Icon(
+                imageVector = NekoIcons.BrushMask,
+                contentDescription = null,
+                modifier = Modifier.size(NekoIconSize.md),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        CanvasDockToolButton(
+            label = eraserLabel,
+            selected = eraser,
+            enabled = !uploading,
+            onClick = onSelectEraser,
         ) {
-            Text(
-                text = stringResource(R.string.mask_editor_feather_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Icon(
+                imageVector = CanvasIcons.Eraser,
+                contentDescription = null,
+                modifier = Modifier.size(NekoIconSize.md),
             )
-            MaskFeatherPreset.entries.forEach { preset ->
-                val labelRes = when (preset) {
-                    MaskFeatherPreset.NONE -> R.string.mask_editor_feather_none
-                    MaskFeatherPreset.SOFT -> R.string.mask_editor_feather_soft
-                    MaskFeatherPreset.STRONG -> R.string.mask_editor_feather_strong
-                }
-                FilterChip(
-                    selected = featherPreset == preset,
-                    onClick = { onFeatherPresetChange(preset) },
-                    enabled = !uploading,
-                    label = { Text(stringResource(labelRes)) },
-                )
-            }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        CanvasDockToolButton(
+            label = stringResource(featherShortRes),
+            selected = activePopover == MaskStudioPopover.FEATHER,
+            enabled = !uploading,
+            onClick = onToggleFeatherPopover,
         ) {
-            OutlinedButton(
-                onClick = onUndo,
-                enabled = canUndo && !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.mask_editor_undo))
-            }
-            OutlinedButton(
-                onClick = onRedo,
-                enabled = canRedo && !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.mask_editor_redo))
-            }
-            OutlinedButton(
-                onClick = onToggleInverted,
-                enabled = !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    stringResource(
-                        if (inverted) {
-                            R.string.mask_editor_invert_on
-                        } else {
-                            R.string.mask_editor_invert
-                        },
-                    ),
-                )
-            }
-            OutlinedButton(
-                onClick = onClear,
-                enabled = (canUndo || inverted) && !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.mask_editor_clear))
-            }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onUpload, enabled = canUpload && !uploading) {
-                if (uploading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    stringResource(
-                        if (uploading) {
-                            R.string.mask_editor_uploading
-                        } else {
-                            R.string.mask_editor_upload
-                        },
-                    ),
-                )
-            }
+            Icon(
+                imageVector = CanvasIcons.Feather,
+                contentDescription = null,
+                modifier = Modifier.size(NekoIconSize.md),
+            )
         }
-        if (uploadError != null) {
-            Text(
-                text = uploadError.asString(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+        CanvasDockToolButton(
+            label = stringResource(
+                if (inverted) R.string.mask_editor_invert_on else R.string.mask_editor_invert,
+            ),
+            selected = inverted,
+            enabled = !uploading,
+            onClick = onToggleInverted,
+        ) {
+            Icon(
+                imageVector = CanvasIcons.Invert,
+                contentDescription = null,
+                modifier = Modifier.size(NekoIconSize.md),
+            )
+        }
+        CanvasDockToolButton(
+            label = stringResource(R.string.mask_editor_clear),
+            selected = false,
+            enabled = canClear && !uploading,
+            onClick = onClear,
+        ) {
+            Icon(
+                imageVector = CanvasIcons.ClearTrash,
+                contentDescription = null,
+                modifier = Modifier.size(NekoIconSize.md),
             )
         }
     }

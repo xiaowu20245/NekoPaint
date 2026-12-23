@@ -142,6 +142,9 @@ val LocalNekoColors = staticCompositionLocalOf { LightSemanticColors }
 /** 供全屏 Dialog 同步系统栏图标对比度；跟随应用内主题，而不是仅跟随系统深浅色。 */
 val LocalNekoDarkTheme = staticCompositionLocalOf { false }
 
+/** 供固定暗色全屏工作台（如画板）继承用户的动态取色偏好。 */
+val LocalNekoDynamicColor = staticCompositionLocalOf { false }
+
 object NekoTheme {
     val colors: NekoSemanticColors
         @Composable
@@ -169,6 +172,7 @@ fun NekoPaintTheme(
     CompositionLocalProvider(
         LocalNekoColors provides semanticColors,
         LocalNekoDarkTheme provides darkTheme,
+        LocalNekoDynamicColor provides dynamicColor,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

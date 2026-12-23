@@ -1,39 +1,49 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -41,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -58,6 +69,16 @@ object SketchColorMath {
         0.95f to 0.85f,
         0.95f to 0.60f,
         0.85f to 0.35f,
+    )
+
+    val HUE_SPECTRUM_COLORS: List<Color> = listOf(
+        Color.Red,
+        Color.Yellow,
+        Color.Green,
+        Color.Cyan,
+        Color.Blue,
+        Color.Magenta,
+        Color.Red,
     )
 
     fun hsvToArgb(
@@ -142,7 +163,7 @@ internal fun SketchColorPickerDialog(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(Color(selectedArgb))
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
@@ -165,50 +186,42 @@ internal fun SketchColorPickerDialog(
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(NekoSpacing.md),
             ) {
-                HsvChannelSlider(
+                InteractiveGradientSlider(
                     label = stringResource(R.string.sketch_color_picker_hue),
                     valueText = "${hue.roundToInt()}°",
-                    value = hue,
-                    valueRange = 0f..360f,
-                    onValueChange = { hue = it },
-                    gradientColors = listOf(
-                        Color.Red,
-                        Color.Yellow,
-                        Color.Green,
-                        Color.Cyan,
-                        Color.Blue,
-                        Color.Magenta,
-                        Color.Red,
-                    ),
+                    fraction = (hue / 360f).coerceIn(0f, 1f),
+                    onFractionChange = { hue = it * 360f },
+                    gradientColors = SketchColorMath.HUE_SPECTRUM_COLORS,
+                    thumbColor = Color(SketchColorMath.hsvToArgb(hue, 1f, 1f)),
                 )
 
-                HsvChannelSlider(
+                InteractiveGradientSlider(
                     label = stringResource(R.string.sketch_color_picker_saturation),
                     valueText = "${(saturation * 100f).roundToInt()}%",
-                    value = saturation,
-                    valueRange = 0f..1f,
-                    onValueChange = { saturation = it },
+                    fraction = saturation.coerceIn(0f, 1f),
+                    onFractionChange = { saturation = it },
                     gradientColors = listOf(
                         Color(SketchColorMath.hsvToArgb(hue, 0f, brightness)),
                         Color(SketchColorMath.hsvToArgb(hue, 1f, brightness)),
                     ),
+                    thumbColor = Color(selectedArgb),
                 )
 
-                HsvChannelSlider(
+                InteractiveGradientSlider(
                     label = stringResource(R.string.sketch_color_picker_brightness),
                     valueText = "${(brightness * 100f).roundToInt()}%",
-                    value = brightness,
-                    valueRange = 0f..1f,
-                    onValueChange = { brightness = it },
+                    fraction = brightness.coerceIn(0f, 1f),
+                    onFractionChange = { brightness = it },
                     gradientColors = listOf(
                         Color.Black,
                         Color(SketchColorMath.hsvToArgb(hue, saturation, 1f)),
                     ),
+                    thumbColor = Color(selectedArgb),
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs)) {
                     Text(
                         text = stringResource(R.string.sketch_color_picker_shades),
                         style = MaterialTheme.typography.labelMedium,
@@ -220,25 +233,19 @@ internal fun SketchColorPickerDialog(
                     ) {
                         shades.forEach { shadeArgb ->
                             val isMatch = (shadeArgb and 0x00FFFFFF) == (selectedArgb and 0x00FFFFFF)
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(shadeArgb))
-                                    .border(
-                                        width = if (isMatch) 2.5.dp else 1.dp,
-                                        color = if (isMatch) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        },
-                                        shape = CircleShape,
-                                    )
-                                    .clickable(role = Role.Button) {
-                                        val (_, s, v) = SketchColorMath.argbToHsv(shadeArgb)
-                                        saturation = s
-                                        brightness = v
-                                    },
+                            ColorDot(
+                                argb = shadeArgb,
+                                selected = isMatch,
+                                sizeDp = 32,
+                                contentDescription = stringResource(
+                                    R.string.sketch_editor_color_swatch_desc,
+                                    SketchColorMath.toHexRgb(shadeArgb),
+                                ),
+                                onClick = {
+                                    val (_, s, v) = SketchColorMath.argbToHsv(shadeArgb)
+                                    saturation = s
+                                    brightness = v
+                                },
                             )
                         }
                     }
@@ -258,59 +265,116 @@ internal fun SketchColorPickerDialog(
     )
 }
 
+/**
+ * 支持直接点按或横向拖拽的彩色渐变取色滑条（48dp 触控热区，无需下方再配灰轨 Slider）。
+ */
 @Composable
-private fun HsvChannelSlider(
-    label: String,
-    valueText: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit,
+internal fun InteractiveGradientSlider(
+    fraction: Float,
+    onFractionChange: (Float) -> Unit,
     gradientColors: List<Color>,
+    thumbColor: Color,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    valueText: String? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+    val latestOnFractionChange by rememberUpdatedState(onFractionChange)
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (label != null || valueText != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (label != null) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (valueText != null) {
+                    Text(
+                        text = valueText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
         }
-        Box(
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(10.dp)
-                .clip(RoundedCornerShape(NekoRadius.xs))
-                .background(Brush.horizontalGradient(gradientColors))
-                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(NekoRadius.xs)),
-        )
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
+                .height(36.dp)
+                .minimumInteractiveComponentSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val thumbInset = 12.dp.toPx()
+                        fun updateFromX(x: Float) {
+                            val usable = (size.width - thumbInset * 2f).coerceAtLeast(1f)
+                            val f = ((x - thumbInset) / usable).coerceIn(0f, 1f)
+                            latestOnFractionChange(f)
+                        }
+                        updateFromX(down.position.x)
+                        down.consume()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val active = event.changes.firstOrNull { it.pressed } ?: break
+                            updateFromX(active.position.x)
+                            active.consume()
+                        }
+                    }
+                },
+        ) {
+            val thumbRadius = 11.dp.toPx()
+            val trackHeight = 14.dp.toPx()
+            val trackLeft = thumbRadius
+            val trackWidth = (size.width - thumbRadius * 2f).coerceAtLeast(1f)
+            val trackTop = (size.height - trackHeight) / 2f
+            val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
 
-@Preview(showBackground = true)
-@Composable
-private fun SketchColorPickerDialogPreview() {
-    NekoPaintTheme {
-        Surface {
-            SketchColorPickerDialog(
-                initialColorArgb = 0xFFE53935.toInt(),
-                onConfirm = {},
-                onDismiss = {},
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = gradientColors,
+                    startX = trackLeft,
+                    endX = trackLeft + trackWidth,
+                ),
+                topLeft = Offset(trackLeft, trackTop),
+                size = Size(trackWidth, trackHeight),
+                cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = outlineColor.copy(alpha = 0.6f),
+                topLeft = Offset(trackLeft, trackTop),
+                size = Size(trackWidth, trackHeight),
+                cornerRadius = corner,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+
+            val cx = trackLeft + trackWidth * fraction.coerceIn(0f, 1f)
+            val cy = size.height / 2f
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.35f),
+                radius = thumbRadius + 1.5.dp.toPx(),
+                center = Offset(cx, cy),
+            )
+            drawCircle(
+                color = thumbColor,
+                radius = thumbRadius,
+                center = Offset(cx, cy),
+            )
+            drawCircle(
+                color = Color.White,
+                radius = thumbRadius,
+                center = Offset(cx, cy),
+                style = Stroke(width = 2.5.dp.toPx()),
             )
         }
     }
@@ -326,11 +390,12 @@ internal fun PaletteTriggerChip(
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(NekoRadius.pill))
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -341,22 +406,12 @@ internal fun PaletteTriggerChip(
                     .background(Color(currentColorArgb))
                     .border(
                         width = 2.dp,
-                        brush = Brush.sweepGradient(
-                            listOf(
-                                Color.Red,
-                                Color.Yellow,
-                                Color.Green,
-                                Color.Cyan,
-                                Color.Blue,
-                                Color.Magenta,
-                                Color.Red,
-                            ),
-                        ),
+                        brush = Brush.sweepGradient(SketchColorMath.HUE_SPECTRUM_COLORS),
                         shape = CircleShape,
                     ),
             )
             Text(
-                text = stringResource(R.string.sketch_editor_palette_button),
+                text = stringResource(R.string.sketch_editor_custom_color),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
             )
@@ -370,21 +425,49 @@ internal fun ColorDot(
     selected: Boolean,
     sizeDp: Int,
     onClick: () -> Unit,
+    contentDescription: String? = null,
 ) {
     Box(
         modifier = Modifier
-            .size(sizeDp.dp)
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .background(Color(argb))
-            .border(
-                width = if (selected) 2.5.dp else 1.dp,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-                shape = CircleShape,
-            )
+            .semantics {
+                this.selected = selected
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            }
             .clickable(role = Role.Button, onClick = onClick),
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(CircleShape)
+                .background(Color(argb))
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    shape = CircleShape,
+                ),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SketchColorPickerDialogPreview() {
+    NekoPaintTheme(darkTheme = true) {
+        Surface {
+            SketchColorPickerDialog(
+                initialColorArgb = 0xFFE53935.toInt(),
+                onConfirm = {},
+                onDismiss = {},
+            )
+        }
+    }
 }

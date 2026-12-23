@@ -20,6 +20,7 @@ import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowManualBindingPolicy
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowNodeSummaryPolicy
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowParseResult
 import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowParser
+import io.github.xiaowu20245.nekopaint.core.workflow.WorkflowTemplateSortPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -91,27 +92,19 @@ internal class WorkflowTemplateStore(
             when (policy) {
                 null -> TemplateImportStoreResult.Duplicate(existing)
                 DuplicateImportPolicy.OVERWRITE -> {
+                    val sanitizedPresets = WorkflowCandidateSafety.sanitizePresets(existing.presets, template.candidates)
                     val merged = template.copy(
                         id = existing.id,
                         name = existing.name,
+                        pinned = existing.pinned,
+                        lastUsedAt = maxOf(existing.lastUsedAt, template.importedAt),
                         promptTagGroups = existing.promptTagGroups,
                         seedStrategy = existing.seedStrategy,
                         primaryPromptCandidateId = existing.primaryPromptCandidateId?.takeIf { id ->
-                            template.candidates.any {
-                                it.id == id &&
-                                    WorkflowCandidateSafety.isPrimaryPromptCandidate(it)
-                            }
+                            template.candidates.any { it.id == id && WorkflowCandidateSafety.isPrimaryPromptCandidate(it) }
                         },
-                        presets = WorkflowCandidateSafety.sanitizePresets(
-                            existing.presets,
-                            template.candidates,
-                        ),
-                        activePresetId = existing.activePresetId?.takeIf { id ->
-                            WorkflowCandidateSafety.sanitizePresets(
-                                existing.presets,
-                                template.candidates,
-                            ).any { it.id == id }
-                        },
+                        presets = sanitizedPresets,
+                        activePresetId = existing.activePresetId?.takeIf { id -> sanitizedPresets.any { it.id == id } },
                     )
                     saveTemplateUnlocked(merged, rawJson)
                     TemplateImportStoreResult.Saved(merged, replaced = true)
@@ -119,29 +112,20 @@ internal class WorkflowTemplateStore(
 
                 DuplicateImportPolicy.COPY -> {
                     val existingNames = all.mapTo(HashSet()) { it.name }
-                    val copyName = buildCopyTemplateName(template.name, existingNames)
+                    val sanitizedPresets = WorkflowCandidateSafety.sanitizePresets(existing.presets, template.candidates)
                     val copied = template.copy(
                         id = UUID.randomUUID().toString(),
-                        name = copyName,
+                        name = buildCopyTemplateName(template.name, existingNames),
+                        pinned = false,
+                        lastUsedAt = 0L,
                         promptTagGroups = existing.promptTagGroups,
                         seedStrategy = existing.seedStrategy,
                         primaryPromptCandidateId = existing.primaryPromptCandidateId?.takeIf { id ->
-                            template.candidates.any {
-                                it.id == id &&
-                                    WorkflowCandidateSafety.isPrimaryPromptCandidate(it)
-                            }
+                            template.candidates.any { it.id == id && WorkflowCandidateSafety.isPrimaryPromptCandidate(it) }
                         },
-                        presets = WorkflowCandidateSafety.sanitizePresets(
-                            existing.presets,
-                            template.candidates,
-                        ),
-                    ).let { candidateTemplate ->
-                        candidateTemplate.copy(
-                            activePresetId = existing.activePresetId?.takeIf { id ->
-                                candidateTemplate.presets.any { it.id == id }
-                            },
-                        )
-                    }
+                        presets = sanitizedPresets,
+                        activePresetId = existing.activePresetId?.takeIf { id -> sanitizedPresets.any { it.id == id } },
+                    )
                     saveTemplateUnlocked(copied, rawJson)
                     TemplateImportStoreResult.Saved(copied, replaced = false)
                 }
@@ -247,6 +231,7 @@ internal class WorkflowTemplateStore(
                     primaryPromptCandidateId = primary,
                     presets = presets,
                     activePresetId = activePreset,
+                    lastUsedAt = maxOf(stored.lastUsedAt, template.lastUsedAt, System.currentTimeMillis()),
                 ),
             )
         }
@@ -369,8 +354,15 @@ internal class WorkflowTemplateStore(
         )
     }
 
+    suspend fun togglePinned(id: String): Result<WorkflowTemplate> =
+        patch(id, touchLastUsed = false) { it.copy(pinned = !it.pinned) }
+
+    suspend fun markUsed(id: String, usedAt: Long = System.currentTimeMillis()): Result<WorkflowTemplate> =
+        patch(id, touchLastUsed = false) { it.copy(lastUsedAt = maxOf(it.lastUsedAt, usedAt)) }
+
     private suspend fun patch(
         id: String,
+        touchLastUsed: Boolean = true,
         transform: (WorkflowTemplate) -> WorkflowTemplate,
     ): Result<WorkflowTemplate> = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -397,6 +389,11 @@ internal class WorkflowTemplateStore(
                     primaryPromptCandidateId = primary,
                     presets = presets,
                     activePresetId = active,
+                    lastUsedAt = if (touchLastUsed) {
+                        maxOf(updated.lastUsedAt, System.currentTimeMillis())
+                    } else {
+                        updated.lastUsedAt
+                    },
                 )
                 writeProfile(dir, safe)
                 safe
@@ -515,6 +512,8 @@ internal class WorkflowTemplateStore(
                         id = UUID.randomUUID().toString(),
                         name = copyName,
                         importedAt = System.currentTimeMillis(),
+                        pinned = false,
+                        lastUsedAt = 0L,
                     )
                     saveTemplateUnlocked(copied, raw)
                     copied
@@ -642,18 +641,18 @@ internal class WorkflowTemplateStore(
                 val current = readProfile(dir) ?: return@forEach
                 if (current != updated) writeProfile(dir, updated)
             }
-            (updates.map { (_, updated) -> updated } + preserved)
-                .sortedByDescending { it.importedAt }
+            WorkflowTemplateSortPolicy.sort(updates.map { (_, updated) -> updated } + preserved)
         }
     }
 
     private suspend fun listTemplatesUnlocked(): List<WorkflowTemplate> {
         ensureRoot()
-        return rootDir.listFiles()
-            .orEmpty()
-            .filter { it.isDirectory }
-            .mapNotNull { dir -> readProfile(dir) }
-            .sortedByDescending { it.importedAt }
+        return WorkflowTemplateSortPolicy.sort(
+            rootDir.listFiles()
+                .orEmpty()
+                .filter { it.isDirectory }
+                .mapNotNull { dir -> readProfile(dir) },
+        )
     }
 
     private fun saveTemplateUnlocked(template: WorkflowTemplate, rawJson: String) {

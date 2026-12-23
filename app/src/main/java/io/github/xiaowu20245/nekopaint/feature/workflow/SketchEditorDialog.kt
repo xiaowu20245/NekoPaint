@@ -1,43 +1,18 @@
 package io.github.xiaowu20245.nekopaint.feature.workflow
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,34 +23,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.net.toUri
-import androidx.core.view.WindowCompat
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
-import io.github.xiaowu20245.nekopaint.core.ui.theme.LocalNekoDarkTheme
+import io.github.xiaowu20245.nekopaint.core.ui.icon.CanvasIcons
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoEditorCanvas
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoPaintTheme
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
-import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoSpacing
 import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
 import io.github.xiaowu20245.nekopaint.feature.common.asString
 import kotlin.math.roundToInt
 
 /**
- * 手机端内置彩色草图/色块画板，支持跟随工作流/原图比例、载入已有图片涂改、双指缩放与上传。
+ * 全屏沉浸式彩色草图/色块画板，支持跟随工作流/原图比例、载入已有图片涂改、
+ * 双指缩放平移、按需浮动调节面板与作画自动收缩退避。
  */
 @Composable
 internal fun SketchEditorDialog(
@@ -156,150 +123,124 @@ internal fun SketchEditorDialog(
         if (strokes.isNotEmpty()) showDiscardConfirm = true else onDismiss()
     }
 
-    if (showColorPicker) {
-        SketchColorPickerDialog(
-            initialColorArgb = brushColorArgb,
-            onConfirm = { picked ->
-                brushColorArgb = picked
-                eraser = false
-                if (picked !in SketchEditorPolicy.BRUSH_PALETTE_ARGB) {
-                    customColors.remove(picked)
-                    customColors.add(0, picked)
-                    while (customColors.size > 4) {
-                        customColors.removeAt(customColors.lastIndex)
-                    }
-                }
-                showColorPicker = false
-            },
-            onDismiss = { showColorPicker = false },
-        )
-    }
-
-    if (showDiscardConfirm) {
-        NekoConfirmDialog(
-            title = stringResource(R.string.sketch_editor_discard_title),
-            message = stringResource(R.string.sketch_editor_discard_message),
-            confirmLabel = stringResource(R.string.sketch_editor_discard_confirm),
-            onConfirm = {
-                showDiscardConfirm = false
-                onDismiss()
-            },
-            onDismiss = { showDiscardConfirm = false },
-        )
-    }
-
-    Dialog(
-        onDismissRequest = requestClose,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        val view = LocalView.current
-        val darkTheme = LocalNekoDarkTheme.current
-        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-        DisposableEffect(dialogWindow, darkTheme, view) {
-            if (dialogWindow != null) {
-                WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
-                @Suppress("DEPRECATION")
-                dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
-                @Suppress("DEPRECATION")
-                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
-                WindowCompat.getInsetsController(dialogWindow, view).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
-                }
-            }
-            onDispose { }
-        }
-
-        Surface(modifier = Modifier.fillMaxSize()) {
-            SketchEditorBody(
-                canvasOptions = canvasOptions,
-                canvasPreset = canvasPreset,
-                backgroundArgb = backgroundArgb,
-                hasInitialBaseImage = initialBaseImageUrl != null,
-                activeBaseImageUrl = activeBaseImageUrl,
-                baseLoadFailedBanner = baseLoadFailedBanner,
-                brushColorArgb = brushColorArgb,
-                brushFraction = brushFraction,
-                brushAlpha = brushAlpha,
-                customColors = customColors,
-                eraser = eraser,
-                softBlur = softBlur,
-                strokes = strokes,
-                currentStroke = currentStroke,
-                canUndo = strokes.isNotEmpty(),
-                canRedo = redoStrokes.isNotEmpty(),
-                canUpload = hasContent && !uploading,
-                uploading = uploading,
-                uploadError = uploadError,
-                onSelectPreset = {
-                    userPickedPreset = true
-                    canvasPreset = it
-                },
-                onSelectOriginalBase = {
-                    baseLoadFailedBanner = false
-                    activeBaseImageUrl = initialBaseImageUrl
-                },
-                onSelectBackground = {
-                    activeBaseImageUrl = null
-                    backgroundArgb = it
-                },
-                onBaseImageLoaded = { imgSize ->
-                    if (baseImageSize == null) {
-                        baseImageSize = imgSize
-                    }
-                },
-                onBaseImageError = {
-                    activeBaseImageUrl = null
-                    baseLoadFailedBanner = true
-                },
-                onSelectBrushColor = {
-                    brushColorArgb = it
+    CanvasStudioDialog(onDismissRequest = requestClose) {
+        if (showColorPicker) {
+            SketchColorPickerDialog(
+                initialColorArgb = brushColorArgb,
+                onConfirm = { picked ->
+                    brushColorArgb = picked
                     eraser = false
+                    if (picked !in SketchEditorPolicy.BRUSH_PALETTE_ARGB) {
+                        customColors.remove(picked)
+                        customColors.add(0, picked)
+                        while (customColors.size > 4) {
+                            customColors.removeAt(customColors.lastIndex)
+                        }
+                    }
+                    showColorPicker = false
                 },
-                onOpenColorPicker = { showColorPicker = true },
-                onBrushFractionChange = { brushFraction = it },
-                onBrushAlphaChange = { brushAlpha = it },
-                onEraserChange = { eraser = it },
-                onSoftBlurChange = { softBlur = it },
-                onStrokeChange = { currentStroke = it },
-                onStrokeCommit = { stroke ->
-                    strokes.add(stroke)
-                    redoStrokes.clear()
-                    currentStroke = null
-                },
-                onUndo = {
-                    SketchEditorPolicy.undo(strokes, redoStrokes)
-                    currentStroke = null
-                },
-                onRedo = {
-                    SketchEditorPolicy.redo(strokes, redoStrokes)
-                    currentStroke = null
-                },
-                onClear = {
-                    SketchEditorPolicy.clear(strokes, redoStrokes)
-                    currentStroke = null
-                },
-                onClose = requestClose,
-                onUpload = {
-                    onUpload(
-                        strokes.toList(),
-                        canvasPreset.width,
-                        canvasPreset.height,
-                        backgroundArgb,
-                        softBlur,
-                        activeBaseImageUrl,
-                    )
-                },
+                onDismiss = { showColorPicker = false },
             )
         }
+
+        if (showDiscardConfirm) {
+            NekoConfirmDialog(
+                title = stringResource(R.string.sketch_editor_discard_title),
+                message = stringResource(R.string.sketch_editor_discard_message),
+                confirmLabel = stringResource(R.string.sketch_editor_discard_confirm),
+                onConfirm = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                },
+                onDismiss = { showDiscardConfirm = false },
+            )
+        }
+
+        SketchEditorStudioBody(
+            canvasOptions = canvasOptions,
+            canvasPreset = canvasPreset,
+            backgroundArgb = backgroundArgb,
+            hasInitialBaseImage = initialBaseImageUrl != null,
+            activeBaseImageUrl = activeBaseImageUrl,
+            baseLoadFailedBanner = baseLoadFailedBanner,
+            brushColorArgb = brushColorArgb,
+            brushFraction = brushFraction,
+            brushAlpha = brushAlpha,
+            customColors = customColors,
+            eraser = eraser,
+            softBlur = softBlur,
+            strokes = strokes,
+            currentStroke = currentStroke,
+            canUndo = strokes.isNotEmpty(),
+            canRedo = redoStrokes.isNotEmpty(),
+            canUpload = hasContent && !uploading,
+            uploading = uploading,
+            uploadError = uploadError,
+            onSelectPreset = {
+                userPickedPreset = true
+                canvasPreset = it
+            },
+            onSelectOriginalBase = {
+                baseLoadFailedBanner = false
+                activeBaseImageUrl = initialBaseImageUrl
+            },
+            onSelectBackground = {
+                activeBaseImageUrl = null
+                backgroundArgb = it
+            },
+            onBaseImageLoaded = { imgSize ->
+                if (baseImageSize == null) {
+                    baseImageSize = imgSize
+                }
+            },
+            onBaseImageError = {
+                activeBaseImageUrl = null
+                baseLoadFailedBanner = true
+            },
+            onSelectBrushColor = {
+                brushColorArgb = it
+                eraser = false
+            },
+            onOpenColorPicker = { showColorPicker = true },
+            onBrushFractionChange = { brushFraction = it },
+            onBrushAlphaChange = { brushAlpha = it },
+            onEraserChange = { eraser = it },
+            onSoftBlurChange = { softBlur = it },
+            onStrokeChange = { currentStroke = it },
+            onStrokeCommit = { stroke ->
+                strokes.add(stroke)
+                redoStrokes.clear()
+                currentStroke = null
+            },
+            onUndo = {
+                SketchEditorPolicy.undo(strokes, redoStrokes)
+                currentStroke = null
+            },
+            onRedo = {
+                SketchEditorPolicy.redo(strokes, redoStrokes)
+                currentStroke = null
+            },
+            onClear = {
+                SketchEditorPolicy.clear(strokes, redoStrokes)
+                currentStroke = null
+            },
+            onClose = requestClose,
+            onUpload = {
+                onUpload(
+                    strokes.toList(),
+                    canvasPreset.width,
+                    canvasPreset.height,
+                    backgroundArgb,
+                    softBlur,
+                    activeBaseImageUrl,
+                )
+            },
+        )
     }
 }
 
 @Composable
-private fun SketchEditorBody(
+private fun SketchEditorStudioBody(
     canvasOptions: List<SketchCanvasPreset>,
     canvasPreset: SketchCanvasPreset,
     backgroundArgb: Int,
@@ -338,169 +279,29 @@ private fun SketchEditorBody(
     onClose: () -> Unit,
     onUpload: () -> Unit,
 ) {
-    Column(
+    var zoom by remember(canvasPreset.id, activeBaseImageUrl) { mutableFloatStateOf(1f) }
+    var pan by remember(canvasPreset.id, activeBaseImageUrl) { mutableStateOf(Offset.Zero) }
+    var displayWidthPx by remember { mutableFloatStateOf(1f) }
+    var gestureActive by remember { mutableStateOf(false) }
+    var manuallyCollapsed by remember { mutableStateOf(false) }
+    var activePopover by remember { mutableStateOf<SketchStudioPopover?>(null) }
+    var adjustingBrushSize by remember { mutableStateOf(false) }
+
+    val chromeVisible = CanvasStudioMotion.rememberChromeVisible(
+        gestureActive = gestureActive,
+        manuallyCollapsed = manuallyCollapsed,
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars),
+            .background(NekoEditorCanvas),
     ) {
-        // 顶栏
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose, enabled = !uploading) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.action_cancel),
-                )
-            }
-            Text(
-                text = stringResource(R.string.sketch_editor_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                onClick = onUpload,
-                enabled = canUpload,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                if (uploading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = stringResource(
-                        if (uploading) {
-                            R.string.sketch_editor_uploading
-                        } else {
-                            R.string.sketch_editor_upload
-                        },
-                    ),
-                )
-            }
-        }
-
-        uploadError?.let { error ->
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(NekoRadius.smPlus),
-            ) {
-                Text(
-                    text = error.asString(),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-
-        // 画布比例 + 底色/原图切换条
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            canvasOptions.forEach { preset ->
-                val selected = preset.id == canvasPreset.id
-                val presetLabel = if (preset.id == SketchEditorPolicy.BASE_IMAGE_PRESET_ID) {
-                    stringResource(R.string.sketch_editor_canvas_original, preset.width, preset.height)
-                } else {
-                    preset.label
-                }
-                Surface(
-                    shape = NekoShape.pill,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .height(30.dp)
-                        .clip(NekoShape.pill)
-                        .clickable(role = Role.Button) { onSelectPreset(preset) },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = presetLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.sketch_editor_bg_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (hasInitialBaseImage) {
-                val selectedOriginal = activeBaseImageUrl != null
-                Surface(
-                    shape = NekoShape.pill,
-                    color = if (selectedOriginal) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = if (selectedOriginal) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .height(28.dp)
-                        .clip(NekoShape.pill)
-                        .clickable(role = Role.Button, onClick = onSelectOriginalBase),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sketch_editor_bg_original),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selectedOriginal) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
-            SketchEditorPolicy.BACKGROUND_PALETTE_ARGB.forEach { bgArgb ->
-                ColorDot(
-                    argb = bgArgb,
-                    selected = activeBaseImageUrl == null && bgArgb == backgroundArgb,
-                    sizeDp = 24,
-                    onClick = { onSelectBackground(bgArgb) },
-                )
-            }
-        }
-
+        // Layer 0：100% 全屏 Edge-to-Edge 画布
         SketchCanvasStage(
             canvasPreset = canvasPreset,
             backgroundArgb = backgroundArgb,
             activeBaseImageUrl = activeBaseImageUrl,
-            baseLoadFailedBanner = baseLoadFailedBanner,
             brushColorArgb = brushColorArgb,
             brushFraction = brushFraction,
             brushAlpha = brushAlpha,
@@ -508,163 +309,215 @@ private fun SketchEditorBody(
             softBlur = softBlur,
             strokes = strokes,
             currentStroke = currentStroke,
+            zoom = zoom,
+            pan = pan,
+            hasOpenPopover = activePopover != null,
+            onDismissPopover = {
+                activePopover = null
+                adjustingBrushSize = false
+            },
+            onViewportTransform = { newZoom, newPan ->
+                zoom = newZoom
+                pan = newPan
+            },
+            onGestureActiveChange = { active ->
+                gestureActive = active
+                if (active) {
+                    activePopover = null
+                    adjustingBrushSize = false
+                }
+            },
+            onDisplayWidthChange = { displayWidthPx = it },
             onBaseImageLoaded = onBaseImageLoaded,
             onBaseImageError = onBaseImageError,
             onStrokeChange = onStrokeChange,
             onStrokeCommit = onStrokeCommit,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
         )
 
-        // 底部工具栏：色板 + 工具开关 + 笔刷滑块
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth(),
+        // 中心等比例笔头预览 HUD
+        CanvasBrushSizeHud(
+            visible = adjustingBrushSize,
+            diameterPx = brushFraction * displayWidthPx * zoom,
+            fillColor = if (eraser) {
+                Color.White.copy(alpha = 0.22f)
+            } else {
+                Color(brushColorArgb).copy(alpha = brushAlpha.coerceIn(0.15f, 1f))
+            },
+            valueLabel = "${(brushFraction * 100f).roundToInt()}%",
+            modifier = Modifier.align(Alignment.Center),
+        )
+
+        // Layer 1（顶部）：浮动顶栏 + 缩放重置胶囊 + 错误提示
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.xs),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PaletteTriggerChip(
-                        currentColorArgb = brushColorArgb,
-                        onClick = onOpenColorPicker,
-                    )
-                    customColors.forEach { argb ->
-                        ColorDot(
-                            argb = argb,
-                            selected = !eraser && argb == brushColorArgb,
-                            sizeDp = 30,
-                            onClick = { onSelectBrushColor(argb) },
-                        )
+            CanvasFloatingTopBar(
+                visible = chromeVisible,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                primaryLabel = stringResource(
+                    if (uploading) R.string.sketch_editor_uploading else R.string.sketch_editor_upload,
+                ),
+                primaryEnabled = canUpload,
+                uploading = uploading,
+                closeContentDescription = stringResource(R.string.action_cancel),
+                onClose = onClose,
+                onUndo = onUndo,
+                onRedo = onRedo,
+                onCollapseChrome = {
+                    activePopover = null
+                    adjustingBrushSize = false
+                    manuallyCollapsed = true
+                },
+                onPrimaryAction = onUpload,
+                extraActionIcon = CanvasIcons.CanvasFrame,
+                extraActionDescription = stringResource(R.string.canvas_studio_canvas_settings),
+                extraActionSelected = activePopover == SketchStudioPopover.CANVAS,
+                onExtraAction = {
+                    activePopover = if (activePopover == SketchStudioPopover.CANVAS) {
+                        null
+                    } else {
+                        SketchStudioPopover.CANVAS
                     }
-                    SketchEditorPolicy.BRUSH_PALETTE_ARGB.forEach { argb ->
-                        ColorDot(
-                            argb = argb,
-                            selected = !eraser && argb == brushColorArgb,
-                            sizeDp = 30,
-                            onClick = { onSelectBrushColor(argb) },
-                        )
-                    }
-                }
+                },
+            )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = !eraser,
-                        onClick = { onEraserChange(false) },
-                        label = { Text(stringResource(R.string.sketch_editor_brush)) },
-                    )
-                    FilterChip(
-                        selected = eraser,
-                        onClick = { onEraserChange(true) },
-                        label = { Text(stringResource(R.string.sketch_editor_eraser)) },
-                    )
-                    FilterChip(
-                        selected = softBlur,
-                        onClick = { onSoftBlurChange(!softBlur) },
-                        label = { Text(stringResource(R.string.sketch_editor_soft_blur)) },
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = onUndo, enabled = canUndo) {
-                        Text(stringResource(R.string.sketch_editor_undo))
-                    }
-                    TextButton(onClick = onRedo, enabled = canRedo) {
-                        Text(stringResource(R.string.sketch_editor_redo))
-                    }
-                    TextButton(onClick = onClear, enabled = canUndo || canRedo) {
-                        Text(stringResource(R.string.sketch_editor_clear))
-                    }
-                }
+            CanvasZoomResetPill(
+                visible = chromeVisible && (zoom > 1.02f || pan != Offset.Zero),
+                zoom = zoom,
+                onReset = {
+                    zoom = 1f
+                    pan = Offset.Zero
+                },
+            )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sketch_editor_size_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Slider(
-                        value = brushFraction,
-                        onValueChange = onBrushFractionChange,
-                        valueRange = SketchEditorPolicy.MIN_BRUSH_FRACTION..SketchEditorPolicy.MAX_BRUSH_FRACTION,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val dotSize = (brushFraction * 160f).coerceIn(6f, 28f).dp
-                    Box(
-                        modifier = Modifier.size(30.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(dotSize)
-                                .clip(CircleShape)
-                                .background(
-                                    if (eraser) {
-                                        Color(backgroundArgb)
-                                    } else {
-                                        Color(brushColorArgb).copy(alpha = brushAlpha.coerceIn(0.15f, 1f))
-                                    },
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    shape = CircleShape,
-                                ),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sketch_editor_opacity_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Slider(
-                        value = brushAlpha,
-                        onValueChange = onBrushAlphaChange,
-                        valueRange = 0.15f..1f,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${(brushAlpha * 100f).roundToInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.width(38.dp),
-                    )
-                }
+            if (uploadError != null) {
+                CanvasStudioHintPill(text = uploadError.asString(), isError = true)
+            } else if (baseLoadFailedBanner) {
+                CanvasStudioHintPill(
+                    text = stringResource(R.string.sketch_editor_base_load_failed),
+                    isError = true,
+                )
             }
         }
+
+        // Layer 1（底部）：轻提示 + 按需调节卡片 + 浮动单行工具坞
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = NekoSpacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(NekoSpacing.sm),
+        ) {
+            if (chromeVisible && activePopover == null && strokes.isEmpty() && currentStroke == null && activeBaseImageUrl == null) {
+                CanvasStudioHintPill(text = stringResource(R.string.sketch_editor_hint))
+            }
+
+            SketchStudioPopoverCard(
+                visible = chromeVisible,
+                activePopover = activePopover,
+                canvasOptions = canvasOptions,
+                canvasPreset = canvasPreset,
+                backgroundArgb = backgroundArgb,
+                hasInitialBaseImage = hasInitialBaseImage,
+                activeBaseImageUrl = activeBaseImageUrl,
+                brushColorArgb = brushColorArgb,
+                brushFraction = brushFraction,
+                brushAlpha = brushAlpha,
+                customColors = customColors,
+                eraser = eraser,
+                softBlur = softBlur,
+                uploading = uploading,
+                onSelectPreset = onSelectPreset,
+                onSelectOriginalBase = onSelectOriginalBase,
+                onSelectBackground = onSelectBackground,
+                onSelectBrushColor = onSelectBrushColor,
+                onOpenColorPicker = onOpenColorPicker,
+                onBrushFractionChange = {
+                    adjustingBrushSize = true
+                    onBrushFractionChange(it)
+                },
+                onBrushSizeDragEnd = { adjustingBrushSize = false },
+                onBrushAlphaChange = onBrushAlphaChange,
+                onSoftBlurChange = onSoftBlurChange,
+            )
+
+            SketchStudioBottomDock(
+                visible = chromeVisible,
+                brushColorArgb = brushColorArgb,
+                eraser = eraser,
+                canClear = canUndo || canRedo,
+                uploading = uploading,
+                activePopover = activePopover,
+                onSelectBrush = {
+                    if (!eraser) {
+                        activePopover = if (activePopover == SketchStudioPopover.BRUSH) {
+                            null
+                        } else {
+                            SketchStudioPopover.BRUSH
+                        }
+                    } else {
+                        onEraserChange(false)
+                    }
+                },
+                onSelectEraser = {
+                    if (eraser) {
+                        activePopover = if (activePopover == SketchStudioPopover.BRUSH) {
+                            null
+                        } else {
+                            SketchStudioPopover.BRUSH
+                        }
+                    } else {
+                        onEraserChange(true)
+                    }
+                },
+                onToggleColorPopover = {
+                    activePopover = if (activePopover == SketchStudioPopover.COLOR) {
+                        null
+                    } else {
+                        SketchStudioPopover.COLOR
+                    }
+                },
+                onToggleBrushPopover = {
+                    activePopover = if (activePopover == SketchStudioPopover.BRUSH) {
+                        null
+                    } else {
+                        SketchStudioPopover.BRUSH
+                    }
+                },
+                onClear = {
+                    activePopover = null
+                    onClear()
+                },
+            )
+        }
+
+        // 手动收起后的角落恢复圆钮
+        CanvasExpandChromeFab(
+            visible = manuallyCollapsed && !gestureActive,
+            onExpand = { manuallyCollapsed = false },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(end = NekoSpacing.md, bottom = NekoSpacing.md),
+        )
     }
 }
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 780)
+@Preview(showBackground = true, widthDp = 412, heightDp = 820)
 @Composable
 private fun SketchEditorPreview() {
-    NekoPaintTheme {
-        Surface {
-            SketchEditorBody(
+    NekoPaintTheme(darkTheme = true) {
+        Surface(color = NekoEditorCanvas) {
+            SketchEditorStudioBody(
                 canvasOptions = SketchEditorPolicy.CANVAS_PRESETS,
                 canvasPreset = SketchEditorPolicy.DEFAULT_PRESET,
                 backgroundArgb = SketchEditorPolicy.BACKGROUND_PALETTE_ARGB.first(),
