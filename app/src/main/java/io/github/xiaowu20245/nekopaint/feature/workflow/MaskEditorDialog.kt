@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -35,15 +32,12 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +82,6 @@ import io.github.xiaowu20245.nekopaint.core.common.NekoMessage
 import io.github.xiaowu20245.nekopaint.core.model.workflow.HistoryImage
 import io.github.xiaowu20245.nekopaint.core.ui.component.NekoConfirmDialog
 import io.github.xiaowu20245.nekopaint.core.ui.theme.LocalNekoDarkTheme
-import io.github.xiaowu20245.nekopaint.feature.common.asString
 import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
 import kotlinx.coroutines.delay
 import kotlin.math.min
@@ -107,7 +100,7 @@ fun MaskEditorDialog(
     initialImage: HistoryImage? = null,
     dimensionReader: ImageDimensionReader? = null,
     onDismiss: () -> Unit,
-    onUpload: (List<MaskStroke>, IntSize, Boolean) -> Unit,
+    onUpload: (List<MaskStroke>, IntSize, Boolean, Float) -> Unit,
 ) {
     var selectedImage by remember(initialImage?.url) {
         mutableStateOf(initialImage?.takeIf { !it.url.isNullOrBlank() })
@@ -119,6 +112,7 @@ fun MaskEditorDialog(
     var loadAttempt by remember { mutableIntStateOf(0) }
     var brushSize by remember { mutableStateOf(28f) }
     var eraser by remember { mutableStateOf(false) }
+    var featherPreset by remember { mutableStateOf(MaskExportPolicy.DEFAULT_FEATHER) }
     var inverted by remember { mutableStateOf(false) }
     var currentStroke by remember { mutableStateOf<MaskStroke?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
@@ -286,6 +280,8 @@ fun MaskEditorDialog(
                         onBrushSizeChange = { brushSize = it },
                         eraser = eraser,
                         onEraserChange = { eraser = it },
+                        featherPreset = featherPreset,
+                        onFeatherPresetChange = { featherPreset = it },
                         canUndo = strokes.isNotEmpty(),
                         onUndo = {
                             val history = MaskEditorPolicy.undo(
@@ -327,7 +323,7 @@ fun MaskEditorDialog(
                         uploadError = uploadError,
                         onUpload = {
                             val size = sourceSize ?: return@MaskTools
-                            onUpload(strokes.toList(), size, inverted)
+                            onUpload(strokes.toList(), size, inverted, featherPreset.ratio)
                         },
                     )
                 }
@@ -663,127 +659,5 @@ private fun DrawScope.drawMaskStroke(stroke: MaskStroke) {
             ),
             blendMode = blendMode,
         )
-    }
-}
-
-@Composable
-private fun MaskTools(
-    brushSize: Float,
-    onBrushSizeChange: (Float) -> Unit,
-    eraser: Boolean,
-    onEraserChange: (Boolean) -> Unit,
-    canUndo: Boolean,
-    onUndo: () -> Unit,
-    canRedo: Boolean,
-    onRedo: () -> Unit,
-    inverted: Boolean,
-    onToggleInverted: () -> Unit,
-    onClear: () -> Unit,
-    uploading: Boolean,
-    canUpload: Boolean,
-    uploadError: NekoMessage?,
-    onUpload: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = !eraser,
-                onClick = { onEraserChange(false) },
-                label = { Text(stringResource(R.string.mask_editor_brush)) },
-            )
-            FilterChip(
-                selected = eraser,
-                onClick = { onEraserChange(true) },
-                label = { Text(stringResource(R.string.mask_editor_eraser)) },
-            )
-            Text(
-                text = stringResource(R.string.mask_editor_brush_size),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-                value = brushSize,
-                onValueChange = onBrushSizeChange,
-                valueRange = 4f..80f,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(
-                onClick = onUndo,
-                enabled = canUndo && !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.mask_editor_undo))
-            }
-            OutlinedButton(
-                onClick = onRedo,
-                enabled = canRedo && !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.mask_editor_redo))
-            }
-            OutlinedButton(
-                onClick = onToggleInverted,
-                enabled = !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    stringResource(
-                        if (inverted) {
-                            R.string.mask_editor_invert_on
-                        } else {
-                            R.string.mask_editor_invert
-                        },
-                    ),
-                )
-            }
-            OutlinedButton(
-                onClick = onClear,
-                enabled = (canUndo || inverted) && !uploading,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.mask_editor_clear))
-            }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onUpload, enabled = canUpload && !uploading) {
-                if (uploading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    stringResource(
-                        if (uploading) {
-                            R.string.mask_editor_uploading
-                        } else {
-                            R.string.mask_editor_upload
-                        },
-                    ),
-                )
-            }
-        }
-        if (uploadError != null) {
-            Text(
-                text = uploadError.asString(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
     }
 }

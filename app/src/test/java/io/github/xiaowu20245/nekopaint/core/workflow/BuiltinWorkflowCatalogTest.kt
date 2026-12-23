@@ -1,11 +1,16 @@
 package io.github.xiaowu20245.nekopaint.core.workflow
 
+import io.github.xiaowu20245.nekopaint.core.model.workflow.DynamicLoraItem
 import io.github.xiaowu20245.nekopaint.core.model.workflow.WorkflowMode
 import io.github.xiaowu20245.nekopaint.core.network.NodeInfoDto
 import io.github.xiaowu20245.nekopaint.core.network.NodeInputsDto
+import io.github.xiaowu20245.nekopaint.core.workflow.lora.DynamicLoraInjector
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -52,11 +57,32 @@ class BuiltinWorkflowCatalogTest {
         val maskNode = graph.nodes["11"]!!
         assertEquals("LoadImageMask", maskNode.classType)
         assertEquals("red", (maskNode.inputs["channel"] as JsonPrimitive).content)
+        assertEquals("DifferentialDiffusion", graph.nodes["13"]?.classType)
+        assertEquals("VAEEncode", graph.nodes["12"]?.classType)
+        assertEquals("SetLatentNoiseMask", graph.nodes["14"]?.classType)
+
+        val compositeNode = graph.nodes["15"]!!
+        assertEquals("ImageCompositeMasked", compositeNode.classType)
+        assertEquals("10", (compositeNode.inputs["destination"] as JsonArray)[0].jsonPrimitive.content)
+        assertEquals("8", (compositeNode.inputs["source"] as JsonArray)[0].jsonPrimitive.content)
+        assertEquals("11", (compositeNode.inputs["mask"] as JsonArray)[0].jsonPrimitive.content)
+        assertEquals(true, (compositeNode.inputs["resize_source"] as JsonPrimitive).booleanOrNull)
 
         val compat = WorkflowCompatibilityAnalyzer.analyze(graph, mockNativeCatalog(listOf("model.safetensors")))
         assertEquals(WorkflowMode.MASK_INPAINT, compat.mode)
         assertEquals(1, compat.imageSlots.size)
         assertEquals(1, compat.maskSlots.size)
+
+        // 动态 LoRA 应正确串联在 DifferentialDiffusion 上游
+        val withLora = DynamicLoraInjector.applyAndInject(
+            rawJson = raw,
+            candidates = emptyList(),
+            target = compat.dynamicLoraTarget,
+            loras = listOf(DynamicLoraItem(file = "style.safetensors", modelStrength = 0.8)),
+        )
+        val diffModelLink = withLora["13"]!!.jsonObject["inputs"]!!.jsonObject["model"] as JsonArray
+        val loraNodeId = diffModelLink[0].jsonPrimitive.content
+        assertEquals("LoraLoader", withLora[loraNodeId]!!.jsonObject["class_type"]?.jsonPrimitive?.content)
     }
 
     @Test
@@ -174,6 +200,7 @@ class BuiltinWorkflowCatalogTest {
         fun combo(vararg items: String) = JsonArray(listOf(JsonArray(items.map(::JsonPrimitive))))
         val scalarInt = JsonArray(listOf(JsonPrimitive("INT"), JsonObject(emptyMap())))
         val scalarFloat = JsonArray(listOf(JsonPrimitive("FLOAT"), JsonObject(emptyMap())))
+        val scalarBool = JsonArray(listOf(JsonPrimitive("BOOLEAN"), JsonObject(emptyMap())))
         val scalarStr = JsonArray(listOf(JsonPrimitive("STRING"), JsonObject(emptyMap())))
         val refModel = JsonArray(listOf(JsonPrimitive("MODEL")))
         val refClip = JsonArray(listOf(JsonPrimitive("CLIP")))
@@ -225,6 +252,15 @@ class BuiltinWorkflowCatalogTest {
                 "VAEDecode" to node("samples" to refLatent, "vae" to refVae),
                 "VAEEncode" to node("pixels" to refImage, "vae" to refVae),
                 "VAEEncodeForInpaint" to node("pixels" to refImage, "vae" to refVae, "mask" to refMask, "grow_mask_by" to scalarInt),
+                "DifferentialDiffusion" to node("model" to refModel),
+                "SetLatentNoiseMask" to node("samples" to refLatent, "mask" to refMask),
+                "ImageCompositeMasked" to node(
+                    "destination" to refImage,
+                    "source" to refImage,
+                    "x" to scalarInt,
+                    "y" to scalarInt,
+                    "resize_source" to scalarBool,
+                ),
                 "LoadImage" to node("image" to combo("a.png")),
                 "LoadImageMask" to node("image" to combo("a.png"), "channel" to combo("alpha", "red", "green", "blue")),
                 "ImagePadForOutpaint" to node(

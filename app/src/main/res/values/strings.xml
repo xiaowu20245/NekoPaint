@@ -184,7 +184,11 @@
     <string name="mask_editor_clear">清空</string>
     <string name="mask_editor_upload">上传蒙版</string>
     <string name="mask_editor_uploading">上传中…</string>
-    <string name="mask_editor_hint">涂红的区域会作为重绘区域。白色导出为蒙版，黑色为保留区域。</string>
+    <string name="mask_editor_feather_label">边缘羽化</string>
+    <string name="mask_editor_feather_none">硬边</string>
+    <string name="mask_editor_feather_soft">柔和</string>
+    <string name="mask_editor_feather_strong">强羽化</string>
+    <string name="mask_editor_hint">涂红区域为重绘范围，默认柔和羽化边缘，与周围画面更自然融合。</string>
     <string name="workflow_submit">提交生成</string>
     <string name="workflow_submitting">提交中…</string>
     <string name="workflow_submit_success">任务已提交</string>

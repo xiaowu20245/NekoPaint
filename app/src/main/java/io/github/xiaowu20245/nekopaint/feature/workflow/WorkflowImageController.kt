@@ -43,6 +43,7 @@ internal class WorkflowImageController(
         sourceWidth: Int,
         sourceHeight: Int,
         inverted: Boolean = false,
+        featherRatio: Float = 0f,
     ) {
         if (maskState.value.busy) return
         if ((strokes.isEmpty() && !inverted) || sourceWidth <= 0 || sourceHeight <= 0) {
@@ -58,10 +59,14 @@ internal class WorkflowImageController(
         maskScope.launch {
             var bitmap: Bitmap? = null
             try {
-                val target = MaskExportPolicy.targetSize(sourceWidth, sourceHeight)
+                val target = MaskExportPolicy.targetSizeForFeather(
+                    sourceWidth = sourceWidth,
+                    sourceHeight = sourceHeight,
+                    featherEnabled = featherRatio > 0f,
+                )
                 // 让渲染完成并把 Bitmap 赋给可清理变量后再响应取消，避免返回窗口泄漏。
                 bitmap = withContext(Dispatchers.Default + NonCancellable) {
-                    MaskBitmapRenderer.render(target, strokes, inverted)
+                    MaskBitmapRenderer.render(target, strokes, inverted, featherRatio)
                 }
                 maskState.update { it.copy(rendering = false, uploading = true) }
                 repository.uploadMask(bitmap)

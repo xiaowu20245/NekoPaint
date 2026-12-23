@@ -386,7 +386,8 @@ class WorkflowDetailViewModel(
         sourceWidth: Int,
         sourceHeight: Int,
         inverted: Boolean = false,
-    ) = imageController.exportMask(candidateId, strokes, sourceWidth, sourceHeight, inverted)
+        featherRatio: Float = 0f,
+    ) = imageController.exportMask(candidateId, strokes, sourceWidth, sourceHeight, inverted, featherRatio)
 
     fun resetMaskExportState() = imageController.resetMaskExportState()
 

@@ -581,13 +581,14 @@ fun WorkflowDetailScreen(
                 viewModel.clearImageUploadNotice()
                 viewModel.resetMaskExportState()
             },
-            onUpload = { strokes, sourceSize, inverted ->
+            onUpload = { strokes, sourceSize, inverted, featherRatio ->
                 viewModel.exportMask(
                     candidateId = candidateId,
                     strokes = strokes,
                     sourceWidth = sourceSize.width,
                     sourceHeight = sourceSize.height,
                     inverted = inverted,
+                    featherRatio = featherRatio,
                 )
             },
         )

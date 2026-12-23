@@ -401,6 +401,13 @@ object BuiltinWorkflowCatalog {
             },
             "_meta": { "title": "加载大模型" }
           },
+          "13": {
+            "class_type": "DifferentialDiffusion",
+            "inputs": {
+              "model": ["4", 0]
+            },
+            "_meta": { "title": "差分扩散边缘融合" }
+          },
           "10": {
             "class_type": "LoadImage",
             "inputs": {
@@ -417,14 +424,20 @@ object BuiltinWorkflowCatalog {
             "_meta": { "title": "输入蒙版" }
           },
           "12": {
-            "class_type": "VAEEncodeForInpaint",
+            "class_type": "VAEEncode",
             "inputs": {
               "pixels": ["10", 0],
-              "vae": ["4", 2],
-              "mask": ["11", 0],
-              "grow_mask_by": 6
+              "vae": ["4", 2]
             },
-            "_meta": { "title": "局部重绘编码" }
+            "_meta": { "title": "原图潜空间编码" }
+          },
+          "14": {
+            "class_type": "SetLatentNoiseMask",
+            "inputs": {
+              "samples": ["12", 0],
+              "mask": ["11", 0]
+            },
+            "_meta": { "title": "绑定潜空间蒙版" }
           },
           "6": {
             "class_type": "CLIPTextEncode",
@@ -445,16 +458,16 @@ object BuiltinWorkflowCatalog {
           "3": {
             "class_type": "KSampler",
             "inputs": {
-              "model": ["4", 0],
+              "model": ["13", 0],
               "positive": ["6", 0],
               "negative": ["7", 0],
-              "latent_image": ["12", 0],
+              "latent_image": ["14", 0],
               "seed": 123456789,
               "steps": 24,
               "cfg": 7.0,
               "sampler_name": "euler_ancestral",
               "scheduler": "normal",
-              "denoise": 0.75
+              "denoise": 0.8
             },
             "_meta": { "title": "采样器" }
           },
@@ -466,10 +479,22 @@ object BuiltinWorkflowCatalog {
             },
             "_meta": { "title": "VAE 解码" }
           },
+          "15": {
+            "class_type": "ImageCompositeMasked",
+            "inputs": {
+              "destination": ["10", 0],
+              "source": ["8", 0],
+              "x": 0,
+              "y": 0,
+              "resize_source": true,
+              "mask": ["11", 0]
+            },
+            "_meta": { "title": "羽化融合回贴原图" }
+          },
           "9": {
             "class_type": "SaveImage",
             "inputs": {
-              "images": ["8", 0],
+              "images": ["15", 0],
               "filename_prefix": "NekoPaint_Inpaint"
             },
             "_meta": { "title": "保存图像" }
