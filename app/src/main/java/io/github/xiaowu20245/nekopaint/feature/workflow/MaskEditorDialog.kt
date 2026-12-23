@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +70,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -86,6 +91,7 @@ import io.github.xiaowu20245.nekopaint.data.repository.ImageDimensionReader
 import kotlinx.coroutines.delay
 import kotlin.math.min
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoRadius
+import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 
 /**
  * 单图蒙版编辑器。
@@ -110,7 +116,7 @@ fun MaskEditorDialog(
     var imageLoadFailed by remember { mutableStateOf(false) }
     var loadTimedOut by remember { mutableStateOf(false) }
     var loadAttempt by remember { mutableIntStateOf(0) }
-    var brushSize by remember { mutableStateOf(28f) }
+    var brushSize by remember { mutableFloatStateOf(28f) }
     var eraser by remember { mutableStateOf(false) }
     var featherPreset by remember { mutableStateOf(MaskExportPolicy.DEFAULT_FEATHER) }
     var inverted by remember { mutableStateOf(false) }
@@ -474,67 +480,44 @@ private fun MaskCanvas(
         } else {
             0.02f
         }
+        val latestDisplayWidthPx by rememberUpdatedState(displayWidthPx)
+        val latestDisplayHeightPx by rememberUpdatedState(displayHeightPx)
+        val latestViewportWidthPx by rememberUpdatedState(viewportWidthPx)
+        val latestViewportHeightPx by rememberUpdatedState(viewportHeightPx)
+        val latestBrushFraction by rememberUpdatedState(brushFraction)
+        val latestEraser by rememberUpdatedState(eraser)
+        val latestOnStrokeChange by rememberUpdatedState(onStrokeChange)
+        val latestOnStrokeCommit by rememberUpdatedState(onStrokeCommit)
 
+        // 手势监听挂在外层未缩放视口上，避免放在 graphicsLayer 内触发二次逆变换导致触控坐标偏移。
         Box(
             modifier = Modifier
-                .align(Alignment.Center)
-                .size(displayWidthDp, displayHeightDp)
-                .graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
-                    translationX = pan.x
-                    translationY = pan.y
-                },
-        ) {
-            key(loadAttempt) {
-                AsyncImage(
-                    model = image.url,
-                    contentDescription = image.filename,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                    onSuccess = { success ->
-                        val size = IntSize(
-                            success.result.image.width,
-                            success.result.image.height,
-                        )
-                        if (size.width > 0 && size.height > 0) {
-                            if (size != imageSize) onImageSize(size)
-                        } else {
-                            onImageFailed()
-                        }
-                    },
-                    onError = { onImageFailed() },
-                )
-            }
-
-            if (source != null) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            compositingStrategy = CompositingStrategy.Offscreen
-                        }
-                        .pointerInput(brushFraction, eraser) {
+                .fillMaxSize()
+                .then(
+                    if (source != null) {
+                        Modifier.pointerInput(image.url) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                fun normalized(position: Offset): Offset {
-                                    val cx = size.width / 2f
-                                    val cy = size.height / 2f
-                                    return Offset(
-                                        (((position.x - cx - pan.x) / zoom + cx) / size.width)
-                                            .coerceIn(0f, 1f),
-                                        (((position.y - cy - pan.y) / zoom + cy) / size.height)
-                                            .coerceIn(0f, 1f),
+                                fun normalized(position: Offset): Offset =
+                                    MaskEditorPolicy.screenToNormalized(
+                                        position = position,
+                                        viewportWidth = size.width.toFloat().coerceAtLeast(1f),
+                                        viewportHeight = size.height.toFloat().coerceAtLeast(1f),
+                                        baseWidth = latestDisplayWidthPx,
+                                        baseHeight = latestDisplayHeightPx,
+                                        zoom = zoom,
+                                        pan = pan,
                                     )
-                                }
+                                val strokeBrush = latestBrushFraction
+                                val strokeEraser = latestEraser
                                 val points = mutableListOf(normalized(down.position))
                                 var drawing = true
                                 var transforming = false
-                                onStrokeChange(
+                                latestOnStrokeChange(
                                     MaskStroke(
                                         points = points.toList(),
-                                        widthFraction = brushFraction,
-                                        eraser = eraser,
+                                        widthFraction = strokeBrush,
+                                        eraser = strokeEraser,
                                     ),
                                 )
                                 while (true) {
@@ -543,7 +526,7 @@ private fun MaskCanvas(
                                     if (pressed.size >= 2) {
                                         if (drawing) {
                                             drawing = false
-                                            onStrokeChange(null)
+                                            latestOnStrokeChange(null)
                                         }
                                         transforming = true
                                         val zoomChange = event.calculateZoom()
@@ -552,20 +535,20 @@ private fun MaskCanvas(
                                         zoom = newZoom
                                         pan = MaskEditorPolicy.clampPan(
                                             pan = pan + panChange,
-                                            viewportWidth = viewportWidthPx,
-                                            viewportHeight = viewportHeightPx,
-                                            baseWidth = displayWidthPx,
-                                            baseHeight = displayHeightPx,
+                                            viewportWidth = latestViewportWidthPx,
+                                            viewportHeight = latestViewportHeightPx,
+                                            baseWidth = latestDisplayWidthPx,
+                                            baseHeight = latestDisplayHeightPx,
                                             zoom = newZoom,
                                         )
                                         event.changes.forEach { it.consume() }
                                     } else if (pressed.size == 1 && !transforming) {
                                         points += normalized(pressed.first().position)
-                                        onStrokeChange(
+                                        latestOnStrokeChange(
                                             MaskStroke(
                                                 points = points.toList(),
-                                                widthFraction = brushFraction,
-                                                eraser = eraser,
+                                                widthFraction = strokeBrush,
+                                                eraser = strokeEraser,
                                             ),
                                         )
                                         pressed.first().consume()
@@ -574,55 +557,124 @@ private fun MaskCanvas(
                                     }
                                 }
                                 if (drawing) {
-                                    onStrokeCommit(
+                                    latestOnStrokeCommit(
                                         MaskStroke(
                                             points = points.toList(),
-                                            widthFraction = brushFraction,
-                                            eraser = eraser,
+                                            widthFraction = strokeBrush,
+                                            eraser = strokeEraser,
                                         ),
                                     )
                                 }
                             }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(displayWidthDp, displayHeightDp)
+                    .graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = pan.x
+                        translationY = pan.y
+                    },
+            ) {
+                key(loadAttempt) {
+                    AsyncImage(
+                        model = image.url,
+                        contentDescription = image.filename,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                        onSuccess = { success ->
+                            val size = IntSize(
+                                success.result.image.width,
+                                success.result.image.height,
+                            )
+                            if (size.width > 0 && size.height > 0) {
+                                if (size != imageSize) onImageSize(size)
+                            } else {
+                                onImageFailed()
+                            }
                         },
-                ) {
-                    strokes.forEach { drawMaskStroke(it) }
-                    currentStroke?.let { drawMaskStroke(it) }
+                        onError = { onImageFailed() },
+                    )
+                }
+
+                if (source != null) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            },
+                    ) {
+                        strokes.forEach { drawMaskStroke(it) }
+                        currentStroke?.let { drawMaskStroke(it) }
+                    }
+                }
+
+                if (source == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (imageLoadFailed || loadTimedOut) {
+                                Text(
+                                    text = stringResource(
+                                        if (loadTimedOut) {
+                                            R.string.mask_editor_load_timeout
+                                        } else {
+                                            R.string.mask_editor_image_failed
+                                        },
+                                    ),
+                                    color = Color.White,
+                                )
+                                Button(onClick = onRetry) {
+                                    Text(stringResource(R.string.mask_editor_retry))
+                                }
+                            } else {
+                                CircularProgressIndicator()
+                                Text(
+                                    text = stringResource(R.string.mask_editor_loading_image),
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            if (source == null) {
-                Box(
+            if (zoom > 1.02f || pan != Offset.Zero) {
+                Surface(
+                    shape = NekoShape.pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center,
+                        .align(Alignment.TopEnd)
+                        .clip(NekoShape.pill)
+                        .clickable(role = Role.Button) {
+                            zoom = 1f
+                            pan = Offset.Zero
+                        },
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (imageLoadFailed || loadTimedOut) {
-                            Text(
-                                text = stringResource(
-                                    if (loadTimedOut) {
-                                        R.string.mask_editor_load_timeout
-                                    } else {
-                                        R.string.mask_editor_image_failed
-                                    },
-                                ),
-                                color = Color.White,
-                            )
-                            Button(onClick = onRetry) {
-                                Text(stringResource(R.string.mask_editor_retry))
-                            }
-                        } else {
-                            CircularProgressIndicator()
-                            Text(
-                                text = stringResource(R.string.mask_editor_loading_image),
-                                color = Color.White,
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.sketch_editor_zoom_reset),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
                 }
             }
         }

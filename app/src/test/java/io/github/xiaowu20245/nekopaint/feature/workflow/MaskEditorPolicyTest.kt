@@ -84,6 +84,47 @@ class MaskEditorPolicyTest {
     }
 
     @Test
+    fun screenToNormalizedInvertsZoomAndPanAccurately() {
+        // 视口 1000×1000、居中底图 800×600：1x 无平移时四角与中心精确对齐
+        val topLeft = MaskEditorPolicy.screenToNormalized(
+            position = Offset(100f, 200f),
+            viewportWidth = 1000f,
+            viewportHeight = 1000f,
+            baseWidth = 800f,
+            baseHeight = 600f,
+            zoom = 1f,
+            pan = Offset.Zero,
+        )
+        assertEquals(0f, topLeft.x, 0.0001f)
+        assertEquals(0f, topLeft.y, 0.0001f)
+
+        // 2x 缩放 + 平移 (+100, -50)：中心落在 (600, 450)，图上 (0.25, 0.25) 落在 (200, 150)
+        val zoomedCenter = MaskEditorPolicy.screenToNormalized(
+            position = Offset(600f, 450f),
+            viewportWidth = 1000f,
+            viewportHeight = 1000f,
+            baseWidth = 800f,
+            baseHeight = 600f,
+            zoom = 2f,
+            pan = Offset(100f, -50f),
+        )
+        assertEquals(0.5f, zoomedCenter.x, 0.0001f)
+        assertEquals(0.5f, zoomedCenter.y, 0.0001f)
+
+        val zoomedQuarter = MaskEditorPolicy.screenToNormalized(
+            position = Offset(200f, 150f),
+            viewportWidth = 1000f,
+            viewportHeight = 1000f,
+            baseWidth = 800f,
+            baseHeight = 600f,
+            zoom = 2f,
+            pan = Offset(100f, -50f),
+        )
+        assertEquals(0.25f, zoomedQuarter.x, 0.0001f)
+        assertEquals(0.25f, zoomedQuarter.y, 0.0001f)
+    }
+
+    @Test
     fun invertAndExitConfirmationFollowDocumentState() {
         assertTrue(MaskEditorPolicy.toggleInverted(false))
         assertFalse(MaskEditorPolicy.toggleInverted(true))

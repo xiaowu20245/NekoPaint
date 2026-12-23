@@ -110,7 +110,7 @@ internal fun SketchCanvasStage(
                 )
                 .clipToBounds()
                 .pointerInput(
-                    canvasPreset.id,
+                    canvasPreset,
                     activeBaseImageUrl,
                     brushColorArgb,
                     brushFraction,
@@ -122,14 +122,16 @@ internal fun SketchCanvasStage(
                         down.consume()
                         val width = size.width.toFloat().coerceAtLeast(1f)
                         val height = size.height.toFloat().coerceAtLeast(1f)
-                        fun normalized(position: Offset): Offset {
-                            val cx = width / 2f
-                            val cy = height / 2f
-                            return Offset(
-                                x = (((position.x - cx - pan.x) / zoom + cx) / width).coerceIn(0f, 1f),
-                                y = (((position.y - cy - pan.y) / zoom + cy) / height).coerceIn(0f, 1f),
+                        fun normalized(position: Offset): Offset =
+                            MaskEditorPolicy.screenToNormalized(
+                                position = position,
+                                viewportWidth = width,
+                                viewportHeight = height,
+                                baseWidth = width,
+                                baseHeight = height,
+                                zoom = zoom,
+                                pan = pan,
                             )
-                        }
 
                         val points = mutableListOf(normalized(down.position))
                         var drawing = true
