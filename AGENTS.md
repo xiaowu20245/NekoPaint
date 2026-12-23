@@ -23,6 +23,7 @@ NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 
    - 产品范围：`PRODUCT.md`
    - 功能与验收：`REQUIREMENTS.md`
    - 技术方案：`ARCHITECTURE.md`
+   - 设计规范：`DESIGN.md`
    - 接口细节：`COMFYUI_API.md`
    - 当前进度：`ROADMAP.md`
    - 已定/待定决策：`DECISIONS.md`
@@ -152,6 +153,7 @@ NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 
 | `PRODUCT.md` | 定位、目标用户、边界、成功标准 | 产品方向变化时 |
 | `REQUIREMENTS.md` | 功能需求、验收标准、非功能需求 | 需求增删改时 |
 | `ARCHITECTURE.md` | 技术选型、分层、目录、数据流 | 结构或技术栈变化时 |
+| `DESIGN.md` | Material Design 3 规范与主题令牌落地 | UI 规范、令牌或组件约定变化时 |
 | `COMFYUI_API.md` | 接口草案、验证结果、兼容性 | 每次真实服务验证后 |
 | `ROADMAP.md` | 阶段、进度、风险 | 每个任务/阶段结束 |
 | `DECISIONS.md` | 重要决策与理由（ADR） | 做出/推翻决策时 |
