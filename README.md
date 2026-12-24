@@ -6,9 +6,9 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| 当前版本 | `0.1.0-beta.2`（`versionCode = 4`） |
+| 当前版本 | `0.1.1-beta`（`versionCode = 5`） |
 | 支持系统 | Android 8.0+（`minSdk = 26` / `targetSdk = 37`） |
-| Release 包体 | 约 `3.76 MB`（已开启 R8 代码与资源压缩） |
+| Release 包体 | 约 `3.80 MB`（已开启 R8 代码与资源压缩） |
 | 通信方式 | 局域网直连 ComfyUI HTTP / WebSocket API |
 | 开源协议 | [GPL-3.0](LICENSE) |
 
@@ -23,11 +23,11 @@
 ### 2. 工作流与内置模板
 - **内置 7 套纯原生 ComfyUI 预置工作流**：基础文生图、文生图 + 高清放大、双区构图、图生图 / 色块草图重绘、局部蒙版重绘、四周扩图、单图高清放大。
 - **双架构支持**：支持「单文件底模（Checkpoint，适配 SDXL / Illustrious / Pony）」与「分体 Diffusion（Split Diffusion，适配 Anima / Qwen / MOSS）」切换、自动匹配当前服务器可用模型，并支持跨架构多选批量添加。
-- **灵活导入**：支持导入 ComfyUI `Export (API)` 格式 JSON，以及包含工作流元数据的 ComfyUI 原图 PNG（支持单选与批量导入）。
+- **灵活导入与排序**：支持导入 ComfyUI `Export (API)` 格式 JSON 与含元数据的 ComfyUI 原图 PNG（单选/批量），列表支持**置顶优先 + 最近使用倒序**排序。
 - **参数与节点管理**：支持动态 LoRA 增删改与权重调节、高级参数搜索，以及基于 `/object_info` 的节点缺失检测与安装指引。
 
 ### 3. 手机端创作与可视化编辑
-- **内置彩色草图 / 色块画板**：支持自定义 HSV 调色盘、笔刷大小与不透明度、双指缩放与平移、画布比例跟随工作流或原图比例、编辑现有底图，以及「柔和色块」（仅模糊笔迹、保留底图清晰度）模式。
+- **全屏沉浸式画板（草图 / 蒙版）**：采用 Material Design 3 Floating Toolbar + Companion FAB 全屏工作台设计，支持交互式渐变取色、笔刷粗细实时预览、边缘羽化（硬边/柔和/强羽化）、蒙版均匀遮罩与反选实时预览，内置局部重绘采用 `DifferentialDiffusion + SetLatentNoiseMask + ImageCompositeMasked` 高融合原生链路。
 - **多样化图像控制**：支持标准文生图按需动态添加参考图、单图蒙版涂抹重绘、四周扩图边界调节与双区构图可视化设置卡片。
 
 ### 4. 提示词与参数体验
@@ -132,6 +132,7 @@ app/src/main/java/io/github/xiaowu20245/nekopaint/
 - [PRODUCT.md](PRODUCT.md)：产品定位、目标用户与范围边界
 - [REQUIREMENTS.md](REQUIREMENTS.md)：功能需求与验收标准
 - [ARCHITECTURE.md](ARCHITECTURE.md)：技术方案、模块分层与数据流设计
+- [DESIGN.md](DESIGN.md)：Material Design 3 设计规范与主题令牌落地
 - [COMFYUI_API.md](COMFYUI_API.md)：ComfyUI 接口契约与真机实测记录
 - [ROADMAP.md](ROADMAP.md)：开发阶段、进度与风险跟踪
 - [AGENTS.md](AGENTS.md)：仓库协作规范与工程约束
