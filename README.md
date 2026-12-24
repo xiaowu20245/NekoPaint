@@ -134,7 +134,6 @@ app/src/main/java/io/github/xiaowu20245/nekopaint/
 - [ARCHITECTURE.md](ARCHITECTURE.md)：技术方案、模块分层与数据流设计
 - [COMFYUI_API.md](COMFYUI_API.md)：ComfyUI 接口契约与真机实测记录
 - [ROADMAP.md](ROADMAP.md)：开发阶段、进度与风险跟踪
-- [DECISIONS.md](DECISIONS.md)：重要产品与技术决策记录（ADR）
 - [AGENTS.md](AGENTS.md)：仓库协作规范与工程约束
 
 ---

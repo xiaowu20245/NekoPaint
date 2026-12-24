@@ -23,3 +23,6 @@ keystore.properties
 /workflow_keynodes.txt
 *.log
 .commandcode/
+
+# 本地私有决策记录，不随公开仓库分发
+/DECISIONS.md

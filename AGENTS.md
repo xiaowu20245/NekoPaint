@@ -26,7 +26,7 @@ NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 
    - 设计规范：`DESIGN.md`
    - 接口细节：`COMFYUI_API.md`
    - 当前进度：`ROADMAP.md`
-   - 已定/待定决策：`DECISIONS.md`
+   - 已定/待定决策：`DECISIONS.md`（本地私有记录，已加入 `.gitignore`，不提交至公开仓库）
 2. 用一两句话复述任务目标、范围和明确不做的内容。
 3. 检查是否触碰待确认决策或高风险操作。
 4. 再给出计划并动手。
@@ -139,7 +139,7 @@ NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 
 - 分支：`feat/xxx`、`fix/xxx`、`docs/xxx`。
 - 提交信息：`type: 中文简述`，例如 `feat: 增加服务器连接测试`。
 - 允许的 type：`feat`、`fix`、`docs`、`refactor`、`test`、`chore`。
-- 不提交：`local.properties`、签名文件、`.idea/` 个人配置、`build/`、抓包/日志、真实服务器地址。
+- 不提交：`local.properties`、签名文件、`.idea/` 个人配置、`build/`、抓包/日志、真实服务器地址、`DECISIONS.md`（本地私有决策记录）。
 - 首次构建前必须准备好 `.gitignore`。
 - 默认不自动 `commit`/`push`；阶段完成且用户确认后再提交。
 
@@ -156,7 +156,7 @@ NekoPaint 是一个 **Android 客户端**，通过局域网直接连接 Windows 
 | `DESIGN.md` | Material Design 3 规范与主题令牌落地 | UI 规范、令牌或组件约定变化时 |
 | `COMFYUI_API.md` | 接口草案、验证结果、兼容性 | 每次真实服务验证后 |
 | `ROADMAP.md` | 阶段、进度、风险 | 每个任务/阶段结束 |
-| `DECISIONS.md` | 重要决策与理由（ADR） | 做出/推翻决策时 |
+| `DECISIONS.md` | 重要决策与理由（ADR，本地私有不公开） | 做出/推翻决策时（仅本地维护） |
 
 文档不要“代码改了再补”，也不要把未验证内容写成确定结论。
 
