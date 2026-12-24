@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,9 +58,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.github.xiaowu20245.nekopaint.NekoPaintApplication
 import io.github.xiaowu20245.nekopaint.R
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarAction
 import io.github.xiaowu20245.nekopaint.core.ui.NekoTopBarIconAction
@@ -68,10 +71,23 @@ import io.github.xiaowu20245.nekopaint.core.ui.navigation.NekoPaintDestination
 import io.github.xiaowu20245.nekopaint.core.ui.navigation.dispatchScreenBack
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoShape
 import io.github.xiaowu20245.nekopaint.core.ui.theme.NekoTheme
+import io.github.xiaowu20245.nekopaint.feature.settings.AppUpdateDialog
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NekoPaintApp() {
+    val context = LocalContext.current
+    val app = context.applicationContext as NekoPaintApplication
+    val updateManager = app.container.appUpdateManager
+    val updateState by updateManager.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(updateManager) {
+        // 避开冷启动首帧，延迟 2 秒静默检查更新（24h 冷却，离线静默跳过）。
+        delay(2_000L)
+        updateManager.checkAutomaticallyIfDue()
+    }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = NekoPaintDestination.fromRoute(backStackEntry?.destination?.route)
@@ -248,6 +264,18 @@ fun NekoPaintApp() {
             onBackHandlerChange = { screenBackHandler = it },
             onTopBarTitleChange = { topBarTitle = it },
             modifier = Modifier.padding(innerPadding),
+        )
+    }
+
+    val pendingUpdate = updateState.availableUpdate
+    if (updateState.dialogVisible && pendingUpdate != null) {
+        AppUpdateDialog(
+            update = pendingUpdate,
+            downloadState = updateState.downloadState,
+            onStartDownload = { updateManager.startDownload(pendingUpdate) },
+            onCancelDownload = updateManager::cancelDownload,
+            onIgnoreVersion = updateManager::ignoreCurrentUpdate,
+            onDismiss = updateManager::dismissDialog,
         )
     }
 }

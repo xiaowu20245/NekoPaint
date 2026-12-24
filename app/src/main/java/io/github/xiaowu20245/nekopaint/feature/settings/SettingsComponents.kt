@@ -244,6 +244,7 @@ internal fun SettingsActionRow(
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(enabled = enabled && !loading, onClick = onAction),
     )
 }
 

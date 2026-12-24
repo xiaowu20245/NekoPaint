@@ -45,6 +45,7 @@ fun SettingsScreen(
         factory = SettingsViewModel.factory(app.container),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by app.container.appUpdateManager.state.collectAsStateWithLifecycle()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshCacheSize(silent = true)
@@ -182,6 +183,12 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Info,
                     title = stringResource(R.string.settings_about_destination),
                     summary = aboutSummary,
+                    badge = if (updateState.availableUpdate != null) {
+                        stringResource(R.string.app_update_badge_new)
+                    } else {
+                        null
+                    },
+                    badgeAccent = updateState.availableUpdate != null,
                     onClick = onOpenAbout,
                 )
             }

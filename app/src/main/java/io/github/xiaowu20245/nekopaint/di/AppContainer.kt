@@ -40,6 +40,7 @@ import io.github.xiaowu20245.nekopaint.data.repository.TaskRecordRepository
 import io.github.xiaowu20245.nekopaint.data.repository.TaskStore
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowRepository
 import io.github.xiaowu20245.nekopaint.data.repository.WorkflowSubmitter
+import io.github.xiaowu20245.nekopaint.data.update.AppUpdateManager
 import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatActionExecutionRegistry
 import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSendExecutionRegistry
 import io.github.xiaowu20245.nekopaint.data.repository.chat.ChatSessionDataStore
@@ -269,6 +270,16 @@ class AppContainer(context: Context) {
             apiFactory = managerApiFactory,
             serverConfigStore = serverConfigStore,
             workflowRepository = workflowRepository,
+        )
+    }
+
+    val appUpdateManager by lazy {
+        AppUpdateManager(
+            appContext = appContext,
+            appScope = appScope,
+            baseOkHttpClient = okHttpClient,
+            json = json,
+            settingsStore = settingsStore,
         )
     }
 }
